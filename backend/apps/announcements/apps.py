@@ -1,5 +1,6 @@
-"""backend/apps/announcements/apps.py — owner D6.
+from django.apps import AppConfig
 
-TODO D6: Add published announcements and admin create API.
-Contract: docs/03-api-contract-v1.md
-"""
+
+class AnnouncementsConfig(AppConfig):
+    name = "apps.announcements"
+    verbose_name = "Announcements"
