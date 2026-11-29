@@ -8,7 +8,7 @@
 | Backend framework | Django + Django REST Framework |
 | Database | PostgreSQL — managed by the separate database team |
 | Authentication | JWT with role-based permissions |
-| Payment gateway | None — QR code + manual payment proof upload + admin approval + confirmed ticket (no Stripe, no Razorpay) |
+| Payment gateway | None — QR code + manual payment proof upload + admin approval + confirmed ticket |
 | Frontend | React / Next.js — developed by the frontend team |
 | Backend team size | 7 developers |
 | Delivery target | Working end-to-end MVP within 48 hours |
@@ -71,7 +71,7 @@ Owns team registration data and team lifecycle APIs.
 
 ### Developer 3 — Payment Proof, Admin Approval and Tickets
 
-Owns payment-proof submission, admin payment review and ticket issuance. **No payment gateway (no Stripe, no Razorpay).**
+Owns payment-proof submission, admin payment review and ticket issuance. **No payment gateway.**
 
 - Confirm registration fee, currency, QR payee details, payment rules and payment table fields with project owner and database team. (TODO: payee UPI ID / bank, QR image asset, fee amount + currency.)
 - Expose payment QR data (static QR image/payload + fee + payee info); never accept a client-supplied amount as authoritative.
@@ -313,7 +313,7 @@ Each developer should send a short update at the start and end of each work bloc
 |---|---|---|
 | D1 | Project lead, setup, authentication and security | Integrated Django foundation and secure auth |
 | D2 | Teams and admin approval | Team lifecycle APIs |
-| D3 | Payment proof + admin approval | Payment proof upload, admin review, confirmed-ticket issuance, payment status (no payment gateway; `contributors.json` role label still says "Razorpay payments" — follow-up rename pending) |
+| D3 | Payment proof + admin approval | Payment proof upload, admin review, confirmed-ticket issuance, payment status (no payment gateway) |
 | D4 | Competition and rounds | Competition and round APIs |
 | D5 | Scores and leaderboard | Score APIs and backend ranking |
 | D6 | Announcements and API documentation | Announcement APIs and Swagger docs |

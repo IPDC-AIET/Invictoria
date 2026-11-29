@@ -6,7 +6,7 @@ Python + Django REST Framework. PostgreSQL is owned by the database team; this f
 |---|---|
 | API prefix | `/api/v1` |
 | Auth | JWT access/refresh + `ADMIN` / `TEAM_USER` permissions |
-| Payments | Razorpay test mode |
+| Payments | QR payment proof + admin approval |
 | Docs | `/api/schema/` and `/api/docs/` |
 
 ## Folder map
@@ -27,7 +27,7 @@ Python + Django REST Framework. PostgreSQL is owned by the database team; this f
 |---|---|---|
 | `users` | D1 | Auth, JWT, current user |
 | `teams` | D2 | Team registration, profile, admin approval |
-| `payments` | D3 | Razorpay orders, verification, webhooks |
+| `payments` | D3 | Payment proof, admin review, ticket issuance |
 | `competition` | D4 | Competition details and rounds |
 | `scores` | D5 | Score entry and leaderboard ranking |
 | `announcements` | D6 | Published notices |

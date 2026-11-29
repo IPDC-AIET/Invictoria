@@ -45,7 +45,7 @@ npm run build
 ## Rules
 
 - Do not calculate ranks, totals or payment amounts in the browser.
-- Do not commit `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` or any token — only `NEXT_PUBLIC_*` values.
+- Do not commit any secret or token — only `NEXT_PUBLIC_*` values.
 - Report API contract mismatches to the module owner before changing field names.
 
 This folder is a **fresh scaffold**: files are placeholders, not implemented features. See [`../docs/05-frontend-architecture.md`](../docs/05-frontend-architecture.md) and [`../docs/03-api-contract-v1.md`](../docs/03-api-contract-v1.md).

@@ -33,7 +33,7 @@ This checklist combines the backend acceptance criteria with frontend and databa
 
 ## 4. Payments
 
-No payment gateway (no Stripe, no Razorpay). Model: QR → user uploads payment image → admin approval in admin panel → confirmed ticket in user dashboard.
+No payment gateway. Model: QR → user uploads payment image → admin approval in admin panel → confirmed ticket in user dashboard.
 
 - [ ] Payment QR renders (static QR image/payload + fee + payee info from server config).
 - [ ] Amount/fee comes from server configuration, not the browser; no authoritative client amount.
@@ -41,7 +41,7 @@ No payment gateway (no Stripe, no Razorpay). Model: QR → user uploads payment 
 - [ ] Submission sets `PAYMENT_SUBMITTED` (proposed status name).
 - [ ] Admin can list pending payment submissions; admin-only approve/reject; approval sets `PAYMENT_APPROVED`; rejection sets `PAYMENT_REJECTED` with reason (TODO resubmission).
 - [ ] Approval is idempotent; repeated admin action does not create duplicate confirmed tickets.
-- [ ] No payment-gateway webhook / signature / retry tests. No `STRIPE_*`/`RAZORPAY_*` secrets.
+- [ ] No payment-gateway webhook / signature / retry tests. No payment-gateway secrets.
 - [ ] No card numbers, CVV, UPI PINs or other sensitive payment credentials stored.
 - [ ] Confirmed ticket is issued on payment approval and shown in user dashboard; team can view only its own payment status + ticket; admin can view payment status.
 - [ ] Payment approval does not automatically bypass team approval (separate states); competition access still requires payment state + approval state.

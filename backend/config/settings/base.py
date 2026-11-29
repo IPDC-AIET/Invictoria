@@ -124,10 +124,6 @@ CORS_ALLOWED_ORIGINS = env.list(
 )
 CORS_ALLOW_CREDENTIALS = False
 
-RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="rzp_test_xxx")
-RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", default="replace_me")
-RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", default="replace_me")
-
 SPECTACULAR_SETTINGS = {
     "TITLE": "Invictoria — Technical Debate Competition Platform API",
     "DESCRIPTION": "Django REST API for the 48-hour MVP. Contract: docs/03-api-contract-v1.md",

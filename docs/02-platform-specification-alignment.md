@@ -21,7 +21,7 @@ Where the two documents disagree, the following decisions apply to the 48-hour M
 | Database | PostgreSQL, schema owned by DB team | Backend work brief |
 | Authentication | JWT access/refresh + role permissions | Backend work brief |
 | Roles for MVP | `ADMIN`, `TEAM_USER` | Backend work brief |
-| Payment gateway | None — QR code + manual payment proof upload + admin approval + confirmed ticket (no Stripe, no Razorpay) | User decision; supersedes backend work brief (`docs/08` #6 → superseded by #20) |
+| Payment gateway | None — QR code + manual payment proof upload + admin approval + confirmed ticket | User decision; supersedes backend work brief (`docs/08` #6 → superseded by #20) |
 | Frontend | Next.js 16 App Router + React 19 | User decision in this repository |
 | API prefix | `/api/v1` | Backend work brief |
 | Team size | **To confirm** — spec says strict 2 members; current SQL allows 1–4 | Conflict not yet resolved |
@@ -70,7 +70,7 @@ These items are present in the platform specification but are **not** in the bac
 
 | Conflict | Current state | Required action |
 |---|---|---|
-| Stripe vs Razorpay vs no gateway | Spec says Stripe; brief says Razorpay; user decision removes any payment gateway | **No payment gateway.** QR code + user payment-image upload + admin approval + confirmed ticket. Stripe removed from docs; Razorpay references superseded. Generic spec text read as overridden. See `docs/08` #6 → #20. Stripe references inside `event_competition_management_platform_specification.md` are superseded here (that file is not edited in this docs-scoped change). |
+| Payment gateway vs no gateway | Spec and brief defined gateways; user decision removes any payment gateway | **No payment gateway.** QR code + user payment-image upload + admin approval + confirmed ticket. Generic spec text read as overridden. See `docs/08` #6 → #20. |
 | Django vs Node/FastAPI | Spec lists Node/FastAPI; brief says Django + DRF | Use Django + DRF. |
 | React Vite vs Next.js | Spec suggests React/Vite; repo now uses Next.js 16 + React 19 | Use Next.js as updated by project owner. |
 | Team size 2 vs 1–4 | Spec says strict 2; `database/schema/002-teams.sql` currently allows 1–4 | DB2 + D2 must confirm before implementation. |
@@ -106,7 +106,7 @@ These items are present in the platform specification but are **not** in the bac
 5. Secrets stay in environment variables:
    - `DJANGO_SECRET_KEY`
    - `DATABASE_URL`
-   - no payment-gateway secrets exist (no `STRIPE_*`, no `RAZORPAY_*`)
+   - no payment-gateway secrets exist
 6. No payment gateway. Payment amount/QR payee details come from server configuration, never from the browser. User payment claims are not trusted.
 7. Payment confirmation requires explicit **admin approval** of uploaded payment proof; only `ADMIN` can approve or reject.
 8. Payment approval is idempotent; repeated actions must not create duplicate confirmed tickets. No payment-gateway webhook exists.
@@ -122,7 +122,7 @@ These items are present in the platform specification but are **not** in the bac
 1. Is the team size strictly **2 members** or up to **4 members**?
 2. Who owns the PostgreSQL tables for **payments**, **announcements**, and **competitions**?
 3. Should `admins` and team users be separate tables, or one `users` table with roles?
-4. What is the registration fee and currency, what QR payee details (UPI ID / bank) and QR image asset should be shown, what payment-proof formats/size are accepted, is a UTR/reference required, and what is the proof retention policy? (Replaces "registration fee and currency for Razorpay test orders".)
+4. What is the registration fee and currency, what QR payee details (UPI ID / bank) and QR image asset should be shown, what payment-proof formats/size are accepted, is a UTR/reference required, and what is the proof retention policy? (Replaces prior gateway-order questions.)
 5. What are the judging criteria, maximum marks and tie-break rules?
 6. Which announcements are public and which are team-only?
 7. What is the production frontend origin for CORS?
