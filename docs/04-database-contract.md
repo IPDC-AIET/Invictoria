@@ -63,10 +63,22 @@ Apply order:
 |---|---|---|
 | `users` | D1 | `admins` / final user-role table — decision pending |
 | `teams` | D2 | `teams`, `team_members` |
-| `payments` | D3 | payment tables — **not yet assigned in schema files** |
+| `payments` | D3 | payment-proof + admin-approval tables; schema ownership **not yet assigned**; see payment-model rework note below |
 | `competition` | D4 | `topics`, `rounds`, `matches` |
 | `scores` | D5 | `scores`, `leaderboard` view |
 | `announcements` | D6 | announcement table — **not yet assigned in schema files** |
+
+### Payment model rework (documentation change; no SQL edited here)
+
+**No payment gateway (no Stripe, no Razorpay).** Documented flow: static **QR code** → user uploads **payment image (proof)** → **admin approval in admin panel** → **confirmed ticket in user dashboard**. Payment status is **separate** from team approval status. See `docs/08` #20, `docs/03` §4.
+
+Proposed payment schema (names/fields TODO; finalize via `database/change-requests/`, assign a DB owner):
+
+- `payments` / `payment_submissions`: `id`, `team_id`, `proof_image` (stored upload path/URL; secure; retention TODO), `payment_reference` (UTR; requirement TODO), `amount`, `currency`, `status` (proposed `PAYMENT_NOT_SUBMITTED/PAYMENT_SUBMITTED/PAYMENT_APPROVED/PAYMENT_REJECTED`), `submitted_at`, `reviewed_by`, `reviewed_at`, `rejection_reason`, `ticket_id`, timestamps. TODO confirm whether amount comes from config vs recorded.
+- confirmed ticket: `ticket_id`, `payment_id`/`team_id`, `event`, `issued_at`, `status`. TODO confirm contents.
+- **Remove/adapt for no-gateway model:** `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature`, `payment_orders`, `order_status`, `webhook_events`, `stripe_session_id`. **Not editing SQL in this docs-scoped change.**
+
+**Discrepancy to reconcile (not fixed here):** this file currently lists only the four owner files and says payment tables are unassigned, but `database/schema/001-core.sql` on disk (stated owner DB1; not listed in `contributors.json` and not in the list above) already creates `users`, a separate `teams`, `payment_orders`, `payments`, `webhook_events`, `payment_status`, `order_status`; `database/schema/002-teams.sql` also defines `teams`; and `database/migrations/005-team-module.sql` (unowned) defines a different `teams` incl. `payment_status` + `stripe_session_id`. Canonical-track decision + DB owner + dropping `stripe_session_id` are DB-team follow-ups via `database/change-requests/`.
 
 ---
 
@@ -85,7 +97,7 @@ The broader specification defines these tables. They are not all present in the 
 | `notifications` | Missing | Deferred beyond MVP |
 | `certificates` | Missing | Deferred beyond MVP |
 | `audit_logs` | Missing | Deferred beyond MVP |
-| payments / webhook events | Missing from current four files | Assign a DB owner before D3 implementation |
+| payments / payment proof | Missing from current four files | Assign a DB owner before D3 implementation. **No webhook-events table is needed in the new no-payment-gateway model.** |
 | announcements | Missing from current four files | Assign a DB owner before D6 implementation |
 
 ---
@@ -98,7 +110,7 @@ The broader specification defines these tables. They are not all present in the 
 - Primary keys, foreign keys, unique constraints and indexes.
 - User roles and team ownership relationships.
 - Registration approval and payment status fields.
-- Payment order/payment identifiers and webhook event fields.
+- Payment proof upload, admin review and confirmed-ticket identifier/status fields.
 - Competition, round, score and announcement schema.
 - Sample development records.
 - Change-request process.
