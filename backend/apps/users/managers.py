@@ -1,20 +1,77 @@
-from django.contrib.auth.models import BaseUserManager
+"""Custom managers for the canonical identity tables."""
+
+import uuid
+
+from django.contrib.auth.base_user import BaseUserManager
 
 
 class UserManager(BaseUserManager):
-    def create_user(self, email, password=None, **extra_fields):
+    use_in_migrations = False
+
+    def create_user(
+        self,
+        email,
+        password=None,
+        full_name=None,
+        usn=None,
+        department=None,
+        contact_number=None,
+        role="USER",
+        **extra_fields,
+    ):
         if not email:
             raise ValueError("Email is required")
-        # Keep emails case-insensitive at the storage level as well: the DB
-        # unique constraint is case-sensitive, so always store lower-case.
+        if not full_name:
+            full_name = email.split("@", 1)[0][:120]
+        if not usn:
+            usn = f"LEGACY-{uuid.uuid4().hex[:8]}"[:20]
+        if not department:
+            department = "UNKNOWN"
+        if not contact_number:
+            contact_number = "0000000000"
+
         email = self.normalize_email(email).strip().lower()
-        user = self.model(email=email, **extra_fields)
-        user.set_password(password)   # turns the password into a scrambled hash
+        usn = str(usn).strip().upper()
+        user = self.model(
+            email=email,
+            full_name=full_name,
+            usn=usn,
+            department=department,
+            contact_number=contact_number,
+            role=role,
+            **extra_fields,
+        )
+        user.set_password(password)
         user.save(using=self._db)
         return user
 
     def create_superuser(self, email, password=None, **extra_fields):
-        extra_fields.setdefault("role", "ADMIN")
-        extra_fields.setdefault("is_staff", True)
-        extra_fields.setdefault("is_superuser", True)
+        """Compatibility helper; canonical admins live in the admins table."""
+        extra_fields.setdefault("full_name", "Platform User")
+        extra_fields.setdefault("usn", "ADMIN-0001")
+        extra_fields.setdefault("department", "ADMIN")
+        extra_fields.setdefault("contact_number", "0000000000")
+        extra_fields.setdefault("role", "USER")
         return self.create_user(email, password, **extra_fields)
+
+
+class AdminManager(BaseUserManager):
+    use_in_migrations = False
+
+    def create_admin(self, email, password=None, full_name=None, role="ADMIN", **extra_fields):
+        if not email:
+            raise ValueError("Email is required")
+        email = self.normalize_email(email).strip().lower()
+        admin = self.model(
+            email=email,
+            full_name=full_name or "",
+            role=role,
+            **extra_fields,
+        )
+        admin.set_password(password)
+        admin.save(using=self._db)
+        return admin
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        extra_fields.setdefault("role", "SUPER_ADMIN")
+        return self.create_admin(email, password, **extra_fields)

@@ -13,7 +13,7 @@
 
 | Topic | Decision |
 |---|---|
-| Canonical track | Keep the four owner schema files as the base and add ordered migrations. Mark `schema/001-core.sql` and `migrations/005-team-module.sql` as legacy references. |
+| Canonical track | Keep the canonical owner schema files as the base and add ordered migrations. Mark `schema/001-core.sql` and `migrations/005-team-module.sql` as legacy references. |
 | IDs | UUID everywhere. |
 | Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` in `users`; `ADMIN`, `SUPER_ADMIN` in `admins`. |
 | Events | Multiple events with server-controlled `start_time`, `end_time`, and `is_completed`. |

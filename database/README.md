@@ -11,11 +11,13 @@ The database team owns schema design and management. Engine: **PostgreSQL**. Con
 | DB3 | soham | `schema/003-rounds-matches.sql` |
 | DB4 | manju | `schema/004-scores-leaderboard.sql`, `queries/`, `seeds/`, `backups/` |
 
+Project-owner-assigned database-wide files: `schema/000-core.sql`, `schema/002-announcements.sql`, `schema/007-indexes.sql`, `migrations/006-canonical-platform.sql`.
+
 ## Folder map
 
 | Path | Purpose |
 |---|---|
-| `schema/` | Numbered owner-specific DDL files |
+| `schema/` | Numbered owner-specific DDL files plus final maintenance indexes |
 | `migrations/` | Ordered canonical migrations approved through change requests |
 | `queries/` | Reviewed reporting queries (leaderboard) |
 | `seeds/` | Sample development data |
@@ -31,7 +33,7 @@ The database team owns schema design and management. Engine: **PostgreSQL**. Con
 5. `schema/003-rounds-matches.sql`
 6. `schema/004-scores-leaderboard.sql`
 7. `migrations/006-canonical-platform.sql` — compatibility/safety migration for partially applied databases
-8. `schema/003-indexes.sql`
+8. `schema/007-indexes.sql`
 
 Optional local demo data after the canonical schema:
 

@@ -16,7 +16,7 @@ psql "$env:DATABASE_URL" -f database/schema/002-announcements.sql
 psql "$env:DATABASE_URL" -f database/schema/003-rounds-matches.sql
 psql "$env:DATABASE_URL" -f database/schema/004-scores-leaderboard.sql
 psql "$env:DATABASE_URL" -f database/migrations/006-canonical-platform.sql
-psql "$env:DATABASE_URL" -f database/schema/003-indexes.sql
+psql "$env:DATABASE_URL" -f database/schema/007-indexes.sql
 psql "$env:DATABASE_URL" -f database/seeds/001-canonical-demo.sql
 ```
 
