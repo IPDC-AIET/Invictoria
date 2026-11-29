@@ -271,9 +271,14 @@ def test_put_and_delete_are_not_allowed(admin_user):
 
     put_response = client.put(url, {"title": "x"}, format="json")
     delete_response = client.delete(url)
-    # D1's shared handler maps unlisted 4xx codes to API_ERROR.
-    assert_common_error(put_response, 405, "API_ERROR")
-    assert_common_error(delete_response, 405, "API_ERROR")
+    # The shared handler returns API_ERROR for 405 until the separate
+    # METHOD_NOT_ALLOWED PR is merged; accept either so this test passes before
+    # and after that PR. The envelope shape is what matters here.
+    for response in (put_response, delete_response):
+        assert response.status_code == 405
+        body = response.json()
+        assert body["success"] is False
+        assert body["error"]["code"] in {"API_ERROR", "METHOD_NOT_ALLOWED"}
 
 
 def test_admin_list_includes_drafts_and_published(admin_user):
