@@ -1,0 +1,148 @@
+{
+  "project": "Invictoria — Technical Debate Competition Platform",
+  "event": "IPDC · 4–5 December",
+  "total_contributors": 14,
+  "team_count": 3,
+  "teams": [
+    {
+      "id": "backend",
+      "name": "Backend",
+      "size": 7,
+      "folder": "backend/",
+      "members": [
+        {
+          "id": "D1",
+          "role": "Backend Lead / setup / auth",
+          "owns": [
+            "backend/config/**",
+            "backend/api/v1/urls.py",
+            "backend/apps/users/**"
+          ]
+        },
+        {
+          "id": "D2",
+          "role": "Teams and approval",
+          "owns": [
+            "backend/apps/teams/**"
+          ]
+        },
+        {
+          "id": "D3",
+          "role": "Razorpay payments",
+          "owns": [
+            "backend/apps/payments/**"
+          ]
+        },
+        {
+          "id": "D4",
+          "role": "Competition and rounds",
+          "owns": [
+            "backend/apps/competition/**"
+          ]
+        },
+        {
+          "id": "D5",
+          "role": "Scores and leaderboard",
+          "owns": [
+            "backend/apps/scores/**"
+          ]
+        },
+        {
+          "id": "D6",
+          "role": "Announcements and common APIs",
+          "owns": [
+            "backend/apps/announcements/**",
+            "backend/apps/common/**"
+          ]
+        },
+        {
+          "id": "D7",
+          "role": "QA / integration / deployment",
+          "owns": [
+            "backend/tests/**",
+            "backend/postman/**"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "frontend",
+      "name": "Frontend",
+      "size": 4,
+      "folder": "frontend/",
+      "members": [
+        {
+          "id": "F1",
+          "role": "Frontend Lead / API client / auth / shell",
+          "owns": [
+            "frontend/src/api/**",
+            "frontend/src/auth/**",
+            "frontend/src/components/**",
+            "frontend/src/pages/**",
+            "frontend/src/App.jsx",
+            "frontend/src/main.jsx"
+          ]
+        },
+        {
+          "id": "F2",
+          "role": "Teams + payments screens",
+          "owns": [
+            "frontend/src/features/teams/**",
+            "frontend/src/features/payments/**"
+          ]
+        },
+        {
+          "id": "F3",
+          "role": "Competition + scores + announcements screens",
+          "owns": [
+            "frontend/src/features/competition/**",
+            "frontend/src/features/scores/**",
+            "frontend/src/features/announcements/**"
+          ]
+        },
+        {
+          "id": "F4",
+          "role": "Frontend QA / styles / deployment",
+          "owns": [
+            "frontend/src/styles/**",
+            "frontend/src/mocks/**",
+            "frontend/tests/**"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "database",
+      "name": "Database",
+      "size": 3,
+      "folder": "database/",
+      "members": [
+        {
+          "id": "DB1",
+          "role": "Database Lead / core schema",
+          "owns": [
+            "database/schema/001-core.sql"
+          ]
+        },
+        {
+          "id": "DB2",
+          "role": "Competition schema / queries",
+          "owns": [
+            "database/schema/002-competition.sql",
+            "database/queries/**"
+          ]
+        },
+        {
+          "id": "DB3",
+          "role": "Seeds / indexes / backups",
+          "owns": [
+            "database/schema/003-indexes.sql",
+            "database/seeds/**",
+            "database/backups/**"
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": "IDs are role slots. Replace @invictoria/* placeholders in .github/CODEOWNERS with real GitHub handles."
+}
