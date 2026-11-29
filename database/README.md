@@ -16,23 +16,39 @@ The database team owns schema design and management. Engine: **PostgreSQL**. Con
 | Path | Purpose |
 |---|---|
 | `schema/` | Numbered owner-specific DDL files |
+| `migrations/` | Ordered canonical migrations approved through change requests |
 | `queries/` | Reviewed reporting queries (leaderboard) |
 | `seeds/` | Sample development data |
-| `change-requests/` | Proposed schema changes — see its README |
+| `change-requests/` | Proposed/applied schema changes — see its README |
 | `backups/` | Backup conventions — see its README |
 
-## Apply order
+## Canonical apply order
 
-1. `001-topics-admin.sql`
-2. `002-teams.sql`
-3. `003-rounds-matches.sql`
-4. `004-scores-leaderboard.sql`
+1. `schema/000-core.sql`
+2. `schema/001-topics-admin.sql`
+3. `schema/002-teams.sql`
+4. `schema/002-announcements.sql`
+5. `schema/003-rounds-matches.sql`
+6. `schema/004-scores-leaderboard.sql`
+7. `migrations/006-canonical-platform.sql` — compatibility/safety migration for partially applied databases
+8. `schema/003-indexes.sql`
+
+Optional local demo data after the canonical schema:
+
+```text
+seeds/001-canonical-demo.sql
+```
+
+Do **not** apply `schema/001-core.sql` or `migrations/005-team-module.sql` on a fresh canonical database. They are legacy references from earlier gateway/flexible-team tracks and remain only for review.
 
 ## Rules
 
-- Edit only your own schema file.
+- Edit only your own schema file unless the project owner assigns broader database work.
 - Never commit credentials or real database dumps.
 - Backend developers must not create or alter tables directly; use `change-requests/`.
 - Do not rename columns without announcing it to the backend and frontend owners.
+- IDs are UUID everywhere. Django's `users.User` must be remapped to UUID or bridged before backend integration.
 
-Current status: all SQL files parse successfully; live apply is pending `DATABASE_URL` credentials. See [`../docs/04-database-contract.md`](../docs/04-database-contract.md).
+For the full table-by-table website database reference, see [`change-requests/database.md`](change-requests/database.md).
+
+Current status: canonical schema, migration, demo seed and change requests are complete, syntax-validated, and apply-tested in a temporary PostgreSQL-compatible engine (23 checks passed). Live apply to the project database is pending `DATABASE_URL` credentials. See [`../docs/04-database-contract.md`](../docs/04-database-contract.md).

@@ -25,3 +25,17 @@ Owner: **DB1 (akash)**. Backend developers propose changes here; the database te
 ```
 
 Never apply an unapproved change directly to a schema file.
+
+## Active change requests
+
+| CR | Title | Status |
+|---|---|---|
+| CR-001 | Correct announcements creator foreign key | SUPERSEDED by CR-004 |
+| CR-002 | Canonical Invictoria platform schema | APPROVED |
+| CR-003 | Replace leaderboard output with public rank-only view | APPROVED |
+| CR-004 | Announcement authors and admin role levels | APPROVED |
+| CR-005 | Canonical demo seed data | APPROVED |
+
+## Reference documentation
+
+- [`database.md`](database.md) — canonical database inventory, table usage, privacy rules and backend mapping notes.
