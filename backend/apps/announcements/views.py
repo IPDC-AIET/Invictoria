@@ -3,9 +3,11 @@
 D1's ``SuccessEnvelopeRenderer`` wraps every successful response, so these views
 return plain ``serializer.data``. Errors are wrapped by D1's exception handler.
 """
+from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiExample,
+    OpenApiParameter,
     OpenApiResponse,
     extend_schema,
     inline_serializer,
@@ -25,7 +27,7 @@ ANNOUNCEMENT_EXAMPLE = {
     "body": "Please join the competition lobby by 8:45 AM.",
     "status": "PUBLISHED",
     "published_at": "2026-11-29T09:00:00Z",
-    "created_by": 7,
+    "created_by": "7c1e9f42-1a5b-4d3e-8f90-2b6c5d4e3a21",
     "created_at": "2026-11-29T08:30:00Z",
     "updated_at": "2026-11-29T08:30:00Z",
 }
@@ -43,6 +45,17 @@ LIST_EXAMPLE = {
     "message": "",
 }
 
+LIST_SUCCESS_EXAMPLE = {
+    "success": True,
+    "data": {
+        "count": 21,
+        "next": "http://testserver/api/v1/admin/announcements?page=2",
+        "previous": None,
+        "results": [ANNOUNCEMENT_EXAMPLE],
+    },
+    "message": "",
+}
+
 # Schemas describe what the renderer actually sends on the wire.
 AnnouncementEnvelope = inline_serializer(
     name="AnnouncementEnvelope",
@@ -52,6 +65,37 @@ AnnouncementEnvelope = inline_serializer(
         "message": serializers.CharField(allow_blank=True),
     },
 )
+
+AnnouncementPage = inline_serializer(
+    name="AnnouncementPage",
+    fields={
+        "count": serializers.IntegerField(),
+        "next": serializers.CharField(allow_null=True),
+        "previous": serializers.CharField(allow_null=True),
+        "results": AnnouncementSerializer(many=True),
+    },
+)
+
+AnnouncementListEnvelope = inline_serializer(
+    name="AnnouncementListEnvelope",
+    fields={
+        "success": serializers.BooleanField(),
+        "data": AnnouncementPage,
+        "message": serializers.CharField(allow_blank=True),
+    },
+)
+
+
+class EnvelopeAutoSchema(AutoSchema):
+    """Document D1's single renderer envelope, not spectacular's page wrapper.
+
+    Generic list views are otherwise detected as list views and get an extra
+    pagination layer added to the response schema. Runtime pagination is
+    untouched; page/page_size are documented explicitly on the GET operation.
+    """
+
+    def _is_list_view(self, serializer=None):
+        return False
 
 
 def _error_example(status_code, code, message, details=None):
@@ -174,12 +218,53 @@ class AnnouncementListView(generics.ListAPIView):
         ).order_by("-published_at", "-created_at")
 
 
-class AnnouncementCreateView(generics.CreateAPIView):
-    """Admin-only announcement creation."""
+class AnnouncementAdminListCreateView(generics.ListCreateAPIView):
+    """Admin-only list (drafts + published) and creation on one endpoint."""
 
     serializer_class = AnnouncementSerializer
     permission_classes = [IsAuthenticated, IsAdmin]
-    http_method_names = ["post", "options"]
+    http_method_names = ["get", "post", "options"]
+    queryset = Announcement.objects.order_by("-created_at")
+    schema = EnvelopeAutoSchema()
+
+    @extend_schema(
+        summary="List all announcements (ADMIN only)",
+        description=(
+            "Returns every announcement, including drafts, ordered by "
+            "created_at descending. ADMIN only. Page-number pagination uses "
+            "?page= (20 per page)."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "page",
+                int,
+                OpenApiParameter.QUERY,
+                description="A page number within the paginated result set.",
+            ),
+            OpenApiParameter(
+                "page_size",
+                int,
+                OpenApiParameter.QUERY,
+                description="Number of results to return per page.",
+            ),
+        ],
+        responses={
+            200: OpenApiResponse(
+                response=AnnouncementListEnvelope,
+                description="A paginated list of all announcements.",
+                examples=[
+                    OpenApiExample(
+                        "All announcements (drafts and published)",
+                        value=LIST_SUCCESS_EXAMPLE,
+                        response_only=True,
+                    )
+                ],
+            ),
+            **_error_responses(),
+        },
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
 
     @extend_schema(
         summary="Create an announcement (ADMIN only)",
