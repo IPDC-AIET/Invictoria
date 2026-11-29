@@ -8,6 +8,8 @@ STATUS_ERROR_CODES = {
     status.HTTP_401_UNAUTHORIZED: "UNAUTHORIZED",
     status.HTTP_403_FORBIDDEN: "FORBIDDEN",
     status.HTTP_404_NOT_FOUND: "NOT_FOUND",
+    status.HTTP_405_METHOD_NOT_ALLOWED: "METHOD_NOT_ALLOWED",
+    status.HTTP_409_CONFLICT: "CONFLICT",
     status.HTTP_429_TOO_MANY_REQUESTS: "THROTTLED",
     status.HTTP_500_INTERNAL_SERVER_ERROR: "SERVER_ERROR",
 }
@@ -17,6 +19,8 @@ GENERIC_MESSAGES = {
     status.HTTP_401_UNAUTHORIZED: "Authentication credentials are missing or invalid.",
     status.HTTP_403_FORBIDDEN: "You do not have permission to perform this action.",
     status.HTTP_404_NOT_FOUND: "Resource not found.",
+    status.HTTP_405_METHOD_NOT_ALLOWED: "Method not allowed.",
+    status.HTTP_409_CONFLICT: "Request conflicts with the current state.",
     status.HTTP_429_TOO_MANY_REQUESTS: "Too many requests.",
     status.HTTP_500_INTERNAL_SERVER_ERROR: "Internal server error.",
 }
