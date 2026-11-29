@@ -65,11 +65,11 @@ Repository folder: `frontend/`
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
 ```
 
-No payment-gateway keys in frontend. (No payment gateway is used; QR payee details are served by `GET /payments/qr`. The current `frontend/.env.example` still lists `NEXT_PUBLIC_RAZORPAY_KEY_ID`, which is to be removed when code is updated; this file documents target state. `.env.example` is not edited in this docs-only change.)
+No payment-gateway keys in frontend. QR payee details are served by `GET /payments/qr`.
 
 Rules:
 
-- No payment-gateway secrets in frontend code (no `STRIPE_*`, no `RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`, no `NEXT_PUBLIC_RAZORPAY_KEY_ID`).
+- No payment-gateway secrets in frontend code.
 - Payment QR details come from backend `GET /api/v1/payments/qr`.
 - Production CORS must allow only the deployed frontend origin.
 
@@ -80,7 +80,7 @@ Rules:
 - Store JWT access token securely and attach it as `Bearer <token>`.
 - Refresh tokens only through `/api/v1/auth/token/refresh`.
 - Do not send client-controlled payment amounts.
-- **Payment components (target naming, doc-only rename; no file rename in this change):** current `frontend/src/features/payments/components/RazorpayCheckout.jsx` → `PaymentQr.jsx` + `PaymentProofUpload.jsx`. No payment-gateway SDK. (Currently `RazorpayCheckout.jsx` is an unimplemented `TODO F2` placeholder on disk.)
+- **Payment components (target naming):** `PaymentQr.jsx` + `PaymentProofUpload.jsx`. No payment-gateway SDK.
 - **Admin payment review:** under `/admin/**` (F1 shell) + `frontend/src/features/payments/**` (F2); admin-only approve/reject of payment proof; calls admin payment endpoints (`docs/03` §4); backend `ADMIN` permission is the security boundary.
 - **Confirmed ticket:** shown in user dashboard / `/payments/status`; render backend ticket data as-is.
 - Render backend-provided ranks and totals as-is.

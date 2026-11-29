@@ -28,7 +28,7 @@
         },
         {
           "id": "D3",
-          "role": "Razorpay payments",
+          "role": "Payment proof + admin approval",
           "owns": [
             "backend/apps/payments/**"
           ]

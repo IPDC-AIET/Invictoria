@@ -68,15 +68,15 @@ Apply order:
 | `scores` | D5 | `scores`, `leaderboard` view |
 | `announcements` | D6 | announcement table — **not yet assigned in schema files** |
 
-### Payment model rework (documentation change; no SQL edited here)
+### Payment model rework
 
-**No payment gateway (no Stripe, no Razorpay).** Documented flow: static **QR code** → user uploads **payment image (proof)** → **admin approval in admin panel** → **confirmed ticket in user dashboard**. Payment status is **separate** from team approval status. See `docs/08` #20, `docs/03` §4.
+**No payment gateway.** Documented flow: static **QR code** → user uploads **payment image (proof)** → **admin approval in admin panel** → **confirmed ticket in user dashboard**. Payment status is **separate** from team approval status. See `docs/08` #20, `docs/03` §4.
 
 Proposed payment schema (names/fields TODO; finalize via `database/change-requests/`, assign a DB owner):
 
 - `payments` / `payment_submissions`: `id`, `team_id`, `proof_image` (stored upload path/URL; secure; retention TODO), `payment_reference` (UTR; requirement TODO), `amount`, `currency`, `status` (proposed `PAYMENT_NOT_SUBMITTED/PAYMENT_SUBMITTED/PAYMENT_APPROVED/PAYMENT_REJECTED`), `submitted_at`, `reviewed_by`, `reviewed_at`, `rejection_reason`, `ticket_id`, timestamps. TODO confirm whether amount comes from config vs recorded.
 - confirmed ticket: `ticket_id`, `payment_id`/`team_id`, `event`, `issued_at`, `status`. TODO confirm contents.
-- **Remove/adapt for no-gateway model:** `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature`, `payment_orders`, `order_status`, `webhook_events`, `stripe_session_id`. **Not editing SQL in this docs-scoped change.**
+- **Remove/adapt for no-gateway model:** `payment_orders`, `order_status`, `webhook_events`, `stripe_session_id`. Gateway-specific identifier columns were removed from `database/schema/001-core.sql`; remaining table rework is tracked via `database/change-requests/`.
 
 **Discrepancy to reconcile (not fixed here):** this file currently lists only the four owner files and says payment tables are unassigned, but `database/schema/001-core.sql` on disk (stated owner DB1; not listed in `contributors.json` and not in the list above) already creates `users`, a separate `teams`, `payment_orders`, `payments`, `webhook_events`, `payment_status`, `order_status`; `database/schema/002-teams.sql` also defines `teams`; and `database/migrations/005-team-module.sql` (unowned) defines a different `teams` incl. `payment_status` + `stripe_session_id`. Canonical-track decision + DB owner + dropping `stripe_session_id` are DB-team follow-ups via `database/change-requests/`.
 

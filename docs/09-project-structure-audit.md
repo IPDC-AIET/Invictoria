@@ -39,7 +39,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 | `backend/apps/common/` | Present | Shared permission/pagination/response placeholders |
 | `backend/apps/users/` | Present | D1 auth placeholder |
 | `backend/apps/teams/` | Present | D2 teams placeholder |
-| `backend/apps/payments/` | Present | D3 payment placeholder. **Documentation target model: no payment gateway; QR + payment-proof upload + admin approval + confirmed ticket.** Code unchanged in this docs-scoped change; currently `razorpay.py` + `webhooks.py` TODOs on disk. Suggested doc-only target naming: drop `razorpay.py`; payment admin review under `docs/03` §4. |
+| `backend/apps/payments/` | Present | D3 payment placeholder. **Target model: no payment gateway; QR + payment-proof upload + admin approval + confirmed ticket.** Payment admin review under `docs/03` §4. |
 | `backend/apps/competition/` | Present | D4 competition/round placeholder |
 | `backend/apps/scores/` | Present | D5 score/ranking placeholder |
 | `backend/apps/announcements/` | Present | D6 announcement placeholder |
@@ -56,7 +56,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 - No actual migrations exist; this is intentional until the DB team confirms the integration approach.
 - No real API endpoints are working.
 - Postman collection is a skeleton, not full endpoint coverage.
-- Payment, announcement and competition table ownership is unresolved in the DB schema split. Payment model documented as no-gateway QR + proof + admin approval + confirmed ticket (`docs/08` #20); Razorpay payment tables on disk (`database/schema/001-core.sql`) need DB-team rework via `database/change-requests/`; `stripe_session_id` in `database/migrations/005-team-module.sql` needs dropping; SQL not edited in this docs-scoped change.
+- Payment, announcement and competition table ownership is unresolved in the DB schema split. Payment model documented as no-gateway QR + proof + admin approval + confirmed ticket (`docs/08` #20); gateway-specific payment tables on disk (`database/schema/001-core.sql`) need DB-team rework via `database/change-requests/`; `stripe_session_id` in `database/migrations/005-team-module.sql` needs dropping.
 
 ---
 
@@ -82,7 +82,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 - Screens are minimal placeholders, not implemented UI.
 - API client is not implemented.
 - Auth context/route guards are not implemented.
-- Payment checkout is not implemented. **Documented target:** `RazorpayCheckout.jsx` → `PaymentQr.jsx` + `PaymentProofUpload.jsx` (doc-only rename; currently `RazorpayCheckout.jsx` TODO F2 on disk; no payment-gateway SDK; admin payment review + confirmed ticket in `docs/03`/`docs/05`).
+- Payment checkout is not implemented. **Documented target:** `PaymentQr.jsx` + `PaymentProofUpload.jsx`; no payment-gateway SDK; admin payment review + confirmed ticket in `docs/03`/`docs/05`.
 
 ---
 

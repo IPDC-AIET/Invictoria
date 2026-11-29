@@ -171,7 +171,7 @@ Approval is separate from payment status.
 
 ## 4. Payments — owner D3
 
-**No payment gateway (no Stripe, no Razorpay).** Payment model: static **QR code** → user pays off-platform → user **uploads payment image (proof)** → submission → **admin approval in admin panel** → **confirmed ticket in user dashboard**. No payment-gateway webhook, no signature verification, no `STRIPE_*`/`RAZORPAY_*` secrets. Payment status is **separate** from team approval status. (Endpoint names below are proposed; exact naming/fields confirmed with D3 + database team.)
+**No payment gateway.** Payment model: static **QR code** → user pays off-platform → user **uploads payment image (proof)** → submission → **admin approval in admin panel** → **confirmed ticket in user dashboard**. No payment-gateway webhook, no signature verification, no payment-gateway secrets. Payment status is **separate** from team approval status. (Endpoint names below are proposed; exact naming/fields confirmed with D3 + database team.)
 
 **Payment status (proposed, to confirm):** `PAYMENT_NOT_SUBMITTED` → `PAYMENT_SUBMITTED` → `PAYMENT_APPROVED` / `PAYMENT_REJECTED`. TODO confirm names; separate `approval_status` unaffected. Payment amount/QR payee come from server config, never the browser.
 

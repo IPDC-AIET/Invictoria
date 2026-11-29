@@ -35,7 +35,7 @@ Invictoria/
 │   │   ├── common/        models.py serializers.py views.py urls.py apps.py tests/ migrations/
 │   │   ├── users/         models.py serializers.py views.py urls.py apps.py tests/ migrations/
 │   │   ├── teams/         models.py serializers.py views.py urls.py apps.py tests/ migrations/
-│   │   ├── payments/      models.py serializers.py views.py urls.py apps.py tests/ migrations/   (no payment gateway; target: QR + payment-proof upload + admin approval + confirmed ticket — currently `razorpay.py webhooks.py` TODO placeholders on disk; renames are doc-only follow-ups)
+│   │   ├── payments/      models.py serializers.py views.py urls.py apps.py tests/ migrations/   (no payment gateway; target: QR + payment-proof upload + admin approval + confirmed ticket)
 │   │   ├── competition/   models.py serializers.py views.py urls.py apps.py tests/ migrations/
 │   │   ├── scores/        models.py serializers.py views.py urls.py apps.py ranking.py tests/ migrations/
 │   │   └── announcements/ models.py serializers.py views.py urls.py apps.py tests/ migrations/
@@ -57,7 +57,7 @@ Invictoria/
 │   │   ├── components/{Layout,ErrorBoundary}.jsx + ui/{Button,Field,Alert}.jsx
 │   │   ├── features/
 │   │   │   ├── teams/pages/{TeamRegister,TeamProfile}Page.jsx
-│   │   │   ├── payments/{components/{PaymentQr,PaymentProofUpload}.jsx,pages/{Payment,PaymentStatus}Page.jsx}   (doc-only target naming; currently `components/RazorpayCheckout.jsx` TODO on disk; no payment-gateway SDK)
+│   │   │   ├── payments/{components/{PaymentQr,PaymentProofUpload}.jsx,pages/{Payment,PaymentStatus}Page.jsx}
 │   │   │   ├── competition/pages/{Competition,Rounds}Page.jsx
 │   │   │   ├── scores/pages/{Leaderboard,ScoreEntry}Page.jsx
 │   │   │   └── announcements/pages/AnnouncementsPage.jsx

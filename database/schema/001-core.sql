@@ -56,7 +56,6 @@ CREATE TABLE IF NOT EXISTS team_members (
 CREATE TABLE IF NOT EXISTS payment_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   team_id uuid NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
-  razorpay_order_id varchar(120) NOT NULL UNIQUE,
   amount_paise integer NOT NULL CHECK (amount_paise > 0),
   currency varchar(3) NOT NULL DEFAULT 'INR',
   status order_status NOT NULL DEFAULT 'CREATED',
@@ -66,8 +65,6 @@ CREATE TABLE IF NOT EXISTS payment_orders (
 CREATE TABLE IF NOT EXISTS payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id uuid NOT NULL REFERENCES payment_orders(id) ON DELETE CASCADE,
-  razorpay_payment_id varchar(120) UNIQUE,
-  razorpay_signature varchar(255),
   status payment_status NOT NULL DEFAULT 'PENDING',
   paid_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -88,4 +85,4 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 );
 
 COMMENT ON COLUMN teams.approval_status IS 'Admin review state; independent of payment.';
-COMMENT ON COLUMN payments.status IS 'Razorpay payment state; independent of team approval.';
+COMMENT ON COLUMN payments.status IS 'Payment state; independent of team approval.';
