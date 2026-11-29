@@ -1,8 +1,4 @@
-export default function ScoreEntryPage() {
-  return (
-    <main>
-      <h1>Score entry</h1>
-      {/* TODO F3: build the admin score entry screen. */}
-    </main>
-  );
+// frontend/app/scores/page.jsx — owner F3. TODO F3: admin score entry.
+export default function ScoresPage() {
+  return <main><h1>Scores</h1></main>;
 }

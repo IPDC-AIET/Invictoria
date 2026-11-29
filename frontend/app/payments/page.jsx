@@ -1,8 +1,4 @@
-export default function PaymentPage() {
-  return (
-    <main>
-      <h1>Payment</h1>
-      {/* TODO F2: build the Razorpay checkout screen. */}
-    </main>
-  );
+// frontend/app/payments/page.jsx — owner F2. TODO F2: Razorpay checkout.
+export default function PaymentsPage() {
+  return <main><h1>Payments</h1></main>;
 }

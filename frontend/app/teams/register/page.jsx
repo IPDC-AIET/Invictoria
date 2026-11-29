@@ -1,8 +1,4 @@
-export default function TeamRegisterPage() {
-  return (
-    <main>
-      <h1>Team registration</h1>
-      {/* TODO F2: build the team registration screen. */}
-    </main>
-  );
+// frontend/app/teams/register/page.jsx — owner F2. TODO F2: team registration.
+export default function TeamRegisterRoute() {
+  return <main><h1>Register team</h1></main>;
 }

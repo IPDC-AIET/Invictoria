@@ -2,6 +2,13 @@
 
 The frontend consumes the Django REST API at `/api/v1`. Backend permissions are the security boundary; route guards here are UX only.
 
+| Decision | Value |
+|---|---|
+| Framework | Next.js 16 — App Router |
+| UI library | React 19 |
+| Test runner | Node built-in (`node --test`) |
+| API base | `NEXT_PUBLIC_API_BASE_URL` |
+
 ## Folder map
 
 | Path | Purpose |
@@ -41,4 +48,4 @@ npm run build
 - Do not commit `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` or any token — only `NEXT_PUBLIC_*` values.
 - Report API contract mismatches to the module owner before changing field names.
 
-See [`../docs/05-frontend-architecture.md`](../docs/05-frontend-architecture.md) and [`../docs/03-api-contract-v1.md`](../docs/03-api-contract-v1.md).
+This folder is a **fresh scaffold**: files are placeholders, not implemented features. See [`../docs/05-frontend-architecture.md`](../docs/05-frontend-architecture.md) and [`../docs/03-api-contract-v1.md`](../docs/03-api-contract-v1.md).

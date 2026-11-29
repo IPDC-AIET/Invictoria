@@ -1,8 +1,4 @@
+// frontend/app/register/page.jsx — owner F1. TODO F1: team user registration.
 export default function RegisterPage() {
-  return (
-    <main>
-      <h1>Register</h1>
-      {/* TODO F1: build the team user registration screen. */}
-    </main>
-  );
+  return <main><h1>Register</h1></main>;
 }
