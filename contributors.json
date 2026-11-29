@@ -1,7 +1,7 @@
 {
   "project": "Invictoria — Technical Debate Competition Platform",
   "event": "IPDC · 4–5 December",
-  "total_contributors": 14,
+  "total_contributors": 15,
   "team_count": 3,
   "teams": [
     {
@@ -68,25 +68,35 @@
     {
       "id": "frontend",
       "name": "Frontend",
+      "stack": "Next.js 16 App Router + React 19",
       "size": 4,
       "folder": "frontend/",
       "members": [
         {
           "id": "F1",
-          "role": "Frontend Lead / API client / auth / shell",
+          "role": "Frontend Lead / app shell / API client / auth",
           "owns": [
+            "frontend/package.json",
+            "frontend/next.config.mjs",
+            "frontend/.env.example",
+            "frontend/app/layout.jsx",
+            "frontend/app/page.jsx",
+            "frontend/app/not-found.jsx",
+            "frontend/app/login/**",
+            "frontend/app/register/**",
+            "frontend/app/admin/**",
             "frontend/src/api/**",
             "frontend/src/auth/**",
             "frontend/src/components/**",
-            "frontend/src/pages/**",
-            "frontend/src/App.jsx",
-            "frontend/src/main.jsx"
+            "frontend/src/utils/**"
           ]
         },
         {
           "id": "F2",
           "role": "Teams + payments screens",
           "owns": [
+            "frontend/app/teams/**",
+            "frontend/app/payments/**",
             "frontend/src/features/teams/**",
             "frontend/src/features/payments/**"
           ]
@@ -95,6 +105,10 @@
           "id": "F3",
           "role": "Competition + scores + announcements screens",
           "owns": [
+            "frontend/app/competition/**",
+            "frontend/app/scores/**",
+            "frontend/app/leaderboard/**",
+            "frontend/app/announcements/**",
             "frontend/src/features/competition/**",
             "frontend/src/features/scores/**",
             "frontend/src/features/announcements/**"
@@ -104,6 +118,7 @@
           "id": "F4",
           "role": "Frontend QA / styles / deployment",
           "owns": [
+            "frontend/app/globals.css",
             "frontend/src/styles/**",
             "frontend/src/mocks/**",
             "frontend/tests/**"
@@ -114,29 +129,41 @@
     {
       "id": "database",
       "name": "Database",
-      "size": 3,
+      "size": 4,
       "folder": "database/",
       "members": [
         {
           "id": "DB1",
-          "role": "Database Lead / core schema",
+          "name": "akash",
+          "role": "Topics + admin tables",
           "owns": [
-            "database/schema/001-core.sql"
+            "database/schema/001-topics-admin.sql",
+            "database/change-requests/**"
           ]
         },
         {
           "id": "DB2",
-          "role": "Competition schema / queries",
+          "name": "avin",
+          "role": "Teams + team members",
           "owns": [
-            "database/schema/002-competition.sql",
-            "database/queries/**"
+            "database/schema/002-teams.sql"
           ]
         },
         {
           "id": "DB3",
-          "role": "Seeds / indexes / backups",
+          "name": "soham",
+          "role": "Rounds + matches",
           "owns": [
-            "database/schema/003-indexes.sql",
+            "database/schema/003-rounds-matches.sql"
+          ]
+        },
+        {
+          "id": "DB4",
+          "name": "manju",
+          "role": "Scores + leaderboard",
+          "owns": [
+            "database/schema/004-scores-leaderboard.sql",
+            "database/queries/**",
             "database/seeds/**",
             "database/backups/**"
           ]

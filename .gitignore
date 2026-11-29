@@ -11,10 +11,11 @@ env/
 htmlcov/
 django.log
 
-# ---- Node / React ----
+# ---- Node / React / Next.js ----
 node_modules/
 dist/
 build/
+.next/
 .vite/
 npm-debug.log*
 yarn-error.log*
