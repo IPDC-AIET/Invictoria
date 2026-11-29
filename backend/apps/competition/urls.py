@@ -1,5 +1,14 @@
-"""backend/apps/competition/urls.py — owner D4.
+from django.urls import path
+from .views import (
+    CurrentCompetitionView,
+    RoundListView,
+    AdminRoundCreateView,
+    AdminRoundUpdateView,
+)
 
-TODO D4: Add competition details and round management APIs.
-Contract: docs/03-api-contract-v1.md
-"""
+urlpatterns = [
+    path("events/current", CurrentCompetitionView.as_view()),
+    path("events/rounds", RoundListView.as_view()),
+    path("admin/rounds", AdminRoundCreateView.as_view()),
+    path("admin/rounds/<uuid:pk>", AdminRoundUpdateView.as_view()),
+]
