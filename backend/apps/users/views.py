@@ -1,4 +1,5 @@
-from rest_framework import generics, permissions, status
+from rest_framework import generics, permissions
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
@@ -21,6 +22,7 @@ class RegisterView(generics.CreateAPIView):
 class CustomTokenSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         data = super().validate(attrs)
+        data["token_type"] = "Bearer"
         data["user"] = UserSerializer(self.user).data
         return data
 
@@ -48,15 +50,9 @@ class LogoutView(APIView):
     def post(self, request):
         refresh = request.data.get("refresh")
         if not refresh:
-            return Response(
-                {"detail": "A refresh token is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            raise ValidationError({"detail": "A refresh token is required."})
         try:
             RefreshToken(refresh).blacklist()
         except (TokenError, TypeError, ValueError):
-            return Response(
-                {"detail": "Invalid or expired refresh token."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+            raise ValidationError({"detail": "Invalid or expired refresh token."})
+        return Response(status=204)

@@ -1,4 +1,6 @@
 """Auth flow tests — owner D1. Endpoints are the fixed /api/v1/auth/* paths."""
+import json
+
 import pytest
 from django.conf import settings
 from django.core.cache import cache
@@ -8,6 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.common.permissions import IsAdmin, IsApprovedAndPaidTeam
+from apps.common.responses import SuccessEnvelopeRenderer
 from apps.users.models import User
 from apps.users.views import LoginView, RegisterView, RefreshView
 
@@ -49,8 +52,27 @@ def login(client, email, password=PASSWORD):
 def authenticated_client(client, user):
     response = login(client, user.email)
     assert response.status_code == 200, response.data
-    client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
-    return response.data
+    tokens = success_data(response)
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+    return tokens
+
+
+def success_data(response):
+    """Read the rendered JSON body: a renderer does not mutate response.data."""
+    body = json.loads(response.content)
+    assert set(body) == {"success", "data", "message"}
+    assert body["success"] is True
+    assert body["message"] == ""
+    return body["data"]
+
+
+def error_data(response, code):
+    body = json.loads(response.content)
+    assert set(body) == {"success", "error"}
+    assert body["success"] is False
+    assert set(body["error"]) == {"code", "message", "details"}
+    assert body["error"]["code"] == code
+    return body["error"]
 
 
 class AdminOnlyTestView(APIView):
@@ -66,11 +88,13 @@ def test_register_success(client):
     response = register(client, "Alice@Example.com")
 
     assert response.status_code == 201, response.data
+    body = success_data(response)
     user = User.objects.get(email="alice@example.com")
     assert user.check_password(PASSWORD)
     assert user.role == User.Role.TEAM_USER
-    assert response.data["email"] == "alice@example.com"
-    assert "password" not in response.data
+    assert body["email"] == "alice@example.com"
+    assert body["role"] == "TEAM_USER"
+    assert "password" not in body
 
 
 def test_register_duplicate_email_case_insensitive(client):
@@ -79,14 +103,16 @@ def test_register_duplicate_email_case_insensitive(client):
     response = register(client, "DUPE@Example.com")
 
     assert response.status_code == 400
-    assert "email" in str(response.data).lower()
+    error = error_data(response, "VALIDATION_ERROR")
+    assert "email" in error["details"]
 
 
 def test_register_weak_password(client):
     response = register(client, "weak@example.com", password="123")
 
     assert response.status_code == 400
-    assert "password" in str(response.data).lower()
+    error = error_data(response, "VALIDATION_ERROR")
+    assert "password" in error["details"]
 
 
 def test_register_ignores_client_sent_privileged_fields(client):
@@ -99,10 +125,12 @@ def test_register_ignores_client_sent_privileged_fields(client):
     )
 
     assert response.status_code == 201, response.data
+    body = success_data(response)
     user = User.objects.get(email="privileged@example.com")
     assert user.role == User.Role.TEAM_USER
     assert user.is_staff is False
     assert user.is_superuser is False
+    assert body["role"] == "TEAM_USER"
 
 
 def test_model_save_lowercases_email():
@@ -120,8 +148,10 @@ def test_login_success(client):
     response = login(client, "login@example.com")
 
     assert response.status_code == 200, response.data
-    assert {"access", "refresh", "user"} <= set(response.data)
-    assert response.data["user"]["email"] == "login@example.com"
+    body = success_data(response)
+    assert {"access", "refresh", "token_type", "user"} <= set(body)
+    assert body["token_type"] == "Bearer"
+    assert body["user"]["email"] == "login@example.com"
 
 
 def test_login_is_case_insensitive(client):
@@ -130,7 +160,8 @@ def test_login_is_case_insensitive(client):
     response = login(client, "CASE@Example.COM")
 
     assert response.status_code == 200, response.data
-    assert response.data["user"]["email"] == "case@example.com"
+    body = success_data(response)
+    assert body["user"]["email"] == "case@example.com"
 
 
 def test_login_wrong_password(client):
@@ -139,6 +170,9 @@ def test_login_wrong_password(client):
     response = login(client, "wrong@example.com", password="not-the-right-password")
 
     assert response.status_code == 401
+    error = error_data(response, "UNAUTHORIZED")
+    assert error["details"] == {}
+    assert error["message"]
 
 
 def test_me_with_token(client):
@@ -148,13 +182,15 @@ def test_me_with_token(client):
     response = client.get(ME_URL)
 
     assert response.status_code == 200
-    assert response.data["email"] == "me@example.com"
+    assert success_data(response)["email"] == "me@example.com"
 
 
 def test_me_without_token(client):
     response = client.get(ME_URL)
 
     assert response.status_code == 401
+    error = error_data(response, "UNAUTHORIZED")
+    assert error["details"] == {}
 
 
 def test_refresh_token(client):
@@ -164,7 +200,9 @@ def test_refresh_token(client):
     response = client.post(REFRESH_URL, {"refresh": tokens["refresh"]}, format="json")
 
     assert response.status_code == 200, response.data
-    assert "access" in response.data
+    body = success_data(response)
+    assert "access" in body
+    assert "refresh" not in body  # ROTATE_REFRESH_TOKENS is False
 
 
 def test_logout_blacklists_refresh_and_reuse_fails(client):
@@ -173,9 +211,11 @@ def test_logout_blacklists_refresh_and_reuse_fails(client):
 
     logout_response = client.post(LOGOUT_URL, {"refresh": tokens["refresh"]}, format="json")
     assert logout_response.status_code == 204
+    assert logout_response.content == b""
 
     reuse_response = client.post(REFRESH_URL, {"refresh": tokens["refresh"]}, format="json")
     assert reuse_response.status_code == 401
+    error_data(reuse_response, "UNAUTHORIZED")
 
 
 def test_logout_missing_or_invalid_refresh_returns_400(client):
@@ -184,11 +224,13 @@ def test_logout_missing_or_invalid_refresh_returns_400(client):
 
     missing = client.post(LOGOUT_URL, {}, format="json")
     assert missing.status_code == 400
-    assert "refresh" in str(missing.data).lower()
+    error = error_data(missing, "VALIDATION_ERROR")
+    assert "refresh" in str(error["details"]).lower()
 
     invalid = client.post(LOGOUT_URL, {"refresh": "not-a-token"}, format="json")
     assert invalid.status_code == 400
-    assert "invalid" in str(invalid.data).lower()
+    error = error_data(invalid, "VALIDATION_ERROR")
+    assert "invalid" in str(error["details"]).lower()
 
 
 def test_is_admin_allows_admin_and_denies_team_user():
@@ -232,3 +274,36 @@ def test_throttle_settings_and_auth_scope():
         assert ScopedRateThrottle in view.throttle_classes
         assert len(view.throttle_classes) == 3  # anon + user + scoped
     assert getattr(RefreshView, "throttle_scope", None) is None
+
+
+def test_success_wrapper_is_enabled_globally(client):
+    assert settings.REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] == (
+        "apps.common.responses.SuccessEnvelopeRenderer",
+    )
+
+    response = register(client, "envelope@example.com")
+
+    assert response.status_code == 201
+    assert success_data(response)["email"] == "envelope@example.com"
+
+
+def test_error_format_is_consistent(client):
+    response = client.get(ME_URL)
+
+    assert response.status_code == 401
+    error = error_data(response, "UNAUTHORIZED")
+    assert error["details"] == {}
+    assert isinstance(error["message"], str) and error["message"]
+
+
+def test_renderer_keeps_pagination_fields_inside_data():
+    payload = {
+        "count": 1,
+        "next": None,
+        "previous": None,
+        "results": [{"id": 1}],
+    }
+
+    body = json.loads(SuccessEnvelopeRenderer().render(payload))
+
+    assert body == {"success": True, "data": payload, "message": ""}
