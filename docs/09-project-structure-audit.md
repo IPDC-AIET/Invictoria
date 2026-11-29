@@ -39,7 +39,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 | `backend/apps/common/` | Present | Shared permission/pagination/response placeholders |
 | `backend/apps/users/` | Present | D1 auth placeholder |
 | `backend/apps/teams/` | Present | D2 teams placeholder |
-| `backend/apps/payments/` | Present | D3 Razorpay/webhook placeholder |
+| `backend/apps/payments/` | Present | D3 payment placeholder. **Documentation target model: no payment gateway; QR + payment-proof upload + admin approval + confirmed ticket.** Code unchanged in this docs-scoped change; currently `razorpay.py` + `webhooks.py` TODOs on disk. Suggested doc-only target naming: drop `razorpay.py`; payment admin review under `docs/03` §4. |
 | `backend/apps/competition/` | Present | D4 competition/round placeholder |
 | `backend/apps/scores/` | Present | D5 score/ranking placeholder |
 | `backend/apps/announcements/` | Present | D6 announcement placeholder |
@@ -56,7 +56,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 - No actual migrations exist; this is intentional until the DB team confirms the integration approach.
 - No real API endpoints are working.
 - Postman collection is a skeleton, not full endpoint coverage.
-- Payment, announcement and competition table ownership is unresolved in the DB schema split.
+- Payment, announcement and competition table ownership is unresolved in the DB schema split. Payment model documented as no-gateway QR + proof + admin approval + confirmed ticket (`docs/08` #20); Razorpay payment tables on disk (`database/schema/001-core.sql`) need DB-team rework via `database/change-requests/`; `stripe_session_id` in `database/migrations/005-team-module.sql` needs dropping; SQL not edited in this docs-scoped change.
 
 ---
 
@@ -82,7 +82,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 - Screens are minimal placeholders, not implemented UI.
 - API client is not implemented.
 - Auth context/route guards are not implemented.
-- Razorpay checkout component is not implemented.
+- Payment checkout is not implemented. **Documented target:** `RazorpayCheckout.jsx` → `PaymentQr.jsx` + `PaymentProofUpload.jsx` (doc-only rename; currently `RazorpayCheckout.jsx` TODO F2 on disk; no payment-gateway SDK; admin payment review + confirmed ticket in `docs/03`/`docs/05`).
 
 ---
 
@@ -103,7 +103,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 ### Database gaps
 
 - No live PostgreSQL connection details were supplied, so schema apply was not executed.
-- Payment tables are missing from the four owner files.
+- Payment tables are missing from the four owner files (note: `database/schema/001-core.sql`, stated owner DB1, already creates `payment_orders`/`payments`/`webhook_events`; reconcile; rework for no-gateway QR + proof + admin approval + ticket model per `docs/08` #20; no SQL edited here).
 - Announcement table is missing.
 - Competition/event table is missing.
 - Spec tables `notifications`, `certificates`, `audit_logs`, `team_join_requests` are deferred or unassigned.
@@ -129,10 +129,10 @@ Scope: repository structure, ownership metadata, documentation and validation st
 ## 7. Required next decisions
 
 1. Confirm strict team size: 2 members or 1–4 members.
-2. Assign DB owner for payment, announcement and competition tables.
+2. Assign DB owner for payment, announcement and competition tables; reconcile `database/schema/` vs `database/migrations/` tracks; rework payment schema for no-gateway QR + proof + admin approval + ticket model.
 3. Decide whether `admins` and team users are separate tables or one `users` table with roles.
 4. Supply `DATABASE_URL` for live PostgreSQL schema apply.
-5. Confirm registration fee, currency and judging rules.
+5. Confirm registration fee, currency, QR payee details (UPI/bank) + QR asset, payment-proof format/retention, and judging rules.
 6. Implement D1–D7 backend modules before expecting APIs to work.
 
 ---

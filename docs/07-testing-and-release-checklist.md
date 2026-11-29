@@ -33,14 +33,19 @@ This checklist combines the backend acceptance criteria with frontend and databa
 
 ## 4. Payments
 
-- [ ] Razorpay order is created on the backend.
-- [ ] Amount comes from server configuration, not the browser.
-- [ ] Payment signature is verified server-side.
-- [ ] Webhook signature is verified server-side.
-- [ ] Webhook retries are idempotent.
-- [ ] Team can view only its own payment status.
-- [ ] Admin can view payment status.
-- [ ] Test success, failure, invalid signature and retry cases are covered.
+No payment gateway (no Stripe, no Razorpay). Model: QR → user uploads payment image → admin approval in admin panel → confirmed ticket in user dashboard.
+
+- [ ] Payment QR renders (static QR image/payload + fee + payee info from server config).
+- [ ] Amount/fee comes from server configuration, not the browser; no authoritative client amount.
+- [ ] Payment proof upload accepts valid image (TODO formats); rejects invalid type/size; proof stored securely; proof visible only to owning team + admin.
+- [ ] Submission sets `PAYMENT_SUBMITTED` (proposed status name).
+- [ ] Admin can list pending payment submissions; admin-only approve/reject; approval sets `PAYMENT_APPROVED`; rejection sets `PAYMENT_REJECTED` with reason (TODO resubmission).
+- [ ] Approval is idempotent; repeated admin action does not create duplicate confirmed tickets.
+- [ ] No payment-gateway webhook / signature / retry tests. No `STRIPE_*`/`RAZORPAY_*` secrets.
+- [ ] No card numbers, CVV, UPI PINs or other sensitive payment credentials stored.
+- [ ] Confirmed ticket is issued on payment approval and shown in user dashboard; team can view only its own payment status + ticket; admin can view payment status.
+- [ ] Payment approval does not automatically bypass team approval (separate states); competition access still requires payment state + approval state.
+- [ ] Success, invalid-proof, unauthorized and forbidden cases are covered.
 
 ## 5. Competition, scores and leaderboard
 
@@ -76,7 +81,7 @@ This checklist combines the backend acceptance criteria with frontend and databa
 - [ ] Postman collection covers all key APIs.
 - [ ] Success, validation failure, unauthorized and forbidden cases are tested.
 - [ ] End-to-end workflow is tested with sample data:
-  - register → pay → approve → access → score → leaderboard
+  - register → pay (QR + proof upload) → admin payment approval + confirmed ticket → admin team approval → access → score → leaderboard
 - [ ] Environment variables are configured.
 - [ ] HTTPS is enabled in deployment.
 - [ ] No secrets are committed to GitHub.
