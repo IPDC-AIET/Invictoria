@@ -164,14 +164,14 @@ def _error_responses():
             description="Method not allowed (PATCH and POST only where applicable).",
             examples=[
                 _error_example(
-                    405, "API_ERROR", 'Method "PUT" not allowed.'
+                    405, "METHOD_NOT_ALLOWED", 'Method "PUT" not allowed.'
                 )
             ],
         ),
         409: OpenApiResponse(
             response=OpenApiTypes.OBJECT,
             description="Conflict / invalid state.",
-            examples=[_error_example(409, "API_ERROR", "Conflict.")],
+            examples=[_error_example(409, "CONFLICT", "Conflict.")],
         ),
     }
 
