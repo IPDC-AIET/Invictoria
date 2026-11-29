@@ -37,14 +37,7 @@ def get_results(response):
 
 def get_error(response):
     body = get_body(response)
-    if isinstance(body, dict) and "error" in body:
-        return body["error"]
-    # Fallback for direct non-enveloped error responses.
-    return {
-        "code": None,
-        "message": body.get("detail", ""),
-        "details": body if isinstance(body, dict) else {},
-    }
+    return body["error"]
 
 
 def create_user(email, password, role):
@@ -316,9 +309,6 @@ def test_current_competition_returns_404_until_events_table_approved(api_client,
     response = api_client.get("/api/v1/events/current")
 
     assert response.status_code == 404
-    err = get_error(response)
-    # View returns a direct Response; renderer passes 4xx through. Accept either envelope or detail.
-    if err["code"] is not None:
-        assert err["code"] == "NOT_FOUND"
-    detail = err.get("message") or err.get("details", {}).get("detail")
-    assert detail == "Events endpoint is not available until the events table is approved."
+    body = response.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "NOT_FOUND"

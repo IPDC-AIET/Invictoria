@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -31,10 +32,7 @@ class CurrentCompetitionView(APIView):
     )
     def get(self, request):
         # TODO: Keep only if the lead approves an events table.
-        return Response(
-            {"detail": "Events endpoint is not available until the events table is approved."},
-            status=status.HTTP_404_NOT_FOUND,
-        )
+        raise NotFound("No current competition configured yet.")
 
 
 class RoundListView(APIView):
