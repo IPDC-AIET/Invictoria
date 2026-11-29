@@ -1,5 +1,10 @@
-"""backend/apps/teams/urls.py — owner D2.
+"""Team routes mounted below /api/v1/ by the existing central router."""
 
-TODO D2: Add team registration, profile, admin list and approval APIs.
-Contract: docs/03-api-contract-v1.md
-"""
+from django.urls import path
+
+from .views import MyTeamDetailView, TeamRegistrationView
+
+urlpatterns = [
+    path("teams", TeamRegistrationView.as_view(), name="team-registration"),
+    path("teams/me", MyTeamDetailView.as_view(), name="my-team"),
+]
