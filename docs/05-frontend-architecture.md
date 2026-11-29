@@ -26,8 +26,8 @@ Repository folder: `frontend/`
 | `/admin` | `app/admin/page.jsx` | F1 | Admin shell/dashboard |
 | `/teams/register` | `app/teams/register/page.jsx` | F2 | Team registration |
 | `/teams/me` | `app/teams/me/page.jsx` | F2 | Team profile |
-| `/payments` | `app/payments/page.jsx` | F2 | Razorpay checkout |
-| `/payments/status` | `app/payments/status/page.jsx` | F2 | Payment status |
+| `/payments` | `app/payments/page.jsx` | F2 | Payment QR + payment-proof upload + status (no payment gateway) |
+| `/payments/status` | `app/payments/status/page.jsx` | F2 | Payment status + confirmed ticket |
 | `/competition` | `app/competition/page.jsx` | F3 | Competition details |
 | `/competition/rounds` | `app/competition/rounds/page.jsx` | F3 | Published rounds |
 | `/scores` | `app/scores/page.jsx` | F3 | Admin score entry |
@@ -46,7 +46,7 @@ Repository folder: `frontend/`
 | `frontend/src/components/**` | F1 | Shared layout and UI primitives |
 | `frontend/src/utils/**` | F1 | Display-only helpers |
 | `frontend/src/features/teams/**` | F2 | Team feature components |
-| `frontend/src/features/payments/**` | F2 | Razorpay feature components |
+| `frontend/src/features/payments/**` | F2 | Payment feature components (QR display, proof upload, status, confirmed ticket; no payment gateway) |
 | `frontend/src/features/competition/**` | F3 | Competition feature components |
 | `frontend/src/features/scores/**` | F3 | Score/leaderboard feature components |
 | `frontend/src/features/announcements/**` | F3 | Announcement feature components |
@@ -63,13 +63,14 @@ Repository folder: `frontend/`
 
 ```text
 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
-NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_xxx
 ```
+
+No payment-gateway keys in frontend. (No payment gateway is used; QR payee details are served by `GET /payments/qr`. The current `frontend/.env.example` still lists `NEXT_PUBLIC_RAZORPAY_KEY_ID`, which is to be removed when code is updated; this file documents target state. `.env.example` is not edited in this docs-only change.)
 
 Rules:
 
-- Never put `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET` in frontend code.
-- Prefer the `key_id` returned by `POST /payments/orders`.
+- No payment-gateway secrets in frontend code (no `STRIPE_*`, no `RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`, no `NEXT_PUBLIC_RAZORPAY_KEY_ID`).
+- Payment QR details come from backend `GET /api/v1/payments/qr`.
 - Production CORS must allow only the deployed frontend origin.
 
 ---
@@ -79,6 +80,9 @@ Rules:
 - Store JWT access token securely and attach it as `Bearer <token>`.
 - Refresh tokens only through `/api/v1/auth/token/refresh`.
 - Do not send client-controlled payment amounts.
+- **Payment components (target naming, doc-only rename; no file rename in this change):** current `frontend/src/features/payments/components/RazorpayCheckout.jsx` → `PaymentQr.jsx` + `PaymentProofUpload.jsx`. No payment-gateway SDK. (Currently `RazorpayCheckout.jsx` is an unimplemented `TODO F2` placeholder on disk.)
+- **Admin payment review:** under `/admin/**` (F1 shell) + `frontend/src/features/payments/**` (F2); admin-only approve/reject of payment proof; calls admin payment endpoints (`docs/03` §4); backend `ADMIN` permission is the security boundary.
+- **Confirmed ticket:** shown in user dashboard / `/payments/status`; render backend ticket data as-is.
 - Render backend-provided ranks and totals as-is.
 - Do not hide unauthorized scores with CSS; rely on backend filtering.
 - Report contract mismatches to the module owner before changing field names.
