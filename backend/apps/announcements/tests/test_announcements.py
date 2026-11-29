@@ -60,7 +60,7 @@ def team_user():
 
 def test_admin_can_create_announcement(admin_user):
     response = client_as(admin_user).post(
-        reverse("admin-announcement-create"),
+        reverse("admin-announcement-list-create"),
         {
             "title": "Round 1 starts at 9 AM",
             "body": "Join the lobby.",
@@ -77,7 +77,7 @@ def test_admin_can_create_announcement(admin_user):
     assert data["title"] == "Round 1 starts at 9 AM"
     assert data["body"] == "Join the lobby."
     assert data["status"] == "PUBLISHED"
-    assert data["created_by"] == admin_user.id
+    assert str(data["created_by"]) == str(admin_user.pk)
     assert data["published_at"] is not None
     assert Announcement.objects.filter(id=data["id"], created_by=admin_user).exists()
 
@@ -106,7 +106,7 @@ def test_200_response_is_wrapped_exactly_once(admin_user):
 
 def test_team_user_cannot_create_announcement(team_user):
     response = client_as(team_user).post(
-        reverse("admin-announcement-create"),
+        reverse("admin-announcement-list-create"),
         {"title": "Nope", "body": "Nope", "status": "PUBLISHED"},
         format="json",
     )
@@ -131,7 +131,7 @@ def test_team_user_cannot_patch_announcement(admin_user, team_user):
 
 def test_anonymous_requests_get_401():
     list_url = reverse("announcement-list")
-    create_url = reverse("admin-announcement-create")
+    create_url = reverse("admin-announcement-list-create")
 
     list_response = client_as(None).get(list_url)
     create_response = client_as(None).post(
@@ -163,7 +163,7 @@ def test_team_user_sees_only_published_announcements(admin_user, team_user):
 
 def test_blank_title_returns_400_in_common_format(admin_user):
     response = client_as(admin_user).post(
-        reverse("admin-announcement-create"),
+        reverse("admin-announcement-list-create"),
         {"title": "", "body": "Body", "status": "DRAFT"},
         format="json",
     )
@@ -222,12 +222,12 @@ def test_list_is_paginated_and_newest_first(admin_user, team_user):
 def test_client_supplied_created_by_and_published_at_are_ignored(admin_user, team_user):
     client = client_as(admin_user)
     response = client.post(
-        reverse("admin-announcement-create"),
+        reverse("admin-announcement-list-create"),
         {
             "title": "Server wins",
             "body": "Client values must be ignored.",
             "status": "PUBLISHED",
-            "created_by": team_user.id,
+            "created_by": str(team_user.pk),
             "published_at": "2000-01-01T00:00:00Z",
         },
         format="json",
@@ -235,22 +235,22 @@ def test_client_supplied_created_by_and_published_at_are_ignored(admin_user, tea
 
     assert response.status_code == 201
     data = response.json()["data"]
-    assert data["created_by"] == admin_user.id
+    assert str(data["created_by"]) == str(admin_user.pk)
     assert data["published_at"][:4] != "2000"
 
     announcement = Announcement.objects.get(id=data["id"])
-    assert announcement.created_by_id == admin_user.id
+    assert str(announcement.created_by_id) == str(admin_user.pk)
     original_published_at = announcement.published_at
 
     patch_response = client.patch(
         reverse("admin-announcement-detail", args=[announcement.id]),
-        {"created_by": team_user.id, "published_at": "1999-01-01T00:00:00Z"},
+        {"created_by": str(team_user.pk), "published_at": "1999-01-01T00:00:00Z"},
         format="json",
     )
     assert patch_response.status_code == 200
     assert patch_response.json()["data"]["created_by"] == admin_user.id
     announcement.refresh_from_db()
-    assert announcement.created_by_id == admin_user.id
+    assert str(announcement.created_by_id) == str(admin_user.pk)
     assert announcement.published_at == original_published_at
 
 
@@ -274,3 +274,67 @@ def test_put_and_delete_are_not_allowed(admin_user):
     # D1's shared handler maps unlisted 4xx codes to API_ERROR.
     assert_common_error(put_response, 405, "API_ERROR")
     assert_common_error(delete_response, 405, "API_ERROR")
+
+
+def test_admin_list_includes_drafts_and_published(admin_user):
+    draft = create_announcement(
+        admin_user, Announcement.Status.DRAFT, title="Draft announcement"
+    )
+    published = create_announcement(
+        admin_user,
+        Announcement.Status.PUBLISHED,
+        published_at=timezone.now(),
+        title="Published announcement",
+    )
+
+    response = client_as(admin_user).get(reverse("admin-announcement-list-create"))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert {item["id"] for item in body["data"]["results"]} == {
+        str(draft.id),
+        str(published.id),
+    }
+
+
+def test_admin_list_forbidden_for_team_and_anonymous(team_user):
+    url = reverse("admin-announcement-list-create")
+
+    assert_common_error(client_as(team_user).get(url), 403, "FORBIDDEN")
+    assert_common_error(client_as(None).get(url), 401, "UNAUTHORIZED")
+
+
+def test_admin_public_list_still_only_published(admin_user):
+    published = create_announcement(
+        admin_user,
+        Announcement.Status.PUBLISHED,
+        published_at=timezone.now(),
+        title="Published",
+    )
+    create_announcement(admin_user, Announcement.Status.DRAFT, title="Draft")
+
+    response = client_as(admin_user).get(reverse("announcement-list"))
+
+    assert response.status_code == 200
+    results = response.json()["data"]["results"]
+    assert [item["id"] for item in results] == [str(published.id)]
+
+
+def test_admin_list_is_paginated(admin_user):
+    for index in range(21):
+        create_announcement(
+            admin_user, Announcement.Status.DRAFT, title=f"Draft {index}"
+        )
+    client = client_as(admin_user)
+    url = reverse("admin-announcement-list-create")
+
+    first_page = client.get(url).json()["data"]
+    assert set(first_page) == {"count", "next", "previous", "results"}
+    assert first_page["count"] == 21
+    assert len(first_page["results"]) == 20
+    assert first_page["next"] is not None
+    assert first_page["previous"] is None
+
+    second_page = client.get(url, {"page": 2}).json()["data"]
+    assert len(second_page["results"]) == 1
