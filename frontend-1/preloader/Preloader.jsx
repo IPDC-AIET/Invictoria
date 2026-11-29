@@ -9,7 +9,14 @@ import styles from "./Preloader.module.css";
  * @param {boolean} isText - If true, maps percentage accurately to font cap-height bounds.
  * @returns {string} CSS polygon string.
  */
-function generateWaveClip(level, isText = false) {
+/**
+ * Generates an SVG polygon clip-path representing a dynamic liquid surface wave.
+ * @param {number} level - Fill percentage (0 to 100).
+ * @param {boolean} isText - If true, maps percentage accurately to font cap-height bounds.
+ * @param {number} phase - Horizontal wave motion phase in radians.
+ * @returns {string} CSS polygon string.
+ */
+function generateWaveClip(level, isText = false, phase = 0) {
   const clamped = Math.max(0, Math.min(100, level));
   // In standard sans-serif fonts with line-height 1, glyphs occupy from bottom 15% (baseline) to 85% (cap-height)
   // We calibrate text so level 0% -> baseline (15%), level 100% -> cap-height (85%)
@@ -17,24 +24,28 @@ function generateWaveClip(level, isText = false) {
     ? 15 + (clamped / 100) * 70
     : clamped;
   const topY = 100 - effectiveLevel;
+  // Increase visible wave amplitude on numbers for a distinct liquid ripple
+  const amplitude = isText ? 4.5 : 2.5;
 
-  return `polygon(
-    0% 120%,
-    100% 120%,
-    100% ${topY}%,
-    87.5% ${topY + 2.5}%,
-    75% ${topY}%,
-    62.5% ${topY - 2.5}%,
-    50% ${topY}%,
-    37.5% ${topY + 2.5}%,
-    25% ${topY}%,
-    12.5% ${topY - 2.5}%,
-    0% ${topY}%
-  )`;
+  const points = [];
+  points.push(`0% 120%`);
+  points.push(`100% 120%`);
+
+  // Generate smooth undulating wave vertices from 100% down to 0%
+  const steps = 12;
+  for (let i = steps; i >= 0; i--) {
+    const x = (i / steps) * 100;
+    const waveSin = Math.sin((x / 100) * Math.PI * 3 + phase);
+    const y = topY + waveSin * amplitude;
+    points.push(`${x.toFixed(1)}% ${y.toFixed(2)}%`);
+  }
+
+  return `polygon(${points.join(", ")})`;
 }
 
 export default function Preloader({ onComplete }) {
   const [progress, setProgress] = useState(0);
+  const [wavePhase, setWavePhase] = useState(0);
   const [isZooming, setIsZooming] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const [isRemoved, setIsRemoved] = useState(false);
@@ -71,15 +82,14 @@ export default function Preloader({ onComplete }) {
 
     checkAssetsReady();
 
-    // 2. Smooth progress ticker:
-    // - 0% to 50%: Image and counter fill with vivid orange
-    // - 50% to 100%: Solid black fills directly over the orange
-    // - 100%: Trigger zoom explosion transition before unmounting
+    // 2. Smooth progress ticker & dynamic wave ripples
     const intervalTime = 25;
     const baseDuration = 3600; // 3.6 seconds total
     const normalStep = 100 / (baseDuration / intervalTime);
 
     const timer = setInterval(() => {
+      setWavePhase((prev) => prev + 0.18);
+
       setProgress((prev) => {
         // Hold briefly at high 80s / 90s if assets are still buffering
         if (!assetsLoadedRef.current && prev >= 88) {
@@ -125,10 +135,10 @@ export default function Preloader({ onComplete }) {
   const imageBlackLevel = Math.max(0, Math.min(100, (progress - 50) * 2));
 
   // Compute wave clip paths
-  const orangeWaveClip = useMemo(() => generateWaveClip(imageOrangeLevel), [imageOrangeLevel]);
-  const blackWaveClip = useMemo(() => generateWaveClip(imageBlackLevel), [imageBlackLevel]);
-  // Numbers fill with Black matching counter progress 0 -> 100%
-  const numberWaveClip = useMemo(() => generateWaveClip(numberFillLevel, true), [numberFillLevel]);
+  const orangeWaveClip = useMemo(() => generateWaveClip(imageOrangeLevel, false, wavePhase), [imageOrangeLevel, wavePhase]);
+  const blackWaveClip = useMemo(() => generateWaveClip(imageBlackLevel, false, wavePhase), [imageBlackLevel, wavePhase]);
+  // Numbers fill with Black with moving water wave motion (0 -> 100%)
+  const numberWaveClip = useMemo(() => generateWaveClip(numberFillLevel, true, wavePhase), [numberFillLevel, wavePhase]);
 
   if (isRemoved) return null;
 
@@ -152,7 +162,7 @@ export default function Preloader({ onComplete }) {
 
       {/* Center Mascot Emblem */}
       <section className={styles.mascotCenterContainer}>
-        <div className={styles.mascotWrapper}>
+        <div className={`${styles.mascotWrapper} ${isZooming ? styles.mascotZoom1200 : ""}`}>
           {/* Base Unfilled Silhouette */}
           <div className={styles.mascotBaseWrapper}>
             <div className={`${styles.mascotSilhouetteMask} ${styles.maskBaseColor}`} />
@@ -176,7 +186,11 @@ export default function Preloader({ onComplete }) {
       </section>
 
       {/* Bottom Counter Display: Fills with Black color matching progress 0 -> 100 */}
-      <section className={styles.counterContainer}>
+      <section
+        className={`${styles.counterContainer} ${
+          isZooming ? styles.counterHiddenOnZoom : ""
+        }`}
+      >
         <div className={styles.counterWrapper}>
           {/* Outlined Digits Base */}
           <div className={styles.digitsBlock}>
