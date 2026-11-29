@@ -88,6 +88,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ("apps.common.responses.SuccessEnvelopeRenderer",),
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
@@ -105,6 +106,8 @@ REST_FRAMEWORK = {
         "user": "100/min",
         # Only used by views that explicitly set throttle_scope = "auth".
         "auth": "10/min",
+        # Ready for D3's screenshot upload view (throttle_scope = "upload").
+        "upload": "10/min",
     },
 }
 
@@ -138,4 +141,16 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Private upload storage for manual payment screenshots.
+# Payment screenshots are private. Do NOT serve MEDIA_URL publicly.
+# Serve files only through a permission-checked endpoint (admin or the owning team).
+# Size and type validation is done in the payments serializer (D3) using these settings.
+MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", default="media")
+MEDIA_URL = env("MEDIA_URL", default="/media/")
+PAYMENT_PROOF_MAX_SIZE_MB = env.int("PAYMENT_PROOF_MAX_SIZE_MB", default=5)
+PAYMENT_PROOF_ALLOWED_TYPES = env.list(
+    "PAYMENT_PROOF_ALLOWED_TYPES", default=["image/jpeg", "image/png"]
+)
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
