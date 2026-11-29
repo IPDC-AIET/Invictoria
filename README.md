@@ -64,7 +64,7 @@ Invictoria/
 │   │   ├── utils/format.js
 │   │   ├── styles/global.css
 │   │   └── mocks/.gitkeep
-│   ├── tests/.gitkeep
+│   ├── tests/scaffold.test.js
 │   └── package.json, next.config.mjs, .env.example
 ├── database/
 │   ├── README.md

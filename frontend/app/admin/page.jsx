@@ -1,8 +1,4 @@
-export default function AdminDashboardPage() {
-  return (
-    <main>
-      <h1>Admin dashboard</h1>
-      {/* TODO F1: build the admin shell and dashboard. */}
-    </main>
-  );
+// frontend/app/admin/page.jsx — owner F1. TODO F1: admin shell.
+export default function AdminPage() {
+  return <main><h1>Admin</h1></main>;
 }

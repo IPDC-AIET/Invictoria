@@ -1,3 +1,5 @@
 // frontend/src/components/Layout.jsx — owner F1.
-// TODO F1: Shared UI components.
-// Contract: docs/03-api-contract-v1.md
+// TODO F1: shared page shell.
+export default function Layout({ children }) {
+  return <>{children}</>;
+}

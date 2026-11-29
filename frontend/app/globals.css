@@ -1,1 +1,17 @@
-@import "../src/styles/global.css";
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  line-height: 1.5;
+}
+
+main {
+  padding: 2rem;
+}
