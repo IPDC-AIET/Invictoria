@@ -171,43 +171,74 @@ Approval is separate from payment status.
 
 ## 4. Payments — owner D3
 
-### POST `/api/v1/payments/orders`
+**No payment gateway (no Stripe, no Razorpay).** Payment model: static **QR code** → user pays off-platform → user **uploads payment image (proof)** → submission → **admin approval in admin panel** → **confirmed ticket in user dashboard**. No payment-gateway webhook, no signature verification, no `STRIPE_*`/`RAZORPAY_*` secrets. Payment status is **separate** from team approval status. (Endpoint names below are proposed; exact naming/fields confirmed with D3 + database team.)
 
-Requires `TEAM_USER`. The amount is derived from server configuration.
+**Payment status (proposed, to confirm):** `PAYMENT_NOT_SUBMITTED` → `PAYMENT_SUBMITTED` → `PAYMENT_APPROVED` / `PAYMENT_REJECTED`. TODO confirm names; separate `approval_status` unaffected. Payment amount/QR payee come from server config, never the browser.
 
-Response `201`:
+### GET `/api/v1/payments/qr`
+
+Requires `TEAM_USER`. Returns QR payment info. No payment-gateway `key_id`.
 
 ```json
 {
   "success": true,
   "data": {
-    "order_id": "order_xxx",
-    "amount": 49900,
-    "currency": "INR",
-    "key_id": "rzp_test_xxx"
+    "qr_image_url": "<QR_IMAGE_URL>",
+    "payee_upi_id": "<PAYEE_UPI_ID>",
+    "amount": "<FEE_AMOUNT>",
+    "currency": "<CURRENCY>",
+    "reference": "<TEAM_OR_REFERENCE_HINT>"
   }
 }
 ```
 
-### POST `/api/v1/payments/verify`
+TODO: confirm QR image asset + hosting, payee UPI ID / bank, fee amount + currency, per-event vs global QR, any per-team reference. Amount is informational; never trusted from the browser.
 
-```json
-{
-  "razorpay_order_id": "order_xxx",
-  "razorpay_payment_id": "pay_xxx",
-  "razorpay_signature": "signature"
-}
+### POST `/api/v1/payments/submit-proof`
+
+Requires `TEAM_USER`. `multipart/form-data`. Upload payment proof image. Proof limited to owning team + admin. No authoritative amount accepted from client.
+
+```text
+proof_image: <image file>            # required; accepted formats/size TODO
+payment_reference: <UTR or reference>  # optional; requirement TODO
 ```
 
-The backend verifies the signature using `RAZORPAY_KEY_SECRET`.
-
-### POST `/api/v1/payments/webhook`
-
-Public endpoint. Verifies the `X-Razorpay-Signature` header using `RAZORPAY_WEBHOOK_SECRET`. Replays are ignored by `event_id`.
+Response `201`: payment `status: PAYMENT_SUBMITTED`. TODO confirm accepted formats, max size, storage, retention, resubmission after rejection.
 
 ### GET `/api/v1/payments/me`
 
-Requires `TEAM_USER`. Returns only the logged-in team's payment status.
+Requires `TEAM_USER`. Returns only the logged-in team's payment status. Approval status is separate.
+
+### GET `/api/v1/payments/me/ticket`
+
+Requires `TEAM_USER`. Returns the logged-in team's **confirmed ticket**; available only after admin payment approval (and per sequencing vs team approval — TODO).
+
+```json
+{
+  "success": true,
+  "data": {
+    "ticket_id": "<TICKET_ID>",
+    "status": "PAYMENT_APPROVED",
+    "event": "<EVENT>",
+    "team": "<TEAM_NAME>",
+    "members": ["<MEMBER>"],
+    "issued_at": "<TIMESTAMP>"
+  }
+}
+```
+
+TODO confirm ticket contents; format (e.g. PDF/download); whether ticket also implies team approval; venue QR is separate (deferred certificates/QR verification).
+
+### Admin payment review — `ADMIN` only
+
+Owner: D3 payment endpoints; admin-review sequencing/ownership vs D2 team approval TODO.
+
+- `GET /api/v1/admin/payments` — list payment submissions; filter `?status=PAYMENT_SUBMITTED|PAYMENT_APPROVED|PAYMENT_REJECTED`; pagination.
+- `GET /api/v1/admin/payments/{id}` — view submission + proof (admin only).
+- `POST /api/v1/admin/payments/{id}/approve` — mark payment approved; issue confirmed ticket; idempotent (repeat does not duplicate ticket).
+- `POST /api/v1/admin/payments/{id}/reject` — `{ "reason": "<REASON>" }`; payment `PAYMENT_REJECTED`; user may resubmit (TODO confirm).
+
+Only `ADMIN` can approve/reject. Payment approval does **not** automatically approve the team; team approval is separate (`PATCH /api/v1/admin/teams/{id}/status`, D2). TODO confirm combined vs separate admin action.
 
 ---
 

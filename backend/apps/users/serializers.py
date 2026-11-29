@@ -11,7 +11,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "password", "first_name", "last_name"]
+        fields = ["id", "email", "password", "first_name", "last_name", "role"]
+        extra_kwargs = {"role": {"read_only": True}}
 
     def validate_email(self, value):
         value = value.strip().lower()
