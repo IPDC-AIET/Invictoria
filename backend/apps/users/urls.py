@@ -1,10 +1,21 @@
+"""Auth routes for canonical user and admin identities."""
+
 from django.urls import path
-from .views import RegisterView, LoginView, RefreshView, MeView, LogoutView
+
+from .views import (
+    AdminLoginView,
+    LoginView,
+    LogoutView,
+    MeView,
+    RefreshView,
+    RegisterView,
+)
 
 urlpatterns = [
-    path("auth/register", RegisterView.as_view()),
-    path("auth/login", LoginView.as_view()),
-    path("auth/token/refresh", RefreshView.as_view()),
-    path("auth/me", MeView.as_view()),
-    path("auth/logout", LogoutView.as_view()),
+    path("auth/register", RegisterView.as_view(), name="auth-register"),
+    path("auth/login", LoginView.as_view(), name="auth-login"),
+    path("admin/auth/login", AdminLoginView.as_view(), name="admin-auth-login"),
+    path("auth/token/refresh", RefreshView.as_view(), name="auth-refresh"),
+    path("auth/me", MeView.as_view(), name="auth-me"),
+    path("auth/logout", LogoutView.as_view(), name="auth-logout"),
 ]

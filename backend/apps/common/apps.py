@@ -1,5 +1,8 @@
-"""backend/apps/common/apps.py — owner D1 + D6.
+from django.apps import AppConfig
 
-TODO D1 + D6: Add shared response/error conventions, permissions and pagination.
-Contract: docs/03-api-contract-v1.md
-"""
+
+class CommonConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.common"
+    label = "common"
+    verbose_name = "Invictoria common APIs"
