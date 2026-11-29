@@ -1,5 +1,16 @@
-"""backend/apps/common/exceptions.py — owner D1 + D6.
+from rest_framework.views import exception_handler
 
-TODO D1 + D6: Add shared response/error conventions, permissions and pagination.
-Contract: docs/03-api-contract-v1.md
-"""
+
+def custom_exception_handler(exc, context):
+    response = exception_handler(exc, context)
+    if response is not None:
+        response.data = {
+            "success": False,
+            "status_code": response.status_code,
+            "errors": response.data,
+        }
+    return response
+
+
+# NEW settings point here; preserve the original logic unchanged.
+api_exception_handler = custom_exception_handler
