@@ -1,0 +1,33 @@
+from app.schemas.score_schemas import (
+    Actor,
+    CompetitionConfig,
+    CriterionConfig,
+    JudgeAggregation,
+    LeaderboardEntry,
+    LeaderboardResponse,
+    RoundConfig,
+    ScoreCreateRequest,
+    ScoreRecord,
+    ScoreResponse,
+    ScoreUpdateRequest,
+    TeamRecord,
+    TieBreakRule,
+    UserRole,
+)
+
+__all__ = [
+    "Actor",
+    "CompetitionConfig",
+    "CriterionConfig",
+    "JudgeAggregation",
+    "LeaderboardEntry",
+    "LeaderboardResponse",
+    "RoundConfig",
+    "ScoreCreateRequest",
+    "ScoreRecord",
+    "ScoreResponse",
+    "ScoreUpdateRequest",
+    "TeamRecord",
+    "TieBreakRule",
+    "UserRole",
+]

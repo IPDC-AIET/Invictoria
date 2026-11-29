@@ -1,0 +1,33 @@
+from typing import Protocol
+
+from app.schemas import CompetitionConfig, RoundConfig, ScoreRecord, TeamRecord
+
+
+class ConfigRepository(Protocol):
+    def get_config(self) -> CompetitionConfig: ...
+
+
+class TeamRepository(Protocol):
+    def get_team(self, team_id: str) -> TeamRecord | None: ...
+    def list_active_teams(self) -> list[TeamRecord]: ...
+
+
+class RoundRepository(Protocol):
+    def get_round(self, round_id: str) -> RoundConfig | None: ...
+    def list_rounds(self) -> list[RoundConfig]: ...
+
+
+class ScoreRepository(Protocol):
+    def get_score(self, score_id: str) -> ScoreRecord | None: ...
+    def find_duplicate(
+        self, team_id: str, round_id: str, judge_id: str | None = None
+    ) -> ScoreRecord | None: ...
+    def create_score(self, record: ScoreRecord) -> ScoreRecord: ...
+    def update_score(self, record: ScoreRecord) -> ScoreRecord: ...
+    def list_scores(
+        self,
+        *,
+        team_id: str | None = None,
+        round_id: str | None = None,
+        published_only: bool = True,
+    ) -> list[ScoreRecord]: ...
