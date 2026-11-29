@@ -1,7 +1,10 @@
-# Owner map — 14 contributors. Replace @invictoria/* with real GitHub handles.
+# Owner map — 15 contributors. Replace @invictoria/* with real GitHub handles.
 # Machine-readable version: contributors.json
 
 * @invictoria/lead
+
+# Repository documentation
+/docs/** @invictoria/lead
 
 # Backend (D1-D7)
 /backend/config/** @invictoria/backend-d1
@@ -18,16 +21,26 @@
 /backend/tests/** @invictoria/backend-d7
 /backend/postman/** @invictoria/backend-d7
 
-# Frontend (F1-F4)
+# Frontend (F1-F4) — Next.js 16 App Router + React 19
 /frontend/package.json @invictoria/frontend-f1
-/frontend/vite.config.js @invictoria/frontend-f1
-/frontend/index.html @invictoria/frontend-f1
+/frontend/next.config.mjs @invictoria/frontend-f1
+/frontend/.env.example @invictoria/frontend-f1
+/frontend/app/layout.jsx @invictoria/frontend-f1
+/frontend/app/page.jsx @invictoria/frontend-f1
+/frontend/app/not-found.jsx @invictoria/frontend-f1
+/frontend/app/login/** @invictoria/frontend-f1
+/frontend/app/register/** @invictoria/frontend-f1
+/frontend/app/admin/** @invictoria/frontend-f1
+/frontend/app/teams/** @invictoria/frontend-f2
+/frontend/app/payments/** @invictoria/frontend-f2
+/frontend/app/competition/** @invictoria/frontend-f3
+/frontend/app/scores/** @invictoria/frontend-f3
+/frontend/app/leaderboard/** @invictoria/frontend-f3
+/frontend/app/announcements/** @invictoria/frontend-f3
+/frontend/app/globals.css @invictoria/frontend-f4
 /frontend/src/api/** @invictoria/frontend-f1
 /frontend/src/auth/** @invictoria/frontend-f1
 /frontend/src/components/** @invictoria/frontend-f1
-/frontend/src/App.jsx @invictoria/frontend-f1
-/frontend/src/main.jsx @invictoria/frontend-f1
-/frontend/src/pages/** @invictoria/frontend-f1
 /frontend/src/features/teams/** @invictoria/frontend-f2
 /frontend/src/features/payments/** @invictoria/frontend-f2
 /frontend/src/features/competition/** @invictoria/frontend-f3
@@ -35,12 +48,15 @@
 /frontend/src/features/announcements/** @invictoria/frontend-f3
 /frontend/src/styles/** @invictoria/frontend-f4
 /frontend/src/mocks/** @invictoria/frontend-f4
+/frontend/src/utils/** @invictoria/frontend-f1
 /frontend/tests/** @invictoria/frontend-f4
 
-# Database (DB1-DB3)
-/database/schema/001-core.sql @invictoria/database-db1
-/database/schema/002-competition.sql @invictoria/database-db2
-/database/queries/** @invictoria/database-db2
-/database/schema/003-indexes.sql @invictoria/database-db3
-/database/seeds/** @invictoria/database-db3
-/database/backups/** @invictoria/database-db3
+# Database (DB1-DB4)
+/database/schema/001-topics-admin.sql @invictoria/database-akash
+/database/schema/002-teams.sql @invictoria/database-avin
+/database/schema/003-rounds-matches.sql @invictoria/database-soham
+/database/schema/004-scores-leaderboard.sql @invictoria/database-manju
+/database/queries/** @invictoria/database-manju
+/database/seeds/** @invictoria/database-manju
+/database/backups/** @invictoria/database-manju
+/database/change-requests/** @invictoria/database-akash @invictoria/database-manju
