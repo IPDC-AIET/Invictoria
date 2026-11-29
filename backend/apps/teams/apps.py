@@ -1,5 +1,6 @@
-"""backend/apps/teams/apps.py — owner D2.
+from django.apps import AppConfig
 
-TODO D2: Add team registration, profile, admin list and approval APIs.
-Contract: docs/03-api-contract-v1.md
-"""
+
+class TeamsConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.teams"
