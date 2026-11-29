@@ -1,5 +1,10 @@
-"""backend/apps/users/urls.py — owner D1.
+from django.urls import path
+from .views import RegisterView, LoginView, RefreshView, MeView, LogoutView
 
-TODO D1: Add the agreed user model, serializers, JWT auth views and routes.
-Contract: docs/03-api-contract-v1.md
-"""
+urlpatterns = [
+    path("auth/register", RegisterView.as_view()),
+    path("auth/login", LoginView.as_view()),
+    path("auth/token/refresh", RefreshView.as_view()),
+    path("auth/me", MeView.as_view()),
+    path("auth/logout", LogoutView.as_view()),
+]
