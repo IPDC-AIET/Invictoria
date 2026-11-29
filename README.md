@@ -22,12 +22,13 @@ Machine-readable roster: [`contributors.json`](contributors.json) · AI context:
 
 ```
 Invictoria/
-├── .github/CODEOWNERS
+├── .github/{CODEOWNERS,README.md}
 ├── AGENTS.md
 ├── contributors.json
 ├── README.md
 ├── .gitignore
 ├── backend/
+│   ├── README.md
 │   ├── config/settings/{base,dev,prod}.py + urls.py, asgi.py, wsgi.py
 │   ├── api/v1/urls.py
 │   ├── apps/
@@ -42,6 +43,7 @@ Invictoria/
 │   ├── postman/technical-debate.postman_collection.json
 │   ├── manage.py, requirements.txt, pytest.ini, .env.example
 ├── frontend/
+│   ├── README.md
 │   ├── app/
 │   │   ├── layout.jsx, page.jsx, not-found.jsx, globals.css
 │   │   ├── login/, register/, admin/
@@ -65,6 +67,7 @@ Invictoria/
 │   ├── tests/.gitkeep
 │   └── package.json, next.config.mjs, .env.example
 ├── database/
+│   ├── README.md
 │   ├── schema/
 │   │   ├── 001-topics-admin.sql       DB1 akash
 │   │   ├── 002-teams.sql              DB2 avin
@@ -72,9 +75,10 @@ Invictoria/
 │   │   └── 004-scores-leaderboard.sql DB4 manju
 │   ├── queries/leaderboard.sql
 │   ├── seeds/.gitkeep
-│   ├── change-requests/.gitkeep
-│   └── backups/.gitkeep
+│   ├── change-requests/README.md
+│   └── backups/README.md
 ├── docs/
+│   ├── README.md
 │   ├── 01-backend-work-allocation.md
 │   ├── 02-platform-specification-alignment.md
 │   ├── 03-api-contract-v1.md

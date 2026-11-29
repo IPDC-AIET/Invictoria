@@ -25,7 +25,7 @@ Scope: repository structure, ownership metadata, documentation and validation st
 | `.gitignore` | Present | Ignores `node_modules/`, `.next/`, `.env`, `__pycache__` |
 | `event_competition_management_platform_specification.md` | Present | Broader product spec |
 | `Technical_Debate_Backend_Team_Work_Allocation.pdf` | Present | Backend brief PDF |
-| `docs/` | Complete | Nine planning/handover documents |
+| `docs/` | Complete | README index + 9 numbered planning/handover documents |
 
 ---
 
