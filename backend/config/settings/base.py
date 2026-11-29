@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "drf_spectacular",
     "apps.common",
@@ -40,6 +41,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -77,12 +79,16 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "users.User"
+AUTHENTICATION_BACKENDS = ["apps.users.backends.CaseInsensitiveEmailBackend"]
 AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
 REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ("apps.common.responses.SuccessEnvelopeRenderer",),
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
@@ -91,6 +97,18 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "apps.common.pagination.ApiPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "20/min",
+        "user": "100/min",
+        # Only used by views that explicitly set throttle_scope = "auth".
+        "auth": "10/min",
+        # Ready for D3's screenshot upload view (throttle_scope = "upload").
+        "upload": "10/min",
+    },
 }
 
 SIMPLE_JWT = {
@@ -122,4 +140,17 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Private upload storage for manual payment screenshots.
+# Payment screenshots are private. Do NOT serve MEDIA_URL publicly.
+# Serve files only through a permission-checked endpoint (admin or the owning team).
+# Size and type validation is done in the payments serializer (D3) using these settings.
+MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", default="media")
+MEDIA_URL = env("MEDIA_URL", default="/media/")
+PAYMENT_PROOF_MAX_SIZE_MB = env.int("PAYMENT_PROOF_MAX_SIZE_MB", default=5)
+PAYMENT_PROOF_ALLOWED_TYPES = env.list(
+    "PAYMENT_PROOF_ALLOWED_TYPES", default=["image/jpeg", "image/png"]
+)
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
