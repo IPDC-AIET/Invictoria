@@ -1,5 +1,7 @@
-"""backend/apps/users/apps.py — owner D1.
+from django.apps import AppConfig
 
-TODO D1: Add the agreed user model, serializers, JWT auth views and routes.
-Contract: docs/03-api-contract-v1.md
-"""
+
+class UsersConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.users"
+    label = "users"
