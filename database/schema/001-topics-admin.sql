@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS topics (
   created_by uuid REFERENCES admins(id),
   published_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT topics_title_unique UNIQUE (title)
 );
 
 CREATE INDEX IF NOT EXISTS idx_topics_status_published
