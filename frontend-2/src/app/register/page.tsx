@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePageTransition } from "@/components/PageTransition";
 import {
   ArrowLeft,
   ArrowRight,
@@ -84,7 +84,7 @@ function Field({
 }
 
 export default function RegisterPage() {
-  const router = useRouter();
+  const { transitionTo } = usePageTransition();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -109,7 +109,7 @@ export default function RegisterPage() {
     // UI-only for now. Replace with POST /api/v1/auth/register when API wiring is enabled.
     setTimeout(() => {
       setIsLoading(false);
-      router.push("/signin");
+      transitionTo("/signin");
     }, 600);
   };
 

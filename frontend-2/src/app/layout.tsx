@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import Preloader from "../../preloader/Preloader";
+import PageTransitionProvider from "@/components/PageTransition";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,8 +35,10 @@ export default function RootLayout({
         data-navigation-status="is-closed"
         data-scroll-time="0"
       >
-        <Preloader />
-        {children}
+        <PageTransitionProvider>
+          <Preloader />
+          {children}
+        </PageTransitionProvider>
 
         {/* Global page transitions, GSAP & ScrollTrigger */}
         <Script
