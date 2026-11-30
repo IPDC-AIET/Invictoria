@@ -23,6 +23,10 @@
 # misc
 .DS_Store
 *.pem
+*.log
+*.bat
+__pycache__/
+*.pyc
 
 # debug
 npm-debug.log*
