@@ -242,14 +242,14 @@
       const [hh, mm] = timeNum.split(":");
 
       document.querySelectorAll("[data-footer-time]").forEach(el => {
-        el.innerHTML = ${hh}<span class="blinking-colon">:</span><span class="footer_time_period"></span>;
+        el.innerHTML = `${hh}<span class="blinking-colon">:</span><span class="footer_time_period"></span>`;
       });
 
       // Digital date
       const dayName = now.toLocaleDateString("en-US", { weekday: "long", timeZone: TZ });
       const monthName = now.toLocaleDateString("en-US", { month: "short", timeZone: TZ });
       const dayNum = now.toLocaleDateString("en-US", { day: "numeric", timeZone: TZ });
-      const dateStr = ${dayName},   (GMT+05:30);
+      const dateStr = `${dayName}, ${monthName} ${dayNum} (GMT+05:30)`;
 
       document.querySelectorAll("[data-footer-date]").forEach(el => {
         el.textContent = dateStr;
@@ -274,13 +274,13 @@
       const hDeg = h * 30 + m * 0.5;
 
       document.querySelectorAll("[data-analog-clock-second]").forEach(el => {
-        el.style.transform = otate(deg);
+        el.style.transform = `rotate(${sDeg}deg)`;
       });
       document.querySelectorAll("[data-analog-clock-minute]").forEach(el => {
-        el.style.transform = otate(deg);
+        el.style.transform = `rotate(${mDeg}deg)`;
       });
       document.querySelectorAll("[data-analog-clock-hour]").forEach(el => {
-        el.style.transform = otate(deg);
+        el.style.transform = `rotate(${hDeg}deg)`;
       });
     }
 

@@ -108,7 +108,6 @@ var OdynCode = (() => {
     isTablet = checkIsTablet();
     isMobile = checkIsMobile();
   }
-  var mm = gsap.matchMedia();
   window.pageCleanupFunctions = window.pageCleanupFunctions || /* @__PURE__ */ new Set();
   window.pageSuspendFunctions = window.pageSuspendFunctions || /* @__PURE__ */ new Set();
   function delay(n = 2e3) {
