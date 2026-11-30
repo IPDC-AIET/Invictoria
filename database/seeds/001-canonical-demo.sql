@@ -1,10 +1,31 @@
--- Canonical demo seed — CR-005. Apply only to local/shared development databases.
+-- Canonical demo seed â€” CR-005. Apply only to local/shared development databases.
 -- PostgreSQL 15+. Apply after schema files and migrations/006-canonical-platform.sql.
 -- All identities and data below are fictional. No real payment screenshots passwords are included.
--- Re-running this file is safe: rows use fixed UUIDs and idempotent upserts.
+-- Re-running this file is safe: rows use fixed UUIDs and ON CONFLICT DO NOTHING.
 
 -- Demo password for every account below: DemoPass123!
 -- Django hash generated locally with PBKDF2_SHA256 (1,000,000 iterations).
+--
+-- SAFETY: this seed is refused unless the operator explicitly opts in on a
+-- disposable development database, e.g.
+--   psql -v ON_ERROR_STOP=1 \
+--     -c "SET app.invictoria_allow_demo_seed = 'on'" \
+--     -f database/seeds/001-canonical-demo.sql
+-- Run as a member of invictoria_maintainer (or as a superuser) so the
+-- historical rows below can bypass the server-time enforcement triggers.
+-- Identity, score, certificate and audit writes use ON CONFLICT DO NOTHING;
+-- payment-config demo details are only filled when currently empty.
+DO $$
+BEGIN
+  IF current_setting('app.invictoria_allow_demo_seed', true) IS DISTINCT FROM 'on' THEN
+    RAISE EXCEPTION 'Demo seed refused: set app.invictoria_allow_demo_seed = on only on a disposable development database';
+  END IF;
+END
+$$;
+
+-- The rows below are intentionally historical (past event dates). Mark the
+-- session as a maintainer migration so enforcement triggers allow them.
+SET app.invictoria_system_write = 'on';
 
 -- ---------------------------------------------------------------------------
 -- Admin identities (separate from participants)
@@ -32,13 +53,7 @@ VALUES
     true,
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  email = EXCLUDED.email,
-  password_hash = EXCLUDED.password_hash,
-  full_name = EXCLUDED.full_name,
-  role = EXCLUDED.role,
-  is_active = EXCLUDED.is_active,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Participant, volunteer and spectator identities
@@ -84,16 +99,7 @@ VALUES
     'pbkdf2_sha256$1000000$Z7sWHjjzFXKxvE6NPhDQSC$QGwW1emYQOYcWKFdx3y3fmDolQrdH7333MGMZ6gQB14=',
     'USER', true, now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  email = EXCLUDED.email,
-  full_name = EXCLUDED.full_name,
-  usn = EXCLUDED.usn,
-  department = EXCLUDED.department,
-  contact_number = EXCLUDED.contact_number,
-  password_hash = EXCLUDED.password_hash,
-  role = EXCLUDED.role,
-  is_active = EXCLUDED.is_active,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Event and server-managed QR/payment configuration
@@ -116,19 +122,10 @@ VALUES
     'INR',
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  title = EXCLUDED.title,
-  description = EXCLUDED.description,
-  venue = EXCLUDED.venue,
-  starts_at = EXCLUDED.starts_at,
-  ends_at = EXCLUDED.ends_at,
-  registration_closes_at = EXCLUDED.registration_closes_at,
-  is_completed = EXCLUDED.is_completed,
-  currency = EXCLUDED.currency,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
--- The event trigger creates these rows on first insert. This upsert fills or
--- refreshes the demo QR/payee details on repeat runs.
+-- The event trigger creates these rows on first insert. Fill demo QR/payee
+-- details only where empty; never overwrite configured amounts or active flags.
 INSERT INTO payment_config (
   id, event_id, payment_type, amount_paise, currency,
   qr_image_path, payee_upi_id, payee_name, is_active, created_at, updated_at
@@ -156,24 +153,21 @@ VALUES
     true, now(), now()
   )
 ON CONFLICT (event_id, payment_type) DO UPDATE SET
-  amount_paise = EXCLUDED.amount_paise,
-  currency = EXCLUDED.currency,
-  qr_image_path = EXCLUDED.qr_image_path,
-  payee_upi_id = EXCLUDED.payee_upi_id,
-  payee_name = EXCLUDED.payee_name,
-  is_active = EXCLUDED.is_active,
-  updated_at = now();
+  qr_image_path = coalesce(payment_config.qr_image_path, EXCLUDED.qr_image_path),
+  payee_upi_id = coalesce(payment_config.payee_upi_id, EXCLUDED.payee_upi_id),
+  payee_name = coalesce(payment_config.payee_name, EXCLUDED.payee_name);
 
 -- ---------------------------------------------------------------------------
 -- Topic, teams and a pending join request
 -- ---------------------------------------------------------------------------
 
 INSERT INTO topics (
-  id, title, description, status, created_by, published_at, created_at, updated_at
+  id, event_id, title, description, status, created_by, published_at, created_at, updated_at
 )
 VALUES
   (
     '00000000-0000-4000-8000-000000000200',
+    '00000000-0000-4000-8000-000000000100',
     'Democracy and Accountability',
     'Demo topic used by both published rounds.',
     'PUBLISHED'::topic_status,
@@ -181,13 +175,7 @@ VALUES
     '2025-11-20 10:00:00+05:30',
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  title = EXCLUDED.title,
-  description = EXCLUDED.description,
-  status = EXCLUDED.status,
-  created_by = EXCLUDED.created_by,
-  published_at = EXCLUDED.published_at,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO teams (
   id, event_id, name, institution, team_size,
@@ -218,18 +206,7 @@ VALUES
     NULL, NULL,
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  event_id = EXCLUDED.event_id,
-  name = EXCLUDED.name,
-  institution = EXCLUDED.institution,
-  team_size = EXCLUDED.team_size,
-  leader_id = EXCLUDED.leader_id,
-  member_2_id = EXCLUDED.member_2_id,
-  assigned_volunteer_id = EXCLUDED.assigned_volunteer_id,
-  approval_status = EXCLUDED.approval_status,
-  reviewed_by = EXCLUDED.reviewed_by,
-  reviewed_at = EXCLUDED.reviewed_at,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- DO NOTHING avoids re-firing the full-team guard if this seed is rerun after
 -- the request has been accepted.
@@ -272,18 +249,7 @@ VALUES
     '2025-12-05 15:00:00+05:30', '2025-12-05 17:00:00+05:30',
     'PUBLISHED'::round_status, '2025-11-20 10:00:00+05:30', false, now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  event_id = EXCLUDED.event_id,
-  topic_id = EXCLUDED.topic_id,
-  name = EXCLUDED.name,
-  sequence = EXCLUDED.sequence,
-  description = EXCLUDED.description,
-  starts_at = EXCLUDED.starts_at,
-  ends_at = EXCLUDED.ends_at,
-  status = EXCLUDED.status,
-  published_at = EXCLUDED.published_at,
-  is_scoring_open = EXCLUDED.is_scoring_open,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO round_criteria (
   id, round_id, criterion_key, label, max_score, weight, sort_order, is_active,
@@ -295,15 +261,7 @@ VALUES
   ('00000000-0000-4000-8000-000000000602', '00000000-0000-4000-8000-000000000500', 'rebuttal', 'Rebuttal', 10.00, 1.00, 2, true, now(), now()),
   ('00000000-0000-4000-8000-000000000603', '00000000-0000-4000-8000-000000000501', 'analysis', 'Analysis', 25.00, 1.00, 0, true, now(), now()),
   ('00000000-0000-4000-8000-000000000604', '00000000-0000-4000-8000-000000000501', 'presentation', 'Presentation', 25.00, 1.00, 1, true, now(), now())
-ON CONFLICT (id) DO UPDATE SET
-  round_id = EXCLUDED.round_id,
-  criterion_key = EXCLUDED.criterion_key,
-  label = EXCLUDED.label,
-  max_score = EXCLUDED.max_score,
-  weight = EXCLUDED.weight,
-  sort_order = EXCLUDED.sort_order,
-  is_active = EXCLUDED.is_active,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO matches (
   id, round_id, team_a_id, team_b_id, scheduled_at, status, winner_team_id,
@@ -320,14 +278,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  round_id = EXCLUDED.round_id,
-  team_a_id = EXCLUDED.team_a_id,
-  team_b_id = EXCLUDED.team_b_id,
-  scheduled_at = EXCLUDED.scheduled_at,
-  status = EXCLUDED.status,
-  winner_team_id = EXCLUDED.winner_team_id,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Criterion-level scores. Public views expose ranks only; exact rows are here.
@@ -346,17 +297,7 @@ VALUES
   ('00000000-0000-4000-8000-000000000805', '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000500', NULL, '00000000-0000-4000-8000-000000000602', 8.00, 'Limited rebuttal.', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000002', NULL, now(), now()),
   ('00000000-0000-4000-8000-000000000806', '00000000-0000-4000-8000-000000000300', '00000000-0000-4000-8000-000000000501', '00000000-0000-4000-8000-000000000700', '00000000-0000-4000-8000-000000000603', 24.00, 'Strong analysis.', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000002', NULL, now(), now()),
   ('00000000-0000-4000-8000-000000000807', '00000000-0000-4000-8000-000000000301', '00000000-0000-4000-8000-000000000501', '00000000-0000-4000-8000-000000000700', '00000000-0000-4000-8000-000000000603', 20.00, 'Clear but brief.', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000002', NULL, now(), now())
-ON CONFLICT (id) DO UPDATE SET
-  team_id = EXCLUDED.team_id,
-  round_id = EXCLUDED.round_id,
-  match_id = EXCLUDED.match_id,
-  criterion_id = EXCLUDED.criterion_id,
-  points = EXCLUDED.points,
-  feedback = EXCLUDED.feedback,
-  awarded_by = EXCLUDED.awarded_by,
-  updated_by_admin_id = EXCLUDED.updated_by_admin_id,
-  marks = EXCLUDED.marks,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Manual payment proofs. One leader PAIR_TOTAL proof verifies both members.
@@ -421,23 +362,7 @@ VALUES
     NULL, NULL, NULL,
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  event_id = EXCLUDED.event_id,
-  team_id = EXCLUDED.team_id,
-  user_id = EXCLUDED.user_id,
-  amount_paise = EXCLUDED.amount_paise,
-  currency = EXCLUDED.currency,
-  payment_type = EXCLUDED.payment_type,
-  proof_amount_paise = EXCLUDED.proof_amount_paise,
-  proof_owner_user_id = EXCLUDED.proof_owner_user_id,
-  status = EXCLUDED.status,
-  proof_path = EXCLUDED.proof_path,
-  payment_reference = EXCLUDED.payment_reference,
-  submitted_at = EXCLUDED.submitted_at,
-  reviewed_at = EXCLUDED.reviewed_at,
-  reviewed_by_admin_id = EXCLUDED.reviewed_by_admin_id,
-  rejection_reason = EXCLUDED.rejection_reason,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Notification inbox
@@ -449,20 +374,13 @@ INSERT INTO notifications (
 VALUES
   ('00000000-0000-4000-8000-000000000a00', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000100', 'JOIN_REQUEST', 'New join request', 'A user wants to join Beta Solo.', '00000000-0000-4000-8000-000000000400', false, now()),
   ('00000000-0000-4000-8000-000000000a01', '00000000-0000-4000-8000-000000000014', '00000000-0000-4000-8000-000000000100', 'JOIN_REQUEST', 'Request submitted', 'Your request to join Beta Solo is pending review.', '00000000-0000-4000-8000-000000000400', false, now()),
-  ('00000000-0000-4000-8000-000000000a02', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000100', 'PAYMENT', 'Pair payment verified', 'The ₹100 pair proof for Alpha Debaters was verified.', '00000000-0000-4000-8000-000000000900', true, now()),
+  ('00000000-0000-4000-8000-000000000a02', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000100', 'PAYMENT', 'Pair payment verified', 'The â‚¹100 pair proof for Alpha Debaters was verified.', '00000000-0000-4000-8000-000000000900', true, now()),
   ('00000000-0000-4000-8000-000000000a03', '00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000100', 'PAYMENT', 'Pair payment verified', 'The leader proof has marked your payment as verified.', '00000000-0000-4000-8000-000000000901', true, now()),
   ('00000000-0000-4000-8000-000000000a04', '00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000100', 'PAYMENT', 'Proof rejected', 'Your first proof was rejected. Please resubmit.', '00000000-0000-4000-8000-000000000902', false, now()),
   ('00000000-0000-4000-8000-000000000a05', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000100', 'SCORE', 'Score updated', 'A score was recorded for Preliminary Round.', '00000000-0000-4000-8000-000000000300', false, now()),
   ('00000000-0000-4000-8000-000000000a06', '00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000100', 'CERTIFICATE', 'Certificate available', 'Your participation certificate is ready.', '00000000-0000-4000-8000-000000000b01', false, now()),
   ('00000000-0000-4000-8000-000000000a07', '00000000-0000-4000-8000-000000000010', '00000000-0000-4000-8000-000000000100', 'VOLUNTEER_ASSIGNMENT', 'Team assigned', 'You were assigned to Alpha Debaters and Beta Solo.', '00000000-0000-4000-8000-000000000300', false, now())
-ON CONFLICT (id) DO UPDATE SET
-  user_id = EXCLUDED.user_id,
-  event_id = EXCLUDED.event_id,
-  type = EXCLUDED.type,
-  title = EXCLUDED.title,
-  body = EXCLUDED.body,
-  related_id = EXCLUDED.related_id,
-  is_read = EXCLUDED.is_read;
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Participation-only certificates
@@ -475,20 +393,15 @@ INSERT INTO certificates (
 VALUES
   ('00000000-0000-4000-8000-000000000b00', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000100', '00000000-0000-4000-8000-000000000300', 'INV-DEMO-CERT-0001', 'Participation', '2025-12-05 18:30:00+05:30', now()),
   ('00000000-0000-4000-8000-000000000b01', '00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000100', '00000000-0000-4000-8000-000000000300', 'INV-DEMO-CERT-0002', 'Participation', '2025-12-05 18:30:00+05:30', now())
-ON CONFLICT (id) DO UPDATE SET
-  user_id = EXCLUDED.user_id,
-  event_id = EXCLUDED.event_id,
-  team_id = EXCLUDED.team_id,
-  verification_code = EXCLUDED.verification_code,
-  achievement_label = EXCLUDED.achievement_label,
-  issued_at = EXCLUDED.issued_at;
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Audit trail
 -- ---------------------------------------------------------------------------
 
 INSERT INTO audit_logs (
-  id, actor_admin_id, action, target_team_id, target_user_id, changes_json, created_at
+  id, actor_admin_id, action, target_team_id, target_user_id, changes_json,
+  actor_source, created_at
 )
 VALUES
   (
@@ -498,7 +411,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     '00000000-0000-4000-8000-000000000011',
     '{"from":"SUBMITTED","to":"VERIFIED","proof":"DEMO-PAIR-100"}'::jsonb,
-    now()
+    'SYSTEM', now()
   ),
   (
     '00000000-0000-4000-8000-000000000c01',
@@ -507,7 +420,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     NULL,
     '{"round":"Preliminary Round","criterion":"Speaking","from":16,"to":18}'::jsonb,
-    now()
+    'SYSTEM', now()
   ),
   (
     '00000000-0000-4000-8000-000000000c02',
@@ -516,7 +429,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     '00000000-0000-4000-8000-000000000012',
     '{"status":"ACCEPTED","team_size":2}'::jsonb,
-    now()
+    'SYSTEM', now()
   ),
   (
     '00000000-0000-4000-8000-000000000c03',
@@ -525,14 +438,9 @@ VALUES
     NULL,
     '00000000-0000-4000-8000-000000000010',
     '{"from":"USER","to":"VOLUNTEER"}'::jsonb,
-    now()
+    'SYSTEM', now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  actor_admin_id = EXCLUDED.actor_admin_id,
-  action = EXCLUDED.action,
-  target_team_id = EXCLUDED.target_team_id,
-  target_user_id = EXCLUDED.target_user_id,
-  changes_json = EXCLUDED.changes_json;
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Chatbot static FAQs. Backend adds live event/round/announcement context.
@@ -544,12 +452,7 @@ VALUES
   ('00000000-0000-4000-8000-000000000d01', 'How do I pay the fee?', 'Upload a payment screenshot from the payments page. An admin verifies it manually; no online gateway is used.', 'payment', true, now(), now()),
   ('00000000-0000-4000-8000-000000000d02', 'Can one volunteer handle many teams?', 'Yes. An admin can assign the same volunteer to multiple teams.', 'teams', true, now(), now()),
   ('00000000-0000-4000-8000-000000000d03', 'Can everyone see exact scores?', 'No. Public leaderboards show ranks only. Exact scores are available only through authorized backend endpoints.', 'scores', true, now(), now())
-ON CONFLICT (id) DO UPDATE SET
-  question = EXCLUDED.question,
-  answer = EXCLUDED.answer,
-  category = EXCLUDED.category,
-  is_active = EXCLUDED.is_active,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
 -- Announcements: one admin-authored and one volunteer-authored
@@ -579,17 +482,7 @@ VALUES
     NULL, 'ALL',
     now(), now()
   )
-ON CONFLICT (id) DO UPDATE SET
-  title = EXCLUDED.title,
-  body = EXCLUDED.body,
-  status = EXCLUDED.status,
-  published_at = EXCLUDED.published_at,
-  author_user_id = EXCLUDED.author_user_id,
-  author_admin_id = EXCLUDED.author_admin_id,
-  created_by = EXCLUDED.created_by,
-  event_id = EXCLUDED.event_id,
-  audience = EXCLUDED.audience,
-  updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 ANALYZE users;
 ANALYZE admins;
@@ -607,3 +500,7 @@ ANALYZE certificates;
 ANALYZE audit_logs;
 ANALYZE chatbot_faqs;
 ANALYZE announcements;
+
+-- Leave the session clean for any following statements.
+RESET app.invictoria_system_write;
+RESET app.invictoria_allow_demo_seed;

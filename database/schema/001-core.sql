@@ -1,5 +1,25 @@
--- LEGACY / DO NOT APPLY — earlier core schema. Superseded by schema/000-core.sql. Reference only.
--- Enums are guarded because PostgreSQL has no CREATE TYPE IF NOT EXISTS.
+-- LEGACY / RETIRED — DO NOT APPLY. Superseded by schema/000-core.sql.
+--
+-- This file previously created a gateway-oriented users/teams schema with
+-- `user_role` enum values ('ADMIN', 'TEAM_USER'), team sizes up to 4,
+-- `payment_orders`, `payments` and `webhook_events`. Applying it alongside the
+-- canonical schema pre-created incompatible tables via CREATE TABLE IF NOT
+-- EXISTS, silently skipping canonical columns and reintroducing gateway
+-- tables. It is therefore kept as documentation only: every statement below
+-- is inside a block comment and cannot be executed by psql.
+--
+-- Use instead, in order:
+--   schema/000-core.sql
+--   schema/001-topics-admin.sql
+--   schema/002-announcements.sql
+--   schema/002-teams.sql
+--   schema/003-rounds-matches.sql
+--   schema/004-scores-leaderboard.sql
+--   migrations/006-canonical-platform.sql
+--   schema/007-indexes.sql
+--
+-- Legacy reference (inert):
+/*
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 DO $$ BEGIN
@@ -70,12 +90,9 @@ CREATE TABLE IF NOT EXISTS payments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Only one successful payment attempt per order.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_one_successful_payment_per_order
-  ON payments (order_id)
-  WHERE status = 'SUCCESS';
+  ON payments (order_id) WHERE status = 'SUCCESS';
 
--- Idempotency: webhook retries with the same event_id are ignored by the backend.
 CREATE TABLE IF NOT EXISTS webhook_events (
   event_id varchar(120) PRIMARY KEY,
   event_type varchar(80) NOT NULL,
@@ -83,6 +100,4 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   received_at timestamptz NOT NULL DEFAULT now(),
   processed_at timestamptz
 );
-
-COMMENT ON COLUMN teams.approval_status IS 'Admin review state; independent of payment.';
-COMMENT ON COLUMN payments.status IS 'Payment state; independent of team approval.';
+*/
