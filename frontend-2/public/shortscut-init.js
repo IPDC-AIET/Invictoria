@@ -49,6 +49,9 @@
 
         if (isCurrent) {
           item.setAttribute("aria-hidden", "false");
+          item.style.display = "flex";
+          item.style.opacity = "1";
+          item.style.visibility = "visible";
           item.style.pointerEvents = "auto";
 
           gsap.killTweensOf(targets);
@@ -69,6 +72,9 @@
           }
         } else {
           item.setAttribute("aria-hidden", "true");
+          item.style.display = "none";
+          item.style.opacity = "0";
+          item.style.visibility = "hidden";
           item.style.pointerEvents = "none";
           gsap.killTweensOf(targets);
           gsap.set(targets, { opacity: 0, y: 0 });
@@ -198,7 +204,28 @@
     });
   }
 
+  function initActiveNav() {
+    function updateCurrentLink() {
+      const currentPath = window.location.pathname.replace(/\/$/, "") || "/";
+      const navLinks = document.querySelectorAll(".navbar_links_li a.button-032");
+      navLinks.forEach((link) => {
+        const linkPath = link.getAttribute("href")?.replace(/\/$/, "") || "/";
+        const isActive = (linkPath === currentPath) || (linkPath !== "/" && currentPath.startsWith(linkPath));
+        if (isActive) {
+          link.classList.add("w--current");
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.classList.remove("w--current");
+          link.removeAttribute("aria-current");
+        }
+      });
+    }
+    updateCurrentLink();
+    window.addEventListener("popstate", updateCurrentLink);
+  }
+
   function start() {
+    initActiveNav();
     initSync();
     initHeroCycle();
   }

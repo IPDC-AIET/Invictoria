@@ -641,10 +641,21 @@ label:has(input:focus-visible) [data-outline] {
     transform: scale(var(--button-032-click-scale));
   }
 
+  /* --- button-032 text overflow & clipping fix --- */
+  .button-032__text {
+    overflow: hidden !important;
+    display: inline-block !important;
+    vertical-align: middle !important;
+    line-height: 1 !important;
+    height: 1em !important;
+  }
+
   /* --- characters ---
    Ghost rests at currentColor and lights up to the accent on hover.
    Both delays live here so the EXIT inherits the stagger. */
   .button-032__split-char {
+    display: inline-block !important;
+    line-height: 1 !important;
     text-shadow: 0 1.1em currentColor;
     transition:
       translate var(--button-032-duration-out) calc((var(--char) - var(--button-032-index-offset)) * var(--button-032-stagger-out)) var(--button-032-ease-hover),
@@ -1103,6 +1114,15 @@ html.wf-design-mode .guide_wrap {
   inset: 0% !important;
   pointer-events: none !important;
   overflow: visible !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  display: none !important;
+}
+
+.projects_home_item:first-child {
+  opacity: 1 !important;
+  visibility: visible !important;
+  display: flex !important;
 }
 
 .projects_home_item[aria-hidden="true"] {
