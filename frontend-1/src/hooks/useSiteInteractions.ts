@@ -1,0 +1,418 @@
+import { useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+
+const BLOCKED_PROJECT_IDS = new Set(["replit"]);
+
+function updateClock() {
+  const timezone = "Asia/Kolkata";
+  const now = new Date();
+
+  const time = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(now);
+  const period = time.match(/AM|PM/i)?.[0] ?? "";
+  const [hours = "00", minutes = "00"] = time.replace(/[\s\u202f]*(AM|PM)/i, "").trim().split(":");
+
+  document.querySelectorAll<HTMLElement>("[data-footer-time]").forEach((element) => {
+    element.innerHTML = `${hours}<span className="blinking-colon">:</span>${minutes}<span className="footer_time_period">${period}</span>`;
+  });
+
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long" }).format(now);
+  const month = new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short" }).format(now);
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: timezone, day: "numeric" }).format(now);
+
+  document.querySelectorAll<HTMLElement>("[data-footer-date]").forEach((element) => {
+    element.textContent = `${weekday}, ${month} ${day} (GMT+05:30)`;
+  });
+
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hour12: false,
+  }).formatToParts(now);
+  const partMap = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const hour = Number(partMap.hour ?? 0) % 12;
+  const minute = Number(partMap.minute ?? 0);
+  const second = Number(partMap.second ?? 0);
+
+  document.querySelectorAll<HTMLElement>("[data-analog-clock-hour]").forEach((element) => {
+    element.style.transform = `rotate(${hour * 30 + minute * 0.5}deg)`;
+  });
+  document.querySelectorAll<HTMLElement>("[data-analog-clock-minute]").forEach((element) => {
+    element.style.transform = `rotate(${minute * 6 + second * 0.1}deg)`;
+  });
+  document.querySelectorAll<HTMLElement>("[data-analog-clock-second]").forEach((element) => {
+    element.style.transform = `rotate(${second * 6}deg)`;
+  });
+}
+
+function useLiveClock() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    updateClock();
+    const timer = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(timer);
+  }, [pathname]);
+}
+
+function useActiveNav() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const current = pathname.replace(/\/$/, "") || "/";
+    document.querySelectorAll<HTMLAnchorElement>(".navbar_links_li a.button-032, .menu_links_li a.button-032").forEach((link) => {
+      const href = link.getAttribute("href");
+      const linkPath = (href ?? "/").replace(/\/$/, "") || "/";
+      const isActive = linkPath === current || (linkPath !== "/" && current.startsWith(linkPath));
+      link.classList.toggle("w--current", isActive);
+      if (isActive) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  }, [pathname]);
+}
+
+function useMenu() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>("[data-menu-btn]"));
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>(".menu_links_li a"));
+
+    if (!buttons.length) return;
+
+    const close = () => {
+      document.body.dataset.navigationStatus = "is-closed";
+      document.body.removeAttribute("data-lenis-prevent");
+      document.body.classList.remove("overflow-hidden");
+    };
+    const toggle = () => {
+      const isOpen = document.body.dataset.navigationStatus === "is-active";
+      if (isOpen) close();
+      else {
+        document.body.dataset.navigationStatus = "is-active";
+        document.body.setAttribute("data-lenis-prevent", "true");
+        document.body.classList.add("overflow-hidden");
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+
+    document.body.dataset.navigationStatus = "is-closed";
+    buttons.forEach((button) => button.addEventListener("click", toggle));
+    links.forEach((link) => link.addEventListener("click", close));
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      buttons.forEach((button) => button.removeEventListener("click", toggle));
+      links.forEach((link) => link.removeEventListener("click", close));
+      document.removeEventListener("keydown", onKeyDown);
+      close();
+    };
+  }, [pathname]);
+}
+
+function useHeroCycle() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const inner =
+      document.querySelector<HTMLElement>(".hero_home_contain_video [data-image-inner]") ??
+      document.querySelector<HTMLElement>(".hero_home_contain_video");
+    const images = Array.from(inner?.querySelectorAll<HTMLElement>(".u-hero-cycle") ?? []);
+    if (images.length < 2) return;
+
+    images.forEach((image, index) => {
+      Object.assign(image.style, {
+        position: "absolute",
+        inset: "0",
+        width: "100%",
+        height: "100%",
+        aspectRatio: "16 / 9",
+        objectFit: "cover",
+        objectPosition: "center",
+        borderRadius: "inherit",
+        transition: "opacity 0.85s ease-in-out",
+        willChange: "opacity",
+        transform: "none",
+        opacity: index === 0 ? "1" : "0",
+        zIndex: index === 0 ? "2" : "1",
+      });
+      image.parentElement?.style.setProperty("position", "relative");
+    });
+
+    let active = 0;
+    let timer = window.setInterval(step, 2500);
+
+    function step() {
+      const previous = active;
+      active = (active + 1) % images.length;
+      const nextImage = images[active];
+      const previousImage = images[previous];
+      if (!nextImage || !previousImage) return;
+      nextImage.style.zIndex = "2";
+      nextImage.style.opacity = "1";
+      previousImage.style.zIndex = "1";
+      previousImage.style.opacity = "0";
+    }
+
+    const onVisibilityChange = () => {
+      window.clearInterval(timer);
+      if (!document.hidden) timer = window.setInterval(step, 2500);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [pathname]);
+}
+
+function useHomeProjectSync() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const wrap = document.querySelector<HTMLElement>(".projects_home_contain");
+    const items = Array.from(wrap?.querySelectorAll<HTMLElement>(".projects_home_item") ?? []);
+    const videos = Array.from(wrap?.querySelectorAll<HTMLElement>(".projects_home_video") ?? []);
+    if (!items.length || !videos.length) return;
+
+    let currentIndex = -1;
+    let lastY = window.scrollY;
+
+    const render = (index: number) => {
+      if (index === currentIndex || !items[index]) return;
+      currentIndex = index;
+
+      items.forEach((item, itemIndex) => {
+        const isCurrent = itemIndex === index;
+        item.setAttribute("aria-hidden", isCurrent ? "false" : "true");
+        item.style.display = isCurrent ? "flex" : "none";
+        item.style.opacity = isCurrent ? "1" : "0";
+        item.style.visibility = isCurrent ? "visible" : "hidden";
+        item.style.pointerEvents = isCurrent ? "auto" : "none";
+      });
+
+      videos.forEach((video, videoIndex) => {
+        const isCurrent = videoIndex === index;
+        video.classList.toggle("is-active", isCurrent);
+        video.style.opacity = isCurrent ? "1" : "0.55";
+        video.style.transform = isCurrent ? "scale(1)" : "scale(0.985)";
+        video.style.transition = "opacity 350ms ease, transform 350ms ease";
+        const media = video.querySelector("video");
+        if (media) {
+          if (isCurrent) void media.play().catch(() => undefined);
+          else media.pause();
+        }
+      });
+    };
+
+    const onScroll = () => {
+      const target = window.innerHeight * 0.45;
+      let bestIndex = 0;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      videos.forEach((video, index) => {
+        const rect = video.getBoundingClientRect();
+        const distance = Math.abs(rect.top + rect.height / 2 - target);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = index;
+        }
+      });
+      void lastY;
+      lastY = window.scrollY;
+      render(bestIndex);
+    };
+
+    render(0);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [pathname]);
+}
+
+function useSocialModal() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (pathname !== "/social-content") return;
+
+    const modals = new Map<string, HTMLElement>();
+    document.querySelectorAll<HTMLElement>("[data-modal-wrap]").forEach((container) => {
+      const id = container.dataset.itemIdentifier;
+      if (id) modals.set(id, container);
+    });
+    if (!modals.size) return;
+
+    let activeId: string | null = null;
+
+    const setUrl = (id: string | null, replace = false) => {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set("project", id);
+      else url.searchParams.delete("project");
+      window.history[replace ? "replaceState" : "pushState"]({ socialProject: id }, "", url);
+    };
+
+    const close = (updateUrl = true) => {
+      if (!activeId) return;
+      modals.get(activeId)?.classList.remove("is-active");
+      activeId = null;
+      document.body.dataset.socialStatus = "is-closed";
+      if (updateUrl) setUrl(null);
+    };
+
+    const open = (rawId: string, updateUrl = true) => {
+      const id = rawId.trim();
+      if (!id || BLOCKED_PROJECT_IDS.has(id.toLowerCase()) || !modals.has(id)) return;
+      if (activeId === id) return;
+      close(false);
+      activeId = id;
+      modals.get(id)?.classList.add("is-active");
+      document.body.dataset.socialStatus = "is-open";
+      if (updateUrl) setUrl(id);
+    };
+
+    const openButtons = Array.from(document.querySelectorAll<HTMLElement>("[data-open-modal]"));
+    const closeButtons = Array.from(document.querySelectorAll<HTMLElement>("[data-close-modal]"));
+    const overlay = document.querySelector<HTMLElement>("[data-overlay-close]");
+
+    const onOpenClick = (event: Event) => {
+      event.preventDefault();
+      const id = (event.currentTarget as HTMLElement).dataset.itemIdentifier;
+      if (id) open(id);
+    };
+    const onCloseClick = () => close();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+
+    openButtons.forEach((button) => button.addEventListener("click", onOpenClick));
+    closeButtons.forEach((button) => button.addEventListener("click", onCloseClick));
+    overlay?.addEventListener("click", onCloseClick);
+    document.addEventListener("keydown", onKeyDown);
+
+    const params = new URLSearchParams(search);
+    const initialId = params.get("project");
+    if (initialId) {
+      if (BLOCKED_PROJECT_IDS.has(initialId.toLowerCase())) {
+        setUrl(null, true);
+        navigate("/", { replace: true });
+        return;
+      }
+      open(initialId, false);
+    }
+
+    return () => {
+      openButtons.forEach((button) => button.removeEventListener("click", onOpenClick));
+      closeButtons.forEach((button) => button.removeEventListener("click", onCloseClick));
+      overlay?.removeEventListener("click", onCloseClick);
+      document.removeEventListener("keydown", onKeyDown);
+      close(false);
+      document.body.dataset.socialStatus = "is-closed";
+    };
+  }, [pathname, search, navigate]);
+}
+
+function useFilters() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const groups = Array.from(document.querySelectorAll<HTMLElement>("[data-filter-group]"));
+
+    const cleanups = groups.map((group) => {
+      const buttons = Array.from(group.querySelectorAll<HTMLElement>("[data-filter-target]"));
+      const items = Array.from(group.querySelectorAll<HTMLElement>("[data-filter-name]"));
+      const tokens = new Map<HTMLElement, Set<string>>();
+
+      items.forEach((item) => {
+        const collected = Array.from(item.querySelectorAll<HTMLElement>("[data-filter-name-collect]"))
+          .map((element) => (element.dataset.filterNameCollect ?? "").trim().toLowerCase())
+          .filter(Boolean);
+        const names = collected.length ? collected : (item.dataset.filterName ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        tokens.set(item, new Set(names));
+      });
+
+      const apply = (rawTarget: string) => {
+        const target = (rawTarget || "all").trim().toLowerCase() || "all";
+        items.forEach((item) => {
+          const matches = target === "all" || (tokens.get(item)?.has(target) ?? false);
+          item.dataset.filterStatus = matches ? "active" : "not-active";
+          item.setAttribute("aria-hidden", matches ? "false" : "true");
+        });
+        buttons.forEach((button) => {
+          const buttonTarget = (button.dataset.filterTarget ?? "").trim().toLowerCase();
+          const isActive = (target === "all" && buttonTarget === "all") || buttonTarget === target;
+          button.dataset.filterStatus = isActive ? "active" : "not-active";
+          button.setAttribute("aria-pressed", isActive ? "true" : "false");
+        });
+      };
+
+      const onClick = (event: Event) => {
+        const button = (event.target as HTMLElement).closest<HTMLElement>("[data-filter-target]");
+        if (button && group.contains(button)) apply(button.dataset.filterTarget ?? "all");
+      };
+
+      group.addEventListener("click", onClick);
+      apply("all");
+
+      return () => group.removeEventListener("click", onClick);
+    });
+
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [pathname]);
+}
+
+function useInternalLinks() {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
+
+      const url = new URL(href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === pathname && url.search === search) {
+        if (url.hash) return;
+        event.preventDefault();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      event.preventDefault();
+      navigate(`${url.pathname}${url.search}${url.hash}`);
+    };
+
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [navigate, pathname, search]);
+}
+
+export function useSiteInteractions() {
+  useLiveClock();
+  useActiveNav();
+  useMenu();
+  useHeroCycle();
+  useHomeProjectSync();
+  useSocialModal();
+  useFilters();
+  useInternalLinks();
+}
