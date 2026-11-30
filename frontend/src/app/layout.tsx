@@ -37,6 +37,12 @@ export default function RootLayout({
         <Preloader />
         {children}
 
+        {/* Barba.js page transitions — must load before odyn-bundle.js */}
+        <Script
+          src="https://cdn.jsdelivr.net/npm/@barba/core"
+          strategy="beforeInteractive"
+        />
+
         {/* Global GSAP & ScrollTrigger */}
         <Script
           src="https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.dc5e7f18c8.js?site=6a4dd6efc88389b48f5bdd17"
