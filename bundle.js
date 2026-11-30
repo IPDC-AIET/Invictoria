@@ -1,1 +1,0 @@
-Access denied - Invalid referrer
