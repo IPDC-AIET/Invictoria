@@ -1,13 +1,16 @@
-"""Unmanaged mappings for the documented, database-owned team tables.
+"""Unmanaged mappings for the canonical team tables.
 
-Ownership is intentionally not modeled here: the current teams schema has no
-user-to-team foreign key. Topic and admin relations are also left unmapped
-until their application-side relationships are confirmed.
+The database owns these tables. Ownership is explicit through ``leader_id`` and
+``member_2_id``; the legacy ``team_members`` table is intentionally not mapped.
 """
 
+import uuid
+
 from django.db import models
-from django.db.models import Func
-from django.db.models.functions import Now
+
+from apps.competition.models import Event
+from apps.users.admin_models import Admin
+from apps.users.models import User
 
 
 class Team(models.Model):
@@ -16,54 +19,87 @@ class Team(models.Model):
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
 
-    id = models.UUIDField(
-        primary_key=True,
-        db_default=Func(function="gen_random_uuid"),
-    )
-    name = models.CharField(max_length=150, unique=True)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.ForeignKey(Event, db_column="event_id", on_delete=models.CASCADE, related_name="teams")
+    name = models.CharField(max_length=150)
     institution = models.CharField(max_length=200)
-    team_size = models.SmallIntegerField()
-    approval_status = models.CharField(
-        max_length=20,
-        choices=ApprovalStatus.choices,
-        db_default="PENDING",
+    team_size = models.PositiveSmallIntegerField(default=1)
+    leader = models.ForeignKey(
+        User, db_column="leader_id", on_delete=models.RESTRICT, related_name="led_teams"
     )
-    # The FK targets the database-owned admins table; no Django Admin model
-    # or User-to-Admin mapping is currently available.
-    reviewed_by = models.UUIDField(null=True, blank=True)
+    member_2 = models.ForeignKey(
+        User,
+        db_column="member_2_id",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="second_member_teams",
+    )
+    assigned_volunteer = models.ForeignKey(
+        User,
+        db_column="assigned_volunteer_id",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_teams",
+    )
+    approval_status = models.CharField(
+        max_length=20, choices=ApprovalStatus.choices, default=ApprovalStatus.PENDING
+    )
+    reviewed_by = models.ForeignKey(
+        Admin,
+        db_column="reviewed_by",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_teams",
+    )
     reviewed_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(db_default=Now())
-    updated_at = models.DateTimeField(db_default=Now())
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         managed = False
         db_table = "teams"
+        ordering = ("event_id", "name")
+
+    def member_ids(self):
+        return [self.leader_id] + ([self.member_2_id] if self.member_2_id else [])
 
     def __str__(self):
         return self.name
 
 
-class TeamMember(models.Model):
-    id = models.UUIDField(
-        primary_key=True,
-        db_default=Func(function="gen_random_uuid"),
+class TeamJoinRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team = models.ForeignKey(Team, db_column="team_id", on_delete=models.CASCADE, related_name="join_requests")
+    event = models.ForeignKey(
+        Event, db_column="event_id", null=True, blank=True, on_delete=models.CASCADE
     )
-    team = models.ForeignKey(
-        Team,
-        db_column="team_id",
-        related_name="members",
-        on_delete=models.CASCADE,
+    requester = models.ForeignKey(
+        User, db_column="requester_id", on_delete=models.CASCADE, related_name="join_requests"
     )
-    name = models.CharField(max_length=120)
-    email = models.EmailField(max_length=255)
-    phone = models.CharField(max_length=20, null=True, blank=True)
-    is_leader = models.BooleanField(db_default=False)
-    created_at = models.DateTimeField(db_default=Now())
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    reviewed_by_user = models.ForeignKey(
+        User,
+        db_column="reviewed_by_user_id",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_join_requests",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         managed = False
-        db_table = "team_members"
-        unique_together = (("team", "email"),)
-
-    def __str__(self):
-        return f"{self.name} ({self.email})"
+        db_table = "team_join_requests"
+        ordering = ("-created_at",)

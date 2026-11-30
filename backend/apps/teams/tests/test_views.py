@@ -1,177 +1,208 @@
-from types import SimpleNamespace
+"""Team endpoint tests against the canonical leader/member_2 schema."""
 
 import pytest
-from django.db import connection
-from django.urls import Resolver404, resolve
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient
 
-from api.v1 import urls as v1_urls
-from apps.teams.views import MyTeamDetailView, TeamRegistrationView
+from apps.payments.models import MemberPayment, PaymentConfig
+from apps.teams.models import Team, TeamJoinRequest
+from apps.users.models import User
+from tests.factories import make_admin, make_event, make_payment_configs, make_user
 
-TEAM_PAYLOAD = {
-    "name": "Logic Warriors",
-    "institution": "AIET",
-    "team_size": 2,
-    "members": [
-        {
-            "name": "Leader",
-            "email": "leader@example.com",
-            "phone": "9876543210",
-            "is_leader": True,
-        },
-        {
-            "name": "Member",
-            "email": "member@example.com",
-            "phone": "9876543211",
-            "is_leader": False,
-        },
-    ],
-}
+pytestmark = pytest.mark.django_db
 
 
-def authenticated_request(view, method, path, data=None, role="TEAM_USER"):
-    factory = APIRequestFactory()
-    request = getattr(factory, method)(path, data, format="json") if data is not None else getattr(
-        factory, method
-    )(path)
-    force_authenticate(
-        request,
-        user=SimpleNamespace(is_authenticated=True, role=role, pk=17),
-    )
-    return view.as_view()(request)
+def data(response):
+    return response.json()["data"]
 
 
-def error_body(response):
-    body = response.data
-    assert body["success"] is False
-    assert set(body) == {"success", "error"}
-    assert set(body["error"]) == {"code", "message", "details"}
-    return body["error"]
+def error(response):
+    return response.json()["error"]
 
 
-def test_only_contract_supported_team_routes_are_registered():
-    registration = resolve("/teams", urlconf="apps.teams.urls")
-    my_team = resolve("/teams/me", urlconf="apps.teams.urls")
+def as_user(user):
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
 
-    assert registration.url_name == "team-registration"
-    assert my_team.url_name == "my-team"
-    assert any(
-        getattr(
-            getattr(urlpattern, "urlconf_name", None),
-            "__name__",
-            getattr(urlpattern, "urlconf_name", None),
-        )
-        == "apps.teams.urls"
-        for urlpattern in v1_urls.urlpatterns
+
+def registration_payload(event, **overrides):
+    payload = {
+        "event_id": str(event.pk),
+        "name": "Logic Warriors",
+        "institution": "AIET",
+        "team_size": 1,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_solo_registration_creates_team_and_solo_payment_obligation():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+
+    response = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
     )
 
-    for unsupported in (
-        "/teams/register/",
-        "/teams/me/members/",
-        "/teams/me/members/17/",
-    ):
-        with pytest.raises(Resolver404):
-            resolve(unsupported, urlconf="apps.teams.urls")
+    assert response.status_code == 201
+    assert data(response)["team_size"] == 1
+    assert data(response)["leader"]["id"] == str(leader.pk)
+    team = Team.objects.get(pk=data(response)["id"])
+    assert team.leader_id == leader.pk
+    assert team.member_2_id is None
+    payment = MemberPayment.objects.get(team=team, user=leader)
+    assert payment.payment_type == PaymentConfig.PaymentType.SOLO
+    assert payment.status == MemberPayment.Status.NOT_SUBMITTED
 
 
-def test_valid_registration_fails_closed_with_shared_error_envelope():
-    response = authenticated_request(
-        TeamRegistrationView,
-        "post",
+def test_pair_registration_links_second_member_and_creates_pair_rows():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    member = make_user()
+
+    response = as_user(leader).post(
         "/api/v1/teams",
-        TEAM_PAYLOAD,
+        registration_payload(
+            event, team_size=2, member_email=member.email.upper()
+        ),
+        format="json",
     )
 
-    assert response.status_code == 503
-    error = error_body(response)
-    assert error["code"] == "SERVER_ERROR"
-    assert "ownership relationship" in error["message"]
+    assert response.status_code == 201
+    team = Team.objects.get(pk=data(response)["id"])
+    assert team.member_2_id == member.pk
+    assert team.team_size == 2
+    rows = MemberPayment.objects.filter(team=team)
+    assert rows.count() == 2
+    assert {row.payment_type for row in rows} == {
+        PaymentConfig.PaymentType.PAIR_TOTAL
+    }
 
 
-def test_registration_rejects_password_and_invalid_payloads():
-    payload = dict(TEAM_PAYLOAD, password="should-not-be-accepted")
-    response = authenticated_request(
-        TeamRegistrationView,
-        "post",
-        "/api/v1/teams",
-        payload,
+def test_pair_registration_requires_second_member_email():
+    event = make_event()
+    make_payment_configs(event)
+
+    response = as_user(make_user()).post(
+        "/api/v1/teams", registration_payload(event, team_size=2), format="json"
     )
 
     assert response.status_code == 400
-    error = error_body(response)
-    assert error["code"] == "VALIDATION_ERROR"
-    assert error["details"]
+    assert "member_email" in error(response)["details"]
 
 
-def test_my_team_get_and_mutations_fail_closed():
-    responses = (
-        authenticated_request(
-            MyTeamDetailView,
-            "get",
-            "/api/v1/teams/me",
-        ),
-        authenticated_request(
-            MyTeamDetailView,
-            "patch",
-            "/api/v1/teams/me",
-            {"name": "Updated"},
-        ),
-        authenticated_request(
-            MyTeamDetailView,
-            "put",
-            "/api/v1/teams/me",
-            {"name": "Updated"},
-        ),
+def test_duplicate_team_name_is_case_insensitive_within_event():
+    event = make_event()
+    make_payment_configs(event)
+    make_user()
+    first = as_user(make_user())
+    assert (
+        first.post(
+            "/api/v1/teams", registration_payload(event, name="Logic Warriors"), format="json"
+        ).status_code
+        == 201
     )
 
-    for response in responses:
-        assert response.status_code == 503
-        error = error_body(response)
-        assert error["code"] == "SERVER_ERROR"
-        assert "ownership relationship" in error["message"]
+    second = as_user(make_user())
+    response = second.post(
+        "/api/v1/teams", registration_payload(event, name="  logic   warriors  "), format="json"
+    )
+
+    assert response.status_code == 409
+    assert error(response)["code"] == "CONFLICT"
 
 
-def test_team_endpoints_require_team_user_role():
-    response = authenticated_request(
-        MyTeamDetailView,
-        "get",
-        "/api/v1/teams/me",
-        role="ADMIN",
+def test_get_my_team_returns_team_for_member():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+
+    response = as_user(leader).get("/api/v1/teams/me")
+
+    assert response.status_code == 200
+    assert data(response)["id"] == data(created)["id"]
+
+
+def test_join_request_acceptance_fills_solo_team_and_creates_joiner_payment():
+    event = make_event()
+    configs = make_payment_configs(event)
+    leader = make_user()
+    requester = make_user()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+    team_id = data(created)["id"]
+
+    create = as_user(requester).post(
+        f"/api/v1/teams/{team_id}/join-requests", {}, format="json"
+    )
+    assert create.status_code == 201
+    join_request = TeamJoinRequest.objects.get(pk=data(create)["id"])
+    assert join_request.status == TeamJoinRequest.Status.PENDING
+
+    review = as_user(make_admin()).patch(
+        f"/api/v1/admin/team-join-requests/{join_request.pk}/review",
+        {"status": "ACCEPTED"},
+        format="json",
+    )
+    assert review.status_code == 200
+    team = Team.objects.get(pk=team_id)
+    team.refresh_from_db()
+    assert team.member_2_id == requester.pk
+    assert team.team_size == 2
+    assert MemberPayment.objects.filter(
+        team=team,
+        user=requester,
+        payment_type=PaymentConfig.PaymentType.JOINER,
+    ).exists()
+    assert configs["JOINER"].payment_type == PaymentConfig.PaymentType.JOINER
+
+
+def test_admin_can_approve_team_and_assign_volunteer():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    volunteer = make_user(role=User.Role.VOLUNTEER)
+    admin = make_admin()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+    team_id = data(created)["id"]
+
+    approved = as_user(admin).patch(
+        f"/api/v1/admin/teams/{team_id}/status",
+        {"status": "APPROVED"},
+        format="json",
+    )
+    assert approved.status_code == 200
+    assert data(approved)["approval_status"] == "APPROVED"
+
+    assigned = as_user(admin).patch(
+        f"/api/v1/admin/teams/{team_id}/assign-volunteer",
+        {"volunteer_id": str(volunteer.pk)},
+        format="json",
+    )
+    assert assigned.status_code == 200
+    assert data(assigned)["assigned_volunteer"]["id"] == str(volunteer.pk)
+
+
+def test_participant_cannot_assign_volunteer():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+
+    response = as_user(leader).patch(
+        f"/api/v1/admin/teams/{data(created)['id']}/assign-volunteer",
+        {"volunteer_id": str(make_user(role=User.Role.VOLUNTEER).pk)},
+        format="json",
     )
 
     assert response.status_code == 403
-    assert error_body(response)["code"] == "FORBIDDEN"
-
-
-def test_fail_closed_team_operations_execute_no_sql():
-    executed_sql = []
-
-    def capture_sql(execute, sql, params, many, context):
-        executed_sql.append(sql)
-        return execute(sql, params, many, context)
-
-    with connection.execute_wrapper(capture_sql):
-        registration = authenticated_request(
-            TeamRegistrationView,
-            "post",
-            "/api/v1/teams",
-            TEAM_PAYLOAD,
-        )
-        retrieval = authenticated_request(
-            MyTeamDetailView,
-            "get",
-            "/api/v1/teams/me",
-        )
-        update = authenticated_request(
-            MyTeamDetailView,
-            "patch",
-            "/api/v1/teams/me",
-            {"name": "Updated"},
-        )
-
-    assert [registration.status_code, retrieval.status_code, update.status_code] == [
-        503,
-        503,
-        503,
-    ]
-    assert executed_sql == []

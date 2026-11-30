@@ -1,4 +1,5 @@
-"""Announcement serializers."""
+"""Announcement serializers with server-controlled authorship/publish time."""
+
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -6,12 +7,7 @@ from .models import Announcement
 
 
 class AnnouncementSerializer(serializers.ModelSerializer):
-    """Read/write serializer for announcements.
-
-    ``id`` and all timestamps plus ``created_by`` are read-only, so clients
-    cannot supply them. Publishing is server-controlled: the first time an
-    announcement moves to PUBLISHED, ``published_at`` is stamped with now().
-    """
+    event_id = serializers.UUIDField(required=False, allow_null=True)
 
     class Meta:
         model = Announcement
@@ -21,6 +17,10 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             "body",
             "status",
             "published_at",
+            "event_id",
+            "audience",
+            "author_user",
+            "author_admin",
             "created_by",
             "created_at",
             "updated_at",
@@ -28,6 +28,8 @@ class AnnouncementSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "published_at",
+            "author_user",
+            "author_admin",
             "created_by",
             "created_at",
             "updated_at",
