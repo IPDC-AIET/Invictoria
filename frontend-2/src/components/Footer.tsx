@@ -6,21 +6,21 @@ import { ArrowUpRight, ArrowUp } from "lucide-react";
 import { SITE_METADATA, NAV_LINKS } from "@/data/content";
 
 export default function Footer() {
-  const [torontoTime, setTorontoTime] = useState("");
+  const [localTime, setLocalTime] = useState("");
 
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
       const options: Intl.DateTimeFormatOptions = {
-        timeZone: "America/Toronto",
+        timeZone: "Asia/Kolkata",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
         hour12: true,
       };
       const timeStr = new Intl.DateTimeFormat("en-US", options).format(now);
-      const dateStr = now.toLocaleDateString("en-GB");
-      setTorontoTime(`${timeStr} ${dateStr} GMT-4`);
+      const dateStr = now.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+      setLocalTime(`${timeStr} ${dateStr} (UTC+05:30)`);
     };
     updateTime();
     const interval = setInterval(updateTime, 1000);
@@ -161,7 +161,7 @@ export default function Footer() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
                 <span>Live Studio Time</span>
               </div>
-              <div>{torontoTime || "EST Local Time"}</div>
+              <div>{localTime || "IST Local Time"}</div>
             </div>
           </div>
         </div>
