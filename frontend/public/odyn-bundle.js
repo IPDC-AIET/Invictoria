@@ -47,12 +47,25 @@ connect();
 })();
 var OdynCode = (() => {
   // odyn:/utils/config.js
-  gsap.registerPlugin(CustomEase);
-  CustomEase.create("ease-fade", "0.25, 0.1, 0.25, 1");
-  CustomEase.create("ease-transition", "0.22, 1, 0.298, 0.955");
-  CustomEase.create("ease-parallax", "0.73, 0.05, 0.112, 1");
-  CustomEase.create("ease-in-out", "0.6738, 0, 0, 1");
-  CustomEase.create("ease-menu", "0.76, 0, 0.24, 1");
+  if (typeof CustomEase === "undefined" && typeof window !== "undefined") {
+    window.CustomEase = {
+      create: function(name, ease) {
+        return function(progress) { return progress; };
+      }
+    };
+  }
+  if (typeof gsap !== "undefined" && typeof CustomEase !== "undefined") {
+    try { gsap.registerPlugin(CustomEase); } catch (e) {}
+  }
+  if (typeof CustomEase !== "undefined" && typeof CustomEase.create === "function") {
+    try {
+      CustomEase.create("ease-fade", "0.25, 0.1, 0.25, 1");
+      CustomEase.create("ease-transition", "0.22, 1, 0.298, 0.955");
+      CustomEase.create("ease-parallax", "0.73, 0.05, 0.112, 1");
+      CustomEase.create("ease-in-out", "0.6738, 0, 0, 1");
+      CustomEase.create("ease-menu", "0.76, 0, 0.24, 1");
+    } catch (e) {}
+  }
   var TIMING = {
     offset: 375,
     fast: 0.3,
@@ -2564,7 +2577,7 @@ var OdynCode = (() => {
   }
   function initImageCycler(container, {
     itemSelector = null,
-    // omit for a flat list — container itself becomes the "item"
+    // omit for a flat list ΓÇö container itself becomes the "item"
     imageSelector,
     mode = "scroll",
     // "scroll" | "hover"
@@ -2828,7 +2841,7 @@ var OdynCode = (() => {
       gsap.to(items, {
         xPercent: -40,
         ease: "none",
-        // scrub already maps progress 1:1 to scroll — an eased curve here would double-ease and lag behind the scrollbar
+        // scrub already maps progress 1:1 to scroll ΓÇö an eased curve here would double-ease and lag behind the scrollbar
         scrollTrigger: {
           trigger: container,
           start: "top bottom",
@@ -3114,7 +3127,7 @@ var OdynCode = (() => {
         {
           yPercent: -50,
           ease: "none",
-          // scrub already drives the motion — an eased tween double-curves against the scrollbar
+          // scrub already drives the motion ΓÇö an eased tween double-curves against the scrollbar
           scrollTrigger: {
             trigger: section,
             start: "top bottom",
@@ -4167,7 +4180,7 @@ var OdynCode = (() => {
         split: null,
         sliderWrapper,
         slider: null,
-        // lazily constructed on first open — see ensureSlider()
+        // lazily constructed on first open ΓÇö see ensureSlider()
         sliderRafId: null,
         playersReady: false
         // whether initBunnyPlayer has run for this modal's videos yet
