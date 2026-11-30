@@ -2572,7 +2572,8 @@ var OdynCode = (() => {
     // scroll mode
     hoverInterval = 350,
     // hover mode
-    startImmediately = false
+    startImmediately = false,
+    smooth = false
   } = {}) {
     if (!container) return;
     const items = itemSelector ? container.querySelectorAll(itemSelector) : [container];
@@ -2584,13 +2585,38 @@ var OdynCode = (() => {
       let currentIndex = 0;
       let cycleInterval;
       images.forEach((image, index) => {
-        gsap.set(image, { opacity: index === 0 ? 1 : 0 });
+        gsap.set(image, {
+          opacity: index === 0 ? 1 : 0,
+          scale: smooth ? 1 : 1,
+          zIndex: index === 0 ? 2 : 1
+        });
       });
       function step() {
         if (images.length <= 1) return;
-        gsap.set(images[currentIndex], { opacity: 0 });
+        const prevIndex = currentIndex;
         currentIndex = (currentIndex + 1) % images.length;
-        gsap.set(images[currentIndex], { opacity: 1 });
+        if (smooth) {
+          const prevImg = images[prevIndex];
+          const nextImg = images[currentIndex];
+          gsap.set(prevImg, { zIndex: 1 });
+          gsap.set(nextImg, { zIndex: 2, opacity: 0, scale: 1.08 });
+          gsap.to(nextImg, {
+            opacity: 1,
+            scale: 1,
+            duration: 0.95,
+            ease: "power2.out",
+            overwrite: "auto"
+          });
+          gsap.to(prevImg, {
+            opacity: 0,
+            duration: 0.95,
+            ease: "power2.inOut",
+            overwrite: "auto"
+          });
+        } else {
+          gsap.set(images[prevIndex], { opacity: 0 });
+          gsap.set(images[currentIndex], { opacity: 1 });
+        }
       }
       function start({ immediate = false } = {}) {
         if (cycleInterval || images.length <= 1) return;
@@ -3428,13 +3454,17 @@ var OdynCode = (() => {
   }
   function initBeforeEnter(container) {
     normalizeSocialProjectLinks(container);
+    /* Handled by dedicated continuous loop in shortscut-init.js
     initImageCycler(
       container.querySelector(".hero_home_contain_video"),
       {
         imageSelector: ".u-hero-cycle",
-        startImmediately: true
+        startImmediately: true,
+        smooth: true,
+        interval: 2600
       }
     );
+    */
     initMarqueeScrollDirection(container);
   }
   function setInitialStates(container, { reducedMotion: reducedMotion2, state }) {
@@ -3445,7 +3475,7 @@ var OdynCode = (() => {
     state.carousel = container.querySelector(".hero_bottom_carousel");
     if (reducedMotion2) return;
     if (state.heroVisual) {
-      gsap.set(state.heroVisual, { clipPath: "inset(50% 0% 50% 100% round 0.25rem)", scale: 0.77, xPercent: 15, transformOrigin: "center center" });
+      gsap.set(state.heroVisual, { clipPath: "inset(50% 0% 50% 100% round 24px)", scale: 0.77, xPercent: 15, transformOrigin: "center center" });
     }
     if (state.heroContain) {
       gsap.set(state.heroContain, { scale: 1.4 });
@@ -3469,7 +3499,7 @@ var OdynCode = (() => {
     }
     if (state.heroVisual) {
       tl.to(state.heroVisual, {
-        clipPath: "inset(0% 0% 0% 0% round 0.25rem)",
+        clipPath: "inset(0% 0% 0% 0% round 24px)",
         scale: 1,
         duration: 0.875,
         xPercent: 0,
