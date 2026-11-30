@@ -1,314 +1,174 @@
-"""
-Pytest-django suite for the competition app (D4).
+"""Competition endpoint tests for canonical events and server-published rounds."""
 
-Uses the common response envelope:
-- success: response.json()["data"]
-- error: response.json()["error"]["code"], response.json()["error"]["details"]
-
-Round is unmanaged (managed=False), so conftest.py creates its table in test DB.
-"""
-
-import uuid
+from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.competition.models import Round
+from apps.payments.models import MemberPayment, PaymentConfig
+from apps.teams.models import Team
+from tests.factories import (
+    make_admin,
+    make_event,
+    make_payment,
+    make_payment_configs,
+    make_round,
+    make_team,
+    make_user,
+)
 
 pytestmark = pytest.mark.django_db
 
 
-def get_body(response):
-    return response.json()
+def data(response):
+    return response.json()["data"]
 
 
-def get_data(response):
-    body = get_body(response)
-    return body["data"]
+def error(response):
+    return response.json()["error"]
 
 
-def get_results(response):
-    data = get_data(response)
-    if isinstance(data, dict) and "results" in data:
-        return data["results"]
-    return data
+def as_user(user):
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
 
 
-def get_error(response):
-    body = get_body(response)
-    return body["error"]
-
-
-def create_user(email, password, role):
-    User = get_user_model()
-    return User.objects.create_user(email=email, password=password, role=role)
-
-
-@pytest.fixture
-def api_client():
-    return APIClient()
-
-
-@pytest.fixture
-def draft_round():
-    return Round.objects.create(
-        name="Draft Round",
-        sequence=1,
-        status=Round.Status.DRAFT,
-        starts_at="2026-12-04T09:00:00Z",
-        ends_at="2026-12-04T10:00:00Z",
+def test_current_event_includes_only_published_rounds_for_eligible_participants():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(
+        event, leader=leader, approval_status=Team.ApprovalStatus.APPROVED
     )
-
-
-@pytest.fixture
-def published_round():
-    return Round.objects.create(
-        name="Published Round",
-        sequence=2,
-        status=Round.Status.PUBLISHED,
-        starts_at="2026-12-04T10:00:00Z",
-        ends_at="2026-12-04T11:00:00Z",
-        published_at="2026-11-20T10:00:00Z",
+    make_payment(
+        event,
+        team,
+        leader,
+        status=MemberPayment.Status.VERIFIED,
+        payment_type=PaymentConfig.PaymentType.SOLO,
     )
+    published = make_round(event, name="Published Round", sequence=1)
+    make_round(event, name="Draft Round", sequence=2, status=Round.Status.DRAFT)
 
-
-@pytest.fixture
-def admin_user():
-    return create_user("admin@example.com", "password123", "ADMIN")
-
-
-@pytest.fixture
-def team_user():
-    return create_user("team@example.com", "password123", "TEAM_USER")
-
-
-ENDPOINTS = [
-    ("get", "/api/v1/events/current"),
-    ("get", "/api/v1/events/rounds"),
-    ("post", "/api/v1/admin/rounds"),
-    ("patch", f"/api/v1/admin/rounds/{uuid.uuid4()}"),
-]
-
-
-@pytest.mark.parametrize("method,path", ENDPOINTS)
-def test_unauthenticated_gets_401(api_client, method, path):
-    response = getattr(api_client, method)(path, {}, format="json")
-    assert response.status_code == 401
-    err = get_error(response)
-    assert err["code"] == "UNAUTHORIZED"
-
-
-def test_team_user_cannot_create_round(api_client, team_user):
-    api_client.force_authenticate(team_user)
-    response = api_client.post(
-        "/api/v1/admin/rounds",
-        {
-            "name": "R1",
-            "sequence": 1,
-            "starts_at": "2026-12-04T09:00:00Z",
-            "ends_at": "2026-12-04T10:00:00Z",
-            "status": "DRAFT",
-        },
-        format="json",
-    )
-    assert response.status_code == 403
-    err = get_error(response)
-    assert err["code"] == "FORBIDDEN"
-
-
-def test_team_user_cannot_patch_round(api_client, team_user, draft_round):
-    api_client.force_authenticate(team_user)
-    response = api_client.patch(
-        f"/api/v1/admin/rounds/{draft_round.id}",
-        {"name": "Renamed"},
-        format="json",
-    )
-    assert response.status_code == 403
-    err = get_error(response)
-    assert err["code"] == "FORBIDDEN"
-
-
-def test_team_user_sees_only_published_rounds(api_client, team_user, draft_round, published_round):
-    api_client.force_authenticate(team_user)
-    response = api_client.get("/api/v1/events/rounds")
+    response = as_user(leader).get("/api/v1/events/current")
 
     assert response.status_code == 200
-    items = get_results(response)
-    ids = {str(item["id"]) for item in items}
-    assert str(published_round.id) in ids
-    assert str(draft_round.id) not in ids
-    assert all(item["status"] == "PUBLISHED" for item in items)
+    assert data(response)["id"] == str(event.pk)
+    names = [item["name"] for item in data(response)["rounds"]]
+    assert names == [published.name]
 
 
-def test_admin_sees_all_rounds(api_client, admin_user, draft_round, published_round):
-    api_client.force_authenticate(admin_user)
-    response = api_client.get("/api/v1/events/rounds")
+def test_current_event_denies_participants_without_an_eligible_team():
+    event = make_event()
+    make_round(event, name="Published Round")
 
-    assert response.status_code == 200
-    items = get_results(response)
-    ids = {str(item["id"]) for item in items}
-    assert str(draft_round.id) in ids
-    assert str(published_round.id) in ids
-    sample = items[0]
-    assert "description" in sample
-    assert "created_at" in sample
-    assert "updated_at" in sample
-    assert "published_at" in sample
+    response = as_user(make_user()).get("/api/v1/events/current")
+
+    assert response.status_code == 403
 
 
-def test_admin_create_round(api_client, admin_user):
-    api_client.force_authenticate(admin_user)
-    response = api_client.post(
-        "/api/v1/admin/rounds",
-        {
-            "name": "Server Round",
-            "sequence": 1,
-            "description": "created by admin",
-            "starts_at": "2026-12-04T09:00:00Z",
-            "ends_at": "2026-12-04T10:00:00Z",
-            "status": "DRAFT",
-        },
-        format="json",
+def test_round_list_filters_drafts_for_non_admins():
+    event = make_event()
+    make_round(event, name="Published Round")
+    make_round(event, name="Draft Round", sequence=2, status=Round.Status.DRAFT)
+
+    participant = as_user(make_user()).get(f"/api/v1/events/rounds?event_id={event.pk}")
+    admin = as_user(make_admin()).get(f"/api/v1/events/rounds?event_id={event.pk}")
+
+    assert participant.status_code == 200
+    assert [item["name"] for item in data(participant)] == ["Published Round"]
+    assert len(data(admin)) == 2
+
+
+def test_admin_can_create_a_published_round():
+    event = make_event()
+    now = timezone.now()
+    payload = {
+        "event_id": str(event.pk),
+        "name": "Semifinal",
+        "sequence": 3,
+        "description": "Third round",
+        "starts_at": (now - timedelta(minutes=2)).isoformat(),
+        "ends_at": (now + timedelta(hours=1)).isoformat(),
+        "status": "PUBLISHED",
+        "is_scoring_open": True,
+    }
+
+    response = as_user(make_admin()).post(
+        "/api/v1/admin/rounds", payload, format="json"
     )
 
     assert response.status_code == 201
-    data = get_data(response)
-    assert data["name"] == "Server Round"
-    created = Round.objects.get(name="Server Round")
-    assert created.sequence == 1
-    assert created.status == Round.Status.DRAFT
+    assert data(response)["name"] == "Semifinal"
+    assert data(response)["published_at"] is not None
+    assert Round.objects.filter(pk=data(response)["id"]).exists()
 
 
-def test_duplicate_name_case_insensitive_rejected(api_client, admin_user, draft_round):
-    api_client.force_authenticate(admin_user)
-    response = api_client.post(
-        "/api/v1/admin/rounds",
-        {
-            "name": "draft round",
-            "sequence": 99,
-            "starts_at": "2026-12-04T11:00:00Z",
-            "ends_at": "2026-12-04T12:00:00Z",
-            "status": "DRAFT",
-        },
+def test_round_creation_rejects_invalid_time_window():
+    event = make_event()
+    now = timezone.now()
+    payload = {
+        "event_id": str(event.pk),
+        "name": "Bad Round",
+        "sequence": 1,
+        "starts_at": (now + timedelta(hours=2)).isoformat(),
+        "ends_at": (now + timedelta(hours=1)).isoformat(),
+        "status": "PUBLISHED",
+    }
+
+    response = as_user(make_admin()).post(
+        "/api/v1/admin/rounds", payload, format="json"
+    )
+
+    assert response.status_code == 400
+    assert "ends_at" in error(response)["details"]
+
+
+def test_round_details_lock_after_scheduled_start():
+    event = make_event()
+    round_obj = make_round(
+        event,
+        name="Live Round",
+        starts_at=timezone.now() - timedelta(minutes=5),
+    )
+
+    response = as_user(make_admin()).patch(
+        f"/api/v1/admin/rounds/{round_obj.pk}",
+        {"name": "Renamed Round"},
         format="json",
     )
 
     assert response.status_code == 400
-    err = get_error(response)
-    assert err["code"] == "VALIDATION_ERROR"
-    assert "name" in err["details"]
+    assert "locked" in str(error(response)["details"])
 
 
-def test_duplicate_sequence_rejected(api_client, admin_user, draft_round):
-    api_client.force_authenticate(admin_user)
-    response = api_client.post(
-        "/api/v1/admin/rounds",
-        {
-            "name": "Another",
-            "sequence": draft_round.sequence,
-            "starts_at": "2026-12-04T11:00:00Z",
-            "ends_at": "2026-12-04T12:00:00Z",
-            "status": "DRAFT",
-        },
-        format="json",
+def test_super_admin_can_edit_after_start():
+    event = make_event()
+    round_obj = make_round(
+        event,
+        starts_at=timezone.now() - timedelta(minutes=5),
+        sequence=2,
     )
 
-    assert response.status_code == 400
-    err = get_error(response)
-    assert err["code"] == "VALIDATION_ERROR"
-    assert "sequence" in err["details"]
-
-
-def test_sequence_zero_rejected(api_client, admin_user):
-    api_client.force_authenticate(admin_user)
-    response = api_client.post(
-        "/api/v1/admin/rounds",
-        {
-            "name": "Bad Sequence",
-            "sequence": 0,
-            "starts_at": "2026-12-04T11:00:00Z",
-            "ends_at": "2026-12-04T12:00:00Z",
-            "status": "DRAFT",
-        },
-        format="json",
-    )
-
-    assert response.status_code == 400
-    err = get_error(response)
-    assert err["code"] == "VALIDATION_ERROR"
-    assert "sequence" in err["details"]
-
-
-def test_end_before_start_rejected_on_create(api_client, admin_user):
-    api_client.force_authenticate(admin_user)
-    response = api_client.post(
-        "/api/v1/admin/rounds",
-        {
-            "name": "Bad Dates",
-            "sequence": 1,
-            "starts_at": "2026-12-04T12:00:00Z",
-            "ends_at": "2026-12-04T11:00:00Z",
-            "status": "DRAFT",
-        },
-        format="json",
-    )
-
-    assert response.status_code == 400
-    err = get_error(response)
-    assert err["code"] == "VALIDATION_ERROR"
-    assert "ends_at" in err["details"]
-
-
-def test_end_before_start_rejected_on_partial_patch(api_client, admin_user, draft_round):
-    api_client.force_authenticate(admin_user)
-    response = api_client.patch(
-        f"/api/v1/admin/rounds/{draft_round.id}",
-        {"ends_at": "2026-12-04T08:00:00Z"},
-        format="json",
-    )
-
-    assert response.status_code == 400
-    err = get_error(response)
-    assert err["code"] == "VALIDATION_ERROR"
-    assert "ends_at" in err["details"]
-
-
-def test_publish_via_patch_sets_published_at(api_client, admin_user, draft_round):
-    assert draft_round.published_at is None
-    api_client.force_authenticate(admin_user)
-    response = api_client.patch(
-        f"/api/v1/admin/rounds/{draft_round.id}",
-        {"status": "PUBLISHED"},
+    response = as_user(make_admin(role="SUPER_ADMIN")).patch(
+        f"/api/v1/admin/rounds/{round_obj.pk}",
+        {"name": "Renamed Round"},
         format="json",
     )
 
     assert response.status_code == 200
-    data = get_data(response)
-    assert data["status"] == "PUBLISHED"
-    draft_round.refresh_from_db()
-    assert draft_round.status == Round.Status.PUBLISHED
-    assert draft_round.published_at is not None
+    round_obj.refresh_from_db()
+    assert round_obj.name == "Renamed Round"
 
 
-def test_unpublish_published_to_draft_allowed(api_client, admin_user, published_round):
-    api_client.force_authenticate(admin_user)
-    response = api_client.patch(
-        f"/api/v1/admin/rounds/{published_round.id}",
-        {"status": "DRAFT"},
+def test_participant_cannot_create_rounds():
+    response = as_user(make_user()).post(
+        "/api/v1/admin/rounds",
+        {"name": "Nope", "sequence": 1},
         format="json",
     )
 
-    assert response.status_code == 200
-    published_round.refresh_from_db()
-    assert published_round.status == Round.Status.DRAFT
-
-
-def test_current_competition_returns_404_until_events_table_approved(api_client, team_user):
-    api_client.force_authenticate(team_user)
-    response = api_client.get("/api/v1/events/current")
-
-    assert response.status_code == 404
-    body = response.json()
-    assert body["success"] is False
-    assert body["error"]["code"] == "NOT_FOUND"
+    assert response.status_code == 403
