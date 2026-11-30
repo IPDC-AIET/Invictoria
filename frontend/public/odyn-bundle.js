@@ -47,6 +47,27 @@ connect();
 })();
 var OdynCode = (() => {
   // odyn:/utils/config.js
+  if (typeof barba === "undefined" && typeof window !== "undefined") {
+    window.barba = {
+      init: function(options) {
+        var container = document.querySelector('[data-barba="container"]') || document.body;
+        var transition = options && options.transitions && options.transitions[0];
+        if (!transition || typeof transition.once !== "function") return;
+        try {
+          Promise.resolve(transition.once({
+            next: {
+              container: container,
+              namespace: container.dataset.barbaNamespace || ""
+            }
+          })).catch(function(error) {
+            console.warn("Page init failed:", error);
+          });
+        } catch (error) {
+          console.warn("Page init failed:", error);
+        }
+      }
+    };
+  }
   if (typeof CustomEase === "undefined" && typeof window !== "undefined") {
     window.CustomEase = {
       create: function(name, ease) {
