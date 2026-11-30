@@ -13,15 +13,12 @@ from .models import AuditLog, Notification
 
 def _actor_fields(actor):
     if actor is None or not getattr(actor, "is_authenticated", False):
-        return {}, {}
-    if isinstance(actor, Admin) or getattr(actor, "role", None) in {
-        "ADMIN",
-        "SUPER_ADMIN",
-    }:
+        return {}
+    if isinstance(actor, Admin) or getattr(actor, "role", None) in {"ADMIN", "SUPER_ADMIN"}:
         admin_id = getattr(actor, "pk", None)
-        return {}, {"actor_admin_id": admin_id} if admin_id else {}
+        return {"actor_admin_id": admin_id} if admin_id else {}
     user_id = getattr(actor, "pk", None)
-    return {"actor_user_id": user_id} if user_id else {}, {}
+    return {"actor_user_id": user_id} if user_id else {}
 
 
 def record_audit(
@@ -34,12 +31,20 @@ def record_audit(
     target_user_id=None,
     changes=None,
 ):
-    """Create one canonical audit row. Never raises for missing actor IDs."""
-    user_fields, admin_fields = _actor_fields(actor)
+    """Create one canonical audit row. Never raises for missing actor IDs.
+
+    Uses raw UUID fields (not ForeignKey) because migration 006 intentionally
+    drops all FK constraints from audit_logs to preserve rows after entity
+    deletion. actor_source is set to 'DJANGO' to distinguish these writes from
+    DB-trigger audit rows which use 'SESSION' (audit 11.4 / 15.5).
+    """
+    actor_fields = _actor_fields(actor)
+
     if isinstance(target_team, str):
         target_team_id = target_team
     elif target_team is not None:
         target_team_id = getattr(target_team, "pk", target_team_id)
+
     if isinstance(target_user, str):
         target_user_id = target_user
     elif target_user is not None:
@@ -47,11 +52,11 @@ def record_audit(
 
     return AuditLog.objects.create(
         action=action,
+        actor_source="DJANGO",
         target_team_id=target_team_id,
         target_user_id=target_user_id,
         changes_json=changes or {},
-        **user_fields,
-        **admin_fields,
+        **actor_fields,
     )
 
 

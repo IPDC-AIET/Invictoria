@@ -75,6 +75,8 @@ def _member_user(email, leader):
 @transaction.atomic
 def register_team(validated_data, actor):
     """Create a canonical 1–2 member team owned by the authenticated user."""
+    if getattr(actor, "role", None) == User.Role.VOLUNTEER:
+        raise PermissionDenied("A volunteer cannot register as a participant.")
     event = get_event(validated_data["event_id"])
     ensure_registration_open(event)
 
@@ -104,6 +106,13 @@ def register_team(validated_data, actor):
         if user is not None and user.role != User.Role.PARTICIPANT:
             user.role = User.Role.PARTICIPANT
             user.save(update_fields=["role", "updated_at"])
+            record_audit(
+                actor,
+                "ROLE_PROMOTION",
+                target_user=user,
+                target_team=team,
+                changes={"role": User.Role.PARTICIPANT},
+            )
             notify_user(
                 user,
                 notification_type="ROLE_PROMOTION",
@@ -208,6 +217,8 @@ def assign_volunteer(team, volunteer_id, actor):
 
 @transaction.atomic
 def create_join_request(team, actor):
+    if getattr(actor, "role", None) == User.Role.VOLUNTEER:
+        raise PermissionDenied("A volunteer cannot register as a participant.")
     if team.leader_id == actor.pk or team.member_2_id == actor.pk:
         raise Conflict("You are already a member of this team.")
     if team.team_size >= 2 or team.member_2_id is not None:
@@ -226,6 +237,13 @@ def create_join_request(team, actor):
     if actor.role != User.Role.PARTICIPANT:
         actor.role = User.Role.PARTICIPANT
         actor.save(update_fields=["role", "updated_at"])
+        record_audit(
+            actor,
+            "ROLE_PROMOTION",
+            target_user=actor,
+            target_team=team,
+            changes={"role": User.Role.PARTICIPANT},
+        )
     record_audit(actor, "JOIN_REQUEST_CREATED", target_team=team, target_user=actor)
     notify_user(
         team.leader,

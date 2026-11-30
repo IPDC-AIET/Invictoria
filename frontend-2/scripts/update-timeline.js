@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const srcPath = path.join(__dirname, '..', 'frontend-2', 'public', 'timeline-content.html');
+const srcPath = path.join(__dirname, '..', 'public', 'timeline-content.html');
 const oldHtml = fs.readFileSync(srcPath, 'utf8');
 
 const headerEnd = oldHtml.indexOf('</header>') + '</header>'.length;
@@ -481,7 +481,6 @@ const newMain = `
 
 const updatedHtml = headerPart + newMain + footerPart;
 
-fs.writeFileSync(path.join(__dirname, '..', 'frontend-2', 'public', 'timeline-content.html'), updatedHtml, 'utf8');
 fs.writeFileSync(path.join(__dirname, '..', 'public', 'timeline-content.html'), updatedHtml, 'utf8');
 
 console.log('Successfully updated timeline-content.html with big cards, layer animation and NO orange glow!');

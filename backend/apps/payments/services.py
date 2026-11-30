@@ -47,53 +47,114 @@ def _member_amount(config):
     return config.amount_paise
 
 
-def _build_payment(event, team, member, config):
+def _build_payment(
+    event,
+    team,
+    member,
+    config,
+    *,
+    payment_type=None,
+    proof_amount_paise=None,
+):
     return MemberPayment(
         event=event,
         team=team,
         user=member,
         amount_paise=_member_amount(config),
         currency=config.currency,
-        payment_type=config.payment_type,
-        proof_amount_paise=config.amount_paise,
+        payment_type=payment_type or config.payment_type,
+        proof_amount_paise=proof_amount_paise or config.amount_paise,
         proof_owner=member,
         status=MemberPayment.Status.NOT_SUBMITTED,
     )
 
 
 def ensure_payment_rows_for_team(team):
-    """Create the canonical per-member obligations for a newly registered team."""
+    """Create the canonical per-member obligations for a newly registered team.
+
+    A pair has two distinct obligations: the leader's ``PAIR_TOTAL`` row and the
+    joiner's ``JOINER`` row. One leader proof covers both, so both rows carry the
+    pair total as ``proof_amount_paise`` and point to the leader as proof owner
+    once submitted.
+    """
     if team.team_size == 1 or team.member_2_id is None:
         config = get_payment_config(team.event, PaymentConfig.PaymentType.SOLO)
-        members = [team.leader]
+        obligations = [(team.leader, config, config.payment_type, config.amount_paise)]
     else:
-        config = get_payment_config(team.event, PaymentConfig.PaymentType.PAIR_TOTAL)
-        members = [team.leader, team.member_2]
+        pair_config = get_payment_config(team.event, PaymentConfig.PaymentType.PAIR_TOTAL)
+        joiner_config = get_payment_config(team.event, PaymentConfig.PaymentType.JOINER)
+        obligations = [
+            (
+                team.leader,
+                pair_config,
+                PaymentConfig.PaymentType.PAIR_TOTAL,
+                pair_config.amount_paise,
+            ),
+            (
+                team.member_2,
+                joiner_config,
+                PaymentConfig.PaymentType.JOINER,
+                pair_config.amount_paise,
+            ),
+        ]
 
     created = []
-    for member in members:
+    for member, config, payment_type, proof_amount_paise in obligations:
+        if member is None:
+            continue
         if (
             MemberPayment.objects.filter(event=team.event, user=member)
             .exclude(status=MemberPayment.Status.REJECTED)
             .exists()
         ):
             continue
-        created.append(_build_payment(team.event, team, member, config))
+        created.append(
+            _build_payment(
+                team.event,
+                team,
+                member,
+                config,
+                payment_type=payment_type,
+                proof_amount_paise=proof_amount_paise,
+            )
+        )
     if created:
         MemberPayment.objects.bulk_create(created)
     return created
 
 
 def handle_joiner_payment(team, joiner):
-    """Create the joiner's own obligation when a solo team becomes a pair."""
-    config = get_payment_config(team.event, PaymentConfig.PaymentType.JOINER)
+    """Create the joiner's obligation when a solo team becomes a pair.
+
+    The leader's existing solo obligation is upgraded to a ``PAIR_TOTAL`` row so
+    that one leader proof can cover both canonical member obligations.
+    """
+    pair_config = get_payment_config(team.event, PaymentConfig.PaymentType.PAIR_TOTAL)
+    joiner_config = get_payment_config(team.event, PaymentConfig.PaymentType.JOINER)
+
+    leader_row = active_payment_for(team.leader, team)
+    if leader_row is not None and leader_row.payment_type == PaymentConfig.PaymentType.SOLO:
+        leader_row.payment_type = PaymentConfig.PaymentType.PAIR_TOTAL
+        leader_row.amount_paise = _member_amount(pair_config)
+        leader_row.proof_amount_paise = pair_config.amount_paise
+        leader_row.save(
+            update_fields=["payment_type", "amount_paise", "proof_amount_paise", "updated_at"]
+        )
+
     if (
         MemberPayment.objects.filter(event=team.event, user=joiner)
         .exclude(status=MemberPayment.Status.REJECTED)
         .exists()
     ):
         return None
-    payment = _build_payment(team.event, team, joiner, config)
+    payment = _build_payment(
+        team.event,
+        team,
+        joiner,
+        joiner_config,
+        payment_type=PaymentConfig.PaymentType.JOINER,
+        proof_amount_paise=pair_config.amount_paise,
+    )
     payment.save()
     return payment
 
@@ -160,12 +221,14 @@ def get_user_payment_state(user, event=None, team=None):
 
 
 def _copy_pair_proof_to_members(row, config):
-    """Copy one pair proof to the other member's active row."""
+    """Copy one leader pair proof to the other member's active obligation."""
+    if row.team is None or row.team.member_2_id is None:
+        return
     siblings = (
         MemberPayment.objects.filter(
             event=row.event,
             team=row.team,
-            payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
+            user_id__in={row.team.leader_id, row.team.member_2_id},
         )
         .exclude(status=MemberPayment.Status.REJECTED)
         .exclude(pk=row.pk)
@@ -212,7 +275,13 @@ def submit_proof(user, uploaded_file, payment_reference=None):
     if row.status == MemberPayment.Status.SUBMITTED:
         raise Conflict("A payment proof is already awaiting review.")
 
-    if row.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL and team.leader_id != user.pk:
+    is_pair_team = team.member_2_id is not None
+    if (
+        is_pair_team
+        and row.payment_type
+        in {PaymentConfig.PaymentType.PAIR_TOTAL, PaymentConfig.PaymentType.JOINER}
+        and team.leader_id != user.pk
+    ):
         raise PermissionDenied("The team leader must upload the pair payment proof.")
 
     config = get_payment_config(team.event, row.payment_type)
@@ -296,16 +365,23 @@ def _fresh_replacement_row(rows, user):
 
 
 def _pair_proof_rows(payment):
-    if payment.payment_type != PaymentConfig.PaymentType.PAIR_TOTAL:
+    """Return all obligations covered by one leader-uploaded pair proof."""
+    if (
+        not payment.proof_path
+        or payment.team is None
+        or payment.team.member_2_id is None
+        or payment.payment_type
+        not in {PaymentConfig.PaymentType.PAIR_TOTAL, PaymentConfig.PaymentType.JOINER}
+        or payment.proof_owner_id != payment.team.leader_id
+    ):
         return [payment]
     return list(
         MemberPayment.objects.filter(
             event=payment.event,
             team=payment.team,
-            payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
             proof_path=payment.proof_path,
             status=MemberPayment.Status.SUBMITTED,
-        )
+        ).order_by("user_id", "-created_at")
     )
 
 

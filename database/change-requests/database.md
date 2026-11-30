@@ -115,7 +115,7 @@ No gateway tables exist. There is no `payment_orders`, `webhook_events`, `stripe
 
 ## 6. Backend integration notes
 
-- The canonical DB uses UUID IDs. Django's current `users.User` mapping uses `BigAutoField`; the backend must either move to UUID or add a verified auth-ID bridge before these tables are used from Django models.
+- The canonical DB uses UUID primary keys everywhere. The Django `User` model already uses `UUIDField` as its primary key — no bridge is needed.
 - `admins` and `users` are separate identity tables. Login and permission code must know which table owns `ADMIN`/`SUPER_ADMIN` versus `USER`/`PARTICIPANT`/`VOLUNTEER`.
 - Before returning exact scores, check role, event completion, round publication, and whether the requester owns the team or is an admin.
 - Rank polling should call a read endpoint backed by `leaderboard_public`; the 2-second interval is a client timing choice, not a database subscription.
