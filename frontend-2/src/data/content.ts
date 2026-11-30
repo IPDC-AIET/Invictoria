@@ -49,7 +49,7 @@ export const SITE_METADATA = {
   subheadline: "Helping companies go viral, without getting lucky.",
   metricsHighlight: "Over 4 billion organic views generated since 2023",
   email: "info@shortscut.com",
-  inquiryFormUrl: "https://form.typeform.com/to/At5zBV5p",
+  inquiryFormUrl: "/404",
   location: "Toronto, Canada",
   timezone: "GMT-4",
   socials: {
