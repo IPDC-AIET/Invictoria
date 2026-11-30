@@ -1,4 +1,4 @@
--- Migration 005: Team module (teams, team_members, team_join_requests)
+-- LEGACY / DO NOT APPLY — earlier flexible team module. Superseded by schema/002-teams.sql and migrations/006-canonical-platform.sql. Reference only.
 -- Depends on: users(id UUID), events(id UUID) existing.
 -- Non-destructive: uses IF NOT EXISTS. No drops/deletes.
 

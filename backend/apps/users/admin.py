@@ -1,12 +1,22 @@
-"""Django admin registration for the custom user model — owner D1."""
+"""Minimal Django admin registration for canonical identity tables."""
+
 from django.contrib import admin
 
+from .admin_models import Admin
 from .models import User
 
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
-    list_display = ("email", "role", "is_active")
-    list_filter = ("role", "is_active", "is_staff", "is_superuser")
-    search_fields = ("email", "first_name", "last_name")
+    list_display = ("email", "full_name", "usn", "role", "is_active")
+    list_filter = ("role", "is_active")
+    search_fields = ("email", "full_name", "usn")
+    ordering = ("email",)
+
+
+@admin.register(Admin)
+class AdminAccountAdmin(admin.ModelAdmin):
+    list_display = ("email", "full_name", "role", "is_active")
+    list_filter = ("role", "is_active")
+    search_fields = ("email", "full_name")
     ordering = ("email",)

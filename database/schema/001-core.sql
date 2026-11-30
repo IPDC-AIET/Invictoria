@@ -1,4 +1,4 @@
--- Core schema — owner DB1. PostgreSQL 15+. Apply first.
+-- LEGACY / DO NOT APPLY — earlier core schema. Superseded by schema/000-core.sql. Reference only.
 -- Enums are guarded because PostgreSQL has no CREATE TYPE IF NOT EXISTS.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
