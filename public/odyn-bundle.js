@@ -5342,7 +5342,7 @@ var OdynCode = (() => {
   };
 
   // odyn:/components/transitions.js
-  var PAGES = { home: home_default, about: about_default, social: social_default, bts: bts_default, launches: launches_default, "launch-video": launchCase_default, error: error_default };
+  var PAGES = { home: home_default, about: about_default, social: social_default, bts: bts_default, launches: launches_default, "launch-video": launchCase_default, timeline: about_default, leaderboard: about_default, error: error_default };
   var TRANSITION = { duration: 1.1, ease: "ease-parallax" };
   var PRELOADER = {
     duration: 0.45,
