@@ -68,7 +68,7 @@ export default function Footer() {
         </div>
 
         {/* Middle Footer Columns */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 pb-16 border-b border-[#fefcf6]/10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-12 pb-16 border-b border-[#fefcf6]/10">
           {/* Col 1: Brand Info */}
           <div className="md:col-span-1">
             <div className="flex items-center gap-2 text-2xl font-bold text-white mb-4">
@@ -79,89 +79,91 @@ export default function Footer() {
             </p>
           </div>
 
-          {/* Col 2: Navigation */}
-          <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
-              Navigation
-            </div>
-            <ul className="space-y-2.5">
-              {NAV_LINKS.map((link) => (
-                <li key={link.href}>
+          {/* Col 2 & 3: Navigation and Socials in the same row/format */}
+          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-8">
+            {/* Navigation */}
+            <div>
+              <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">
+                Navigation
+              </div>
+              <ul className="space-y-2.5">
+                {NAV_LINKS.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      to={link.href}
+                      className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+                <li>
                   <Link
-                    to={link.href}
-                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors"
+                    to="/work-with-us"
+                    className="text-sm font-semibold text-[#ff4500] hover:underline"
                   >
-                    {link.label}
+                    Work with us →
                   </Link>
                 </li>
-              ))}
-              <li>
-                <Link
-                  to="/work-with-us"
-                  className="text-sm font-semibold text-[#ff4500] hover:underline"
-                >
-                  Work with us →
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 3: Socials */}
-          <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
-              Socials
+              </ul>
             </div>
-            <ul className="space-y-2.5">
-              <li>
-                <a
-                  href={SITE_METADATA.socials.x}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                >
-                  <span>X (Twitter)</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={SITE_METADATA.socials.instagram}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                >
-                  <span>Instagram</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={SITE_METADATA.socials.linkedin}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                >
-                  <span>LinkedIn</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                </a>
-              </li>
-            </ul>
-          </div>
 
-          {/* Col 4: Headquarters */}
-          <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
+            {/* Socials */}
+            <div>
+              <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">
+                Socials
+              </div>
+              <ul className="space-y-2.5">
+                <li>
+                  <a
+                    href="https://chat.whatsapp.com/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
+                  >
+                    <span>WhatsApp</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={SITE_METADATA.socials.instagram}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
+                  >
+                    <span>Instagram</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={SITE_METADATA.socials.linkedin}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
+                  >
+                    <span>LinkedIn</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        {/* Headquarters in the next line */}
+        <div className="py-12 border-b border-[#fefcf6]/10">
+          <div className="max-w-2xl">
+            <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">
               Headquarters
             </div>
-            <div className="text-sm font-semibold text-white mb-2">
+            <div className="text-base sm:text-lg font-semibold text-white mb-4">
               {SITE_METADATA.location}
             </div>
-            <div className="text-xs font-mono text-[#817f79] bg-[#fefcf6]/5 p-3 rounded border border-white/5">
-              <div className="flex items-center gap-1.5 text-emerald-400 mb-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-                <span>Live Studio Time</span>
-              </div>
-              <div>{localTime || "IST Local Time"}</div>
+            <div className="inline-flex items-center gap-3 text-xs font-mono text-[#817f79] bg-[#fefcf6]/5 px-4 py-2.5 rounded-full border border-white/10">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
+              <span>{localTime || "IST Local Time (GMT+05:30)"}</span>
             </div>
           </div>
         </div>

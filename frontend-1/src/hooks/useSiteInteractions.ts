@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { useCursorBubble } from "@/hooks/useCursorBubble";
 import { useNavAnimations } from "@/hooks/useNavAnimations";
 
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
@@ -415,6 +416,7 @@ export function useSiteInteractions() {
   useNavAnimations();
   useHeroCycle();
   useHomeProjectSync();
+  useCursorBubble();
   useSocialModal();
   useFilters();
   useInternalLinks();
