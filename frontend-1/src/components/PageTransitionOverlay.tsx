@@ -1,71 +1,157 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+
+type Phase = "idle" | "covering" | "uncovering";
+
+type TransitionOptions = {
+  replace?: boolean;
+  state?: unknown;
+};
 
 type PageTransitionContextType = {
-  transitionTo: (to: string) => void;
+  transitionTo: (to: string, options?: TransitionOptions) => void;
+  isTransitioning: boolean;
 };
 
 const PageTransitionContext = createContext<PageTransitionContextType>({
   transitionTo: () => {},
+  isTransitioning: false,
 });
 
 export const usePageTransition = () => useContext(PageTransitionContext);
 
 export function PageTransitionOverlay({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Phase states for Orange (Layer 1) and Black (Layer 2)
-  // "idle" | "covering" | "covered" | "uncovering"
-  const [orangePhase, setOrangePhase] = useState<"idle" | "covering" | "uncovering">("idle");
-  const [blackPhase, setBlackPhase] = useState<"idle" | "covering" | "uncovering">("idle");
+  const [orangePhase, setOrangePhase] = useState<Phase>("idle");
+  const [blackPhase, setBlackPhase] = useState<Phase>("idle");
+
+  const busyRef = useRef(false);
+  const revealStartedRef = useRef(false);
+  const pendingPathRef = useRef<string | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  const addTimer = useCallback((callback: () => void, delay: number) => {
+    const id = window.setTimeout(callback, delay);
+    timersRef.current.push(id);
+    return id;
+  }, []);
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  // Reveal the new page: orange slides out first, then the black layer follows.
+  const beginReveal = useCallback(() => {
+    if (!busyRef.current || revealStartedRef.current) return;
+
+    revealStartedRef.current = true;
+    pendingPathRef.current = null;
+
+    setOrangePhase("uncovering");
+    addTimer(() => setBlackPhase("uncovering"), 150);
+
+    addTimer(() => {
+      setOrangePhase("idle");
+      setBlackPhase("idle");
+      busyRef.current = false;
+      revealStartedRef.current = false;
+    }, 820);
+  }, [addTimer]);
 
   const transitionTo = useCallback(
-    (to: string) => {
-      if (orangePhase !== "idle" || blackPhase !== "idle") return;
+    (to: string, options?: TransitionOptions) => {
+      if (busyRef.current) return;
 
-      // 1. Orange curtain slides in from the left (translateX: -101% -> 0%)
+      let url: URL;
+      try {
+        url = new URL(to, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+
+      const nextPath = `${url.pathname}${url.search}${url.hash}`;
+      const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+      if (nextPath === currentPath) {
+        if (url.hash.length > 1) {
+          try {
+            document.querySelector(url.hash)?.scrollIntoView({ behavior: "smooth" });
+          } catch {
+            // Ignore malformed selectors.
+          }
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+      }
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        navigate(nextPath, options);
+        window.scrollTo(0, 0);
+        return;
+      }
+
+      busyRef.current = true;
+      revealStartedRef.current = false;
+      pendingPathRef.current = `${url.pathname}${url.search}`;
+
+      // 1. Orange curtain slides in from the left.
       setOrangePhase("covering");
 
-      // 2. Just after orange covers (~450ms), black curtain starts sliding in from the left over orange
-      setTimeout(() => {
-        setBlackPhase("covering");
-      }, 400);
+      // 2. Black curtain follows over the orange once it has mostly covered.
+      addTimer(() => setBlackPhase("covering"), 400);
 
-      // 3. Once black is fully covering the screen (~1000ms from start)
-      setTimeout(() => {
-        navigate(to);
+      // 3. Navigate while the screen is fully covered.
+      addTimer(() => {
+        navigate(nextPath, options);
         window.scrollTo(0, 0);
 
-        // 4. First, orange begins sliding out to the right underneath
-        setOrangePhase("uncovering");
+        // 4. Reveal once the new route has committed (the location effect
+        // below normally wins; this is a fallback).
+        addTimer(() => beginReveal(), 120);
 
-        // 5. Short pause, then black curtain slides out to the right revealing the new page
-        setTimeout(() => {
-          setBlackPhase("uncovering");
-
-          // Reset orange to idle
-          setTimeout(() => {
-            setOrangePhase("idle");
-          }, 600);
-
-          // Reset black to idle
-          setTimeout(() => {
-            setBlackPhase("idle");
-          }, 650);
-        }, 150);
+        // Safety net: never trap the page behind the curtain.
+        addTimer(() => beginReveal(), 2500);
       }, 1050);
     },
-    [orangePhase, blackPhase, navigate]
+    [addTimer, beginReveal, navigate]
   );
+
+  // Reveal as soon as the destination route is on screen.
+  useEffect(() => {
+    if (pendingPathRef.current === null) return;
+    const current = `${location.pathname}${location.search}`;
+    if (current !== pendingPathRef.current) return;
+
+    const frame = window.requestAnimationFrame(() => beginReveal());
+    return () => window.cancelAnimationFrame(frame);
+  }, [beginReveal, location.pathname, location.search]);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
 
   const isBusy = orangePhase !== "idle" || blackPhase !== "idle";
 
   return (
-    <PageTransitionContext.Provider value={{ transitionTo }}>
+    <PageTransitionContext.Provider
+      value={{ transitionTo, isTransitioning: isBusy }}
+    >
       {children}
 
       {/* Layer 1: Orange Curtain */}
       <div
+        aria-hidden="true"
         style={{
           position: "fixed",
           top: 0,
@@ -89,8 +175,9 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
         }}
       />
 
-      {/* Layer 2: Black Curtain (Starts just after orange covers, slides over it) */}
+      {/* Layer 2: Black Curtain (slides over the orange layer) */}
       <div
+        aria-hidden="true"
         style={{
           position: "fixed",
           top: 0,
@@ -114,7 +201,7 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
           boxShadow: "0 0 50px rgba(0,0,0,0.5)",
         }}
       >
-        {/* Subtle Brand Logo / Watermark on Black Curtain */}
+        {/* Brand wordmark shown while the black layer covers the screen */}
         <div
           style={{
             position: "absolute",
@@ -129,6 +216,7 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
             fontWeight: 800,
             fontSize: "clamp(2rem, 5vw, 4rem)",
             letterSpacing: "-0.04em",
+            userSelect: "none",
           }}
         >
           INVICTORIA

@@ -14,10 +14,7 @@ import LaunchDetailPage from "@/pages/LaunchDetailPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import RegisterPage from "@/pages/RegisterPage";
 import SignInPage from "@/pages/SignInPage";
-<<<<<<< HEAD
-=======
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
 import AdminDashboardPage from "@/pages/dashboard/AdminDashboardPage";
 import DashboardIndexPage from "@/pages/dashboard/DashboardIndexPage";
 import SuperAdminDashboardPage from "@/pages/dashboard/SuperAdminDashboardPage";
@@ -65,21 +62,8 @@ export default function App() {
           <Route path="/timeline" element={<TimelinePage />} />
           <Route path="/register" element={<RegisterPage />} />
 
-<<<<<<< HEAD
-        <Route path="/dashboard" element={<DashboardIndexPage />} />
-        <Route path="/dashboard/user" element={<UserDashboardPage />} />
-        <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
-        <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
-        <Route path="/dashboard/volunteer" element={<VolunteerDashboardPage />} />
-
-        <Route path="/404" element={<NotFoundPage />} />
-        <Route path="/work-with-us" element={<NotFoundPage />} />
-        <Route path="/signin" element={<SignInPage />} />
-        <Route path="/login" element={<SignInPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-=======
           <Route path="/dashboard" element={<DashboardIndexPage />} />
+          <Route path="/dashboard/user" element={<UserDashboardPage />} />
           <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
           <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
           <Route path="/dashboard/volunteer" element={<VolunteerDashboardPage />} />
@@ -87,11 +71,11 @@ export default function App() {
           <Route path="/404" element={<NotFoundPage />} />
           <Route path="/work-with-us" element={<NotFoundPage />} />
           <Route path="/signin" element={<SignInPage />} />
+          <Route path="/login" element={<SignInPage />} />
           <Route path="/signup" element={<SignInPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </PageTransitionOverlay>
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
     </BrowserRouter>
   );
 }

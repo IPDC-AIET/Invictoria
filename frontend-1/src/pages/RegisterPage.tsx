@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { usePageTransition } from "@/components/PageTransitionOverlay";
 
 
 import {
@@ -110,8 +111,8 @@ function Field({
 }
 
 export default function RegisterPage() {
-  const navigate = useNavigate();
   const existingSession = getAuthSession();
+  const { transitionTo } = usePageTransition();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -161,7 +162,7 @@ export default function RegisterPage() {
         contactNumber: form.contactNumber,
         password: form.password,
       });
-      navigate("/signin", { state: { registeredEmail: form.email.trim() } });
+      transitionTo("/signin", { state: { registeredEmail: form.email.trim() } });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create account.");
     } finally {

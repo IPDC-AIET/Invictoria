@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ArrowUp } from "lucide-react";
-import { SITE_METADATA, NAV_LINKS } from "@/data/content";
+import { SITE_METADATA } from "@/data/content";
 
 export default function Footer() {
   const [localTime, setLocalTime] = useState("");
@@ -79,35 +79,8 @@ export default function Footer() {
             </p>
           </div>
 
-          {/* Col 2 & 3: Navigation and Socials in the same row/format */}
+          {/* Col 2 & 3: Socials */}
           <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-8">
-            {/* Navigation */}
-            <div>
-              <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">
-                Navigation
-              </div>
-              <ul className="space-y-2.5">
-                {NAV_LINKS.map((link) => (
-                  <li key={link.href}>
-                    <Link
-                      to={link.href}
-                      className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors"
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-                <li>
-                  <Link
-                    to="/work-with-us"
-                    className="text-sm font-semibold text-[#ff4500] hover:underline"
-                  >
-                    Work with us →
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
             {/* Socials */}
             <div>
               <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">

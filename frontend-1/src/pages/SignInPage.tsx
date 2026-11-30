@@ -1,16 +1,12 @@
 import React, { useState } from "react";
-<<<<<<< HEAD
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { EMAIL_PATTERN, EMAIL_TITLE, isValidEmail } from "@/utils/validation";
 import { getAuthSession, getDashboardPathForRole, loginAccount } from "@/utils/auth";
-=======
-import { Link, useNavigate } from "react-router-dom";
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
+import { usePageTransition } from "@/components/PageTransitionOverlay";
 import styles from "./SignInPage.module.css";
 
 export default function SignInPage() {
-  const navigate = useNavigate();
-<<<<<<< HEAD
+  const { transitionTo } = usePageTransition();
   const location = useLocation();
   const existingSession = getAuthSession();
   const registeredEmail =
@@ -39,22 +35,12 @@ export default function SignInPage() {
 
     try {
       const session = await loginAccount({ email, password, rememberMe });
-      navigate(session.redirectTo, { replace: true });
+      transitionTo(session.redirectTo, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
-=======
-  const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    console.log("Sign in attempt with:", { email, rememberMe });
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
   };
 
   const marqueeWords = [
@@ -125,14 +111,7 @@ export default function SignInPage() {
 
         {/* Right: Register Button with Orange/Coral Dot */}
         <div>
-<<<<<<< HEAD
           <Link to="/register" className={styles.registerBtn}>
-=======
-          <Link
-            to="/register"
-            className={styles.registerBtn}
-          >
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
             <span>Register NOW</span>
             <span className={styles.registerDot} />
           </Link>
@@ -183,7 +162,6 @@ export default function SignInPage() {
               Enter your details to access your account.
             </p>
 
-<<<<<<< HEAD
             {registeredEmail && !error && (
               <p
                 role="status"
@@ -202,8 +180,6 @@ export default function SignInPage() {
               </p>
             )}
 
-=======
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
             <form onSubmit={handleSubmit}>
               {/* Email Field */}
               <div className={styles.fieldGroup}>
@@ -224,7 +200,6 @@ export default function SignInPage() {
                   <input
                     type="email"
                     required
-<<<<<<< HEAD
                     pattern={EMAIL_PATTERN}
                     title={EMAIL_TITLE}
                     placeholder="you@example.com"
@@ -233,11 +208,6 @@ export default function SignInPage() {
                       setEmail(e.target.value);
                       setError("");
                     }}
-=======
-                    placeholder="Enter your email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
                     className={styles.input}
                   />
                 </div>
@@ -262,11 +232,7 @@ export default function SignInPage() {
                   <input
                     type={showPassword ? "text" : "password"}
                     required
-<<<<<<< HEAD
                     placeholder="Enter your password"
-=======
-                    placeholder="••••••••"
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className={styles.input}
@@ -326,7 +292,6 @@ export default function SignInPage() {
                 </Link>
               </div>
 
-<<<<<<< HEAD
               {error && (
                 <p
                   role="alert"
@@ -346,11 +311,6 @@ export default function SignInPage() {
               {/* Submit Button */}
               <button type="submit" disabled={isLoading} className={styles.submitBtn}>
                 <span>{isLoading ? "Signing In..." : "Sign In"}</span>
-=======
-              {/* Submit Button */}
-              <button type="submit" className={styles.submitBtn}>
-                <span>Sign In</span>
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
                 <span className={styles.submitArrow}>→</span>
               </button>
             </form>

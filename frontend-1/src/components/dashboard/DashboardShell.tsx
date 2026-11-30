@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { usePageTransition } from "@/components/PageTransitionOverlay";
 
 import {
   Bell,
@@ -56,9 +57,9 @@ export default function DashboardShell({
   hideHeroHeader?: boolean;
   children: ReactNode;
 }) {
-  const navigate = useNavigate();
   const { hash } = useLocation();
   const session = getAuthSession();
+  const { transitionTo } = usePageTransition();
   const meta = ROLE_META[role];
   const navItems = NAV_ITEMS[role];
   const isStaffPortal = role !== "user";
@@ -209,7 +210,7 @@ export default function DashboardShell({
           onClick={() => {
             if (closeMobile) setMobileNavOpen(false);
             clearAuthSession();
-            navigate("/signin");
+            transitionTo("/signin");
           }}
           className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#161716]/75 transition-colors hover:bg-[#ba1a1a]/10 hover:text-[#ba1a1a]"
         >
@@ -397,7 +398,7 @@ export default function DashboardShell({
                         role="menuitem"
                         onClick={() => {
                           setRoleMenuOpen(false);
-                          if (!active) navigate(option.href);
+                          if (!active) transitionTo(option.href);
                         }}
                         className={`flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors ${
                           active ? "bg-[#eae9e5]" : "hover:bg-[#fafafa]"

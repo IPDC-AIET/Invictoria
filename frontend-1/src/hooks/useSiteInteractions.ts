@@ -3,16 +3,13 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useCursorBubble } from "@/hooks/useCursorBubble";
 import { useNavAnimations } from "@/hooks/useNavAnimations";
-<<<<<<< HEAD
 import {
   AUTH_CHANGE_EVENT,
   clearAuthSession,
   getAuthSession,
   getDashboardPathForRole,
 } from "@/utils/auth";
-=======
 import { usePageTransition } from "@/components/PageTransitionOverlay";
->>>>>>> 6b6b4ee5b178a3e08b6a7b5322f54a32941b41d7
 
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
 
@@ -389,48 +386,63 @@ function useFilters() {
 }
 
 function useInternalLinks() {
-  const navigate = useNavigate();
-  const { pathname, search } = useLocation();
   const { transitionTo } = usePageTransition();
 
   useEffect(() => {
+    const closeMenu = () => {
+      document.body.dataset.navigationStatus = "is-closed";
+      document.body.removeAttribute("data-lenis-prevent");
+      document.body.classList.remove("overflow-hidden");
+    };
+
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      const anchor = target.closest<HTMLAnchorElement>("a[href]");
       if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      if (anchor.dataset.noTransition !== undefined) return;
 
       const href = anchor.getAttribute("href");
-      if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("mailto:") ||
+        href.startsWith("tel:") ||
+        href.startsWith("javascript:")
+      ) {
+        return;
+      }
 
       const url = new URL(href, window.location.href);
       if (url.origin !== window.location.origin) return;
 
-      // Special full-page orange wipe animation when clicking Sign In or Sign Up
-      if (url.pathname === "/signin" || url.pathname === "/signup") {
-        event.preventDefault();
-        // Close mobile menu if open
-        document.body.dataset.navigationStatus = "is-closed";
-        document.body.removeAttribute("data-lenis-prevent");
-        document.body.classList.remove("overflow-hidden");
+      const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const nextPath = `${url.pathname}${url.search}${url.hash}`;
 
-        transitionTo("/signin");
-        return;
-      }
-
-      if (url.pathname === pathname && url.search === search) {
+      if (nextPath === currentPath) {
         if (url.hash) return;
         event.preventDefault();
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
+      // Same page, only the hash changes - let the browser scroll to it.
+      if (url.pathname === window.location.pathname && url.search === window.location.search) {
+        return;
+      }
+
+      // Every internal page switch plays the orange -> black curtain wipe.
       event.preventDefault();
-      navigate(`${url.pathname}${url.search}${url.hash}`);
+      closeMenu();
+      transitionTo(nextPath);
     };
 
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, [navigate, pathname, search, transitionTo]);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [transitionTo]);
 }
 
 function setButtonLabel(anchor: HTMLAnchorElement, label: string) {
@@ -491,7 +503,7 @@ function syncAuthLinks() {
 
 function useAuthNavSync() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
+  const { transitionTo } = usePageTransition();
 
   useEffect(() => {
     syncAuthLinks();
@@ -504,7 +516,7 @@ function useAuthNavSync() {
       if (!anchor) return;
       event.preventDefault();
       clearAuthSession();
-      navigate("/signin");
+      transitionTo("/signin");
     };
 
     window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
@@ -516,7 +528,7 @@ function useAuthNavSync() {
       window.removeEventListener("storage", handleAuthChange);
       document.removeEventListener("click", handleSignOutClick);
     };
-  }, [pathname, navigate]);
+  }, [pathname, transitionTo]);
 }
 
 export function useSiteInteractions() {
