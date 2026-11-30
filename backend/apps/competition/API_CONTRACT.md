@@ -4,7 +4,7 @@ Base: `/api/v1`
 Auth: `Authorization: Bearer <access_token>` (JWT, DRF SimpleJWT)  
 Content-Type: `application/json`
 
-Generated from real competition serializers/views/models in `backend/apps/competition/` after remap to `database/schema/003-rounds-matches.sql`.
+Generated from the canonical event/round serializers, views and models in `backend/apps/competition/`. Rounds are event-scoped by `event_id`.
 
 ## Status values and rules
 
@@ -14,8 +14,9 @@ Generated from real competition serializers/views/models in `backend/apps/compet
 
 ### Round fields (DB-aligned)
 - `id`: UUID
-- `name`: string, max 120, required, unique, case-insensitive uniqueness checked in serializer
-- `sequence`: positive small integer, >= 1, unique
+- `event_id`: UUID, required on writes; scopes uniqueness and visibility
+- `name`: string, max 120, required, unique per event, case-insensitive uniqueness checked in serializer
+- `sequence`: positive small integer, >= 1, unique per event
 - `description`: string or null
 - `starts_at`: datetime or null
 - `ends_at`: datetime or null
@@ -24,8 +25,9 @@ Generated from real competition serializers/views/models in `backend/apps/compet
 - `created_at`, `updated_at`: audit timestamps (admin serializer)
 
 ### Validation rules (from `RoundWriteSerializer`)
-- `name`: trimmed, required, globally unique case-insensitive.
-- `sequence`: >= 1, globally unique.
+- `event_id`: required UUID of the owning event.
+- `name`: trimmed, required, unique per event case-insensitively.
+- `sequence`: >= 1, unique per event.
 - `starts_at` / `ends_at`: if both present, `ends_at` must be after `starts_at`. On partial PATCH, missing side is compared against instance.
 - Publish validation: when effective status is `PUBLISHED`, `name`, `sequence`, `starts_at`, and `ends_at` are required.
 - Status transitions: `COMPLETED` does not exist. `PUBLISHED -> DRAFT` is allowed (admin unpublish). `published_at` is set when a round is first published and then preserved.
@@ -36,16 +38,16 @@ Generated from real competition serializers/views/models in `backend/apps/compet
 
 - **Method**: `GET`
 - **Path**: `/api/v1/events/current`
-- **Who can call**: Authenticated users passing `IsEligibleTeamOrAdmin` (admin always allowed; `TEAM_USER` allowed only when eligible; `team_is_eligible()` is currently a TODO stub returning `True` until D2/D3 models land).
+- **Who can call**: Authenticated users passing `IsEligibleTeamOrAdmin` (admins and volunteers allowed; participants require an approved team with verified payment via `team_is_eligible()`).
 - **Request body**: none
 
 #### Current behavior
-Events table is not approved yet. Endpoint is kept but returns 404 with a clear message.
+Returns the current event by server time with rounds visible to the caller; non-admins receive published rounds only.
 
 `404 Not Found`
 ```json
 {
-  "detail": "Events endpoint is not available until the events table is approved."
+  "detail": "No current competition configured yet."
 }
 ```
 
@@ -69,7 +71,7 @@ Other errors:
 
 - **Method**: `GET`
 - **Path**: `/api/v1/events/rounds`
-- **Who can call**: Authenticated users passing `IsEligibleTeamOrAdmin`.
+- **Who can call**: Authenticated users; non-admins receive published rounds only.
 - **Request body**: none
 
 #### Sample success response (`200`) — Admin (`AdminRoundSerializer`, many)
@@ -78,6 +80,7 @@ Admins receive all rounds, ordered by `sequence`.
 [
   {
     "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "event_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
     "name": "Prelims",
     "sequence": 1,
     "description": "Opening round",
@@ -97,6 +100,8 @@ Team users receive `PUBLISHED` rounds only, ordered by `sequence`.
 [
   {
     "id": "4fa85f64-5717-4562-b3fc-2c963f66afa7",
+    "event_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "event_title": "IPDC 2026",
     "name": "Finals",
     "sequence": 2,
     "starts_at": "2026-12-05T14:00:00Z",
@@ -132,6 +137,7 @@ Errors:
 #### Sample request body
 ```json
 {
+  "event_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "name": "Prelims",
   "sequence": 1,
   "description": "Opening round",
@@ -145,6 +151,7 @@ Errors:
 ```json
 {
   "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "event_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "name": "Prelims",
   "sequence": 1,
   "description": "Opening round",
@@ -199,6 +206,7 @@ Errors:
 ```json
 {
   "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "event_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "name": "Prelims",
   "sequence": 1,
   "description": "Opening round",
@@ -229,6 +237,6 @@ Errors:
 
 ## Serializer field reference (source of truth)
 
-- **RoundPublicSerializer**: `id`, `name`, `sequence`, `starts_at`, `ends_at`, `status`
-- **AdminRoundSerializer**: `id`, `name`, `sequence`, `description`, `starts_at`, `ends_at`, `status`, `published_at`, `created_at`, `updated_at`
-- **RoundWriteSerializer**: `id`, `name`, `sequence`, `description`, `starts_at`, `ends_at`, `status`, `published_at` (`id`, `published_at` read-only)
+- **RoundPublicSerializer**: `id`, `event_id`, `event_title`, `name`, `sequence`, `description`, `starts_at`, `ends_at`, `status`, `is_scoring_open`
+- **AdminRoundSerializer**: `id`, `event_id`, `name`, `sequence`, `description`, `topic_id`, `starts_at`, `ends_at`, `status`, `published_at`, `is_scoring_open`, `created_at`, `updated_at`
+- **RoundWriteSerializer**: `id`, `event_id`, `topic_id`, `name`, `sequence`, `description`, `starts_at`, `ends_at`, `status`, `published_at`, `is_scoring_open` (`id`, `published_at` read-only)

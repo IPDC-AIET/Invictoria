@@ -161,30 +161,29 @@ def test_exact_scores_are_filtered_by_actor():
     make_exact_score_row(team, round_obj, criterion)
     make_exact_score_row(other_team, round_obj, criterion)
 
-    own = as_user(leader).get("/api/v1/scores/own")
+    own = as_user(leader).get(f"/api/v1/scores/own?team_id={team.pk}")
     admin = as_user(make_admin()).get("/api/v1/scores/own")
-    volunteer = make_user(role=User.Role.VOLUNTEER)
-    volunteer.assigned_teams  # ensure related manager exists
-    team.assigned_volunteer = volunteer
-    team.save(update_fields=["assigned_volunteer"])
-    assigned = as_user(volunteer).get("/api/v1/scores/own")
     denied = as_user(leader).get(f"/api/v1/scores/own?team_id={other_team.pk}")
 
     assert own.status_code == 200
     assert {row["team_id"] for row in data(own)} == {str(team.pk)}
     assert admin.status_code == 200
     assert len(data(admin)) == 2
-    assert {row["team_id"] for row in data(assigned)} == {str(team.pk)}
     assert denied.status_code == 403
 
 
-def test_unassigned_volunteer_sees_no_exact_scores():
+def test_volunteer_sees_exact_scores_for_all_teams():
     event, team, leader, round_obj, criterion = scoring_setup()
+    other_team = make_team(event, leader=make_user())
     make_exact_score_row(team, round_obj, criterion)
+    make_exact_score_row(other_team, round_obj, criterion)
 
     response = as_user(make_user(role=User.Role.VOLUNTEER)).get(
         "/api/v1/scores/own"
     )
 
     assert response.status_code == 200
-    assert data(response) == []
+    assert {row["team_id"] for row in data(response)} == {
+        str(team.pk),
+        str(other_team.pk),
+    }

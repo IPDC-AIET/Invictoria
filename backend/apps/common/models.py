@@ -45,6 +45,8 @@ class Notification(models.Model):
     related_id = models.UUIDField(null=True, blank=True)
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    # updated_at tracks when is_read was toggled (audit 12.1).
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         managed = False
@@ -67,6 +69,8 @@ class Certificate(models.Model):
     achievement_label = models.CharField(max_length=50, default="Participation")
     issued_at = models.DateTimeField(auto_now_add=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # updated_at added for administrative correction trail (audit 12.2).
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         managed = False
@@ -75,23 +79,20 @@ class Certificate(models.Model):
 
 
 class AuditLog(models.Model):
+    """Append-only audit trail.
+
+    Migration 006 intentionally drops all FK constraints from this table so
+    audit rows survive entity deletion. These fields are therefore declared as
+    plain UUIDField / CharField rather than ForeignKey, which prevents Django
+    from re-adding FK constraints if the table were ever recreated (audit 1.4).
+    """
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    actor_user = models.ForeignKey(
-        User,
-        db_column="actor_user_id",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="audit_logs_as_user",
-    )
-    actor_admin = models.ForeignKey(
-        Admin,
-        db_column="actor_admin_id",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="audit_logs_as_admin",
-    )
+    # Raw UUIDs -- no live FK constraints by design (audit 1.4).
+    actor_user_id = models.UUIDField(null=True, blank=True)
+    actor_admin_id = models.UUIDField(null=True, blank=True)
+    # actor_source distinguishes Django-originated writes from DB-trigger writes (audit 11.4 / 15.6).
+    actor_source = models.CharField(max_length=20, default="DJANGO")
     action = models.CharField(max_length=80)
     target_team_id = models.UUIDField(null=True, blank=True)
     target_user_id = models.UUIDField(null=True, blank=True)

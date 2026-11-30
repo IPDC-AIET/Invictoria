@@ -1,4 +1,4 @@
--- DB3 · soham — rounds, round criteria + matches. Apply after 001 and 002.
+-- DB3 · soham -- rounds, round criteria + matches. Apply after 001 and 002.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'round_status') THEN
     CREATE TYPE round_status AS ENUM ('DRAFT', 'PUBLISHED');
@@ -11,7 +11,9 @@ END $$;
 CREATE TABLE IF NOT EXISTS rounds (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id uuid NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-  topic_id uuid REFERENCES topics(id),
+  -- ON DELETE SET NULL: deleting a topic gracefully nullifies the round reference
+  -- instead of blocking deletion. Aligns with Django on_delete=SET_NULL (audit 2.1 / 1.2).
+  topic_id uuid REFERENCES topics(id) ON DELETE SET NULL,
   name varchar(120) NOT NULL,
   sequence smallint NOT NULL CHECK (sequence > 0),
   description text,
@@ -84,6 +86,7 @@ CREATE TABLE IF NOT EXISTS matches (
     )
 );
 
+-- Single-column index retained for backward compatibility.
 CREATE INDEX IF NOT EXISTS idx_matches_round ON matches (round_id);
 
 DROP TRIGGER IF EXISTS trg_matches_updated_at ON matches;
