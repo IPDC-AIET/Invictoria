@@ -1,5 +1,17 @@
-"""backend/apps/scores/urls.py — owner D5.
+"""Score and leaderboard routes mounted below /api/v1/ by the central router."""
 
-TODO D5: Add score entry/update and backend leaderboard ranking.
-Contract: docs/03-api-contract-v1.md
-"""
+from django.urls import path
+
+from .views import (
+    AdminScoreCreateView,
+    AdminScoreUpdateView,
+    ExactScoreView,
+    LeaderboardView,
+)
+
+urlpatterns = [
+    path("admin/scores", AdminScoreCreateView.as_view(), name="admin-score-create"),
+    path("admin/scores/<uuid:pk>", AdminScoreUpdateView.as_view(), name="admin-score-update"),
+    path("leaderboard", LeaderboardView.as_view(), name="leaderboard"),
+    path("scores/own", ExactScoreView.as_view(), name="exact-scores-own"),
+]

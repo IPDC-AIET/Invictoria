@@ -1,4 +1,4 @@
--- DB6 · D6 — announcements. Apply after 001-topics-admin.sql and 000-core.sql.
+-- Announcements — database team (project-owner assigned). Apply after 000-core.sql and 001-topics-admin.sql.
 -- Authors can be volunteers (users) or admins/super admins (admins).
 CREATE TABLE IF NOT EXISTS announcements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

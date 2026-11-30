@@ -1,5 +1,5 @@
 -- Canonical platform migration — project-owner-approved via CR-002/003/004.
--- PostgreSQL 15+. Apply after the owner schema files and 003-indexes.sql.
+-- PostgreSQL 15+. Apply after the owner schema files and before 007-indexes.sql.
 -- Non-destructive: no DROP TABLE/DELETE. Legacy files are documented, not applied.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
