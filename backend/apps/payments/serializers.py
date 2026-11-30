@@ -1,5 +1,111 @@
-"""backend/apps/payments/serializers.py — owner D3.
+"""Payment serializers: server-owned amounts, private proof uploads."""
 
-TODO D3: Add payment-proof submission, admin review and payment status APIs.
-Contract: docs/03-api-contract-v1.md
-"""
+from django.conf import settings
+from django.urls import reverse
+from PIL import Image
+from rest_framework import serializers
+
+from .models import MemberPayment, PaymentConfig
+
+
+class PaymentConfigSerializer(serializers.ModelSerializer):
+    amount = serializers.SerializerMethodField()
+    qr_image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PaymentConfig
+        fields = (
+            "id",
+            "payment_type",
+            "amount",
+            "amount_paise",
+            "currency",
+            "payee_upi_id",
+            "payee_name",
+            "qr_image_url",
+        )
+        read_only_fields = fields
+
+    def get_amount(self, obj):
+        return f"{obj.amount_paise / 100:.2f}"
+
+    def get_qr_image_url(self, obj):
+        if not obj.qr_image_path:
+            return None
+        request = self.context.get("request")
+        path = reverse("payment-qr-image", args=[obj.pk])
+        return request.build_absolute_uri(path) if request else path
+
+
+class MemberPaymentSerializer(serializers.ModelSerializer):
+    proof_url = serializers.SerializerMethodField()
+    payment_type = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = MemberPayment
+        fields = (
+            "id",
+            "payment_type",
+            "amount_paise",
+            "proof_amount_paise",
+            "currency",
+            "status",
+            "payment_reference",
+            "submitted_at",
+            "reviewed_at",
+            "rejection_reason",
+            "proof_url",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_proof_url(self, obj):
+        if not obj.proof_path:
+            return None
+        request = self.context.get("request")
+        path = reverse("admin-payment-proof", args=[obj.pk])
+        return request.build_absolute_uri(path) if request else path
+
+
+class SubmitProofSerializer(serializers.Serializer):
+    proof_image = serializers.ImageField(required=True)
+    payment_reference = serializers.CharField(
+        required=False, allow_blank=True, max_length=120
+    )
+
+    def validate_proof_image(self, uploaded):
+        max_bytes = settings.PAYMENT_PROOF_MAX_SIZE_MB * 1024 * 1024
+        if uploaded.size > max_bytes:
+            raise serializers.ValidationError(
+                f"Proof image must be at most {settings.PAYMENT_PROOF_MAX_SIZE_MB} MB."
+            )
+        content_type = (getattr(uploaded, "content_type", "") or "").lower()
+        if content_type not in settings.PAYMENT_PROOF_ALLOWED_TYPES:
+            raise serializers.ValidationError(
+                "Only JPEG and PNG payment proof images are accepted."
+            )
+        try:
+            image = Image.open(uploaded)
+            image.verify()
+        except Exception as exc:  # Pillow raises several distinct exception types.
+            raise serializers.ValidationError("Uploaded file is not a valid image.") from exc
+        finally:
+            uploaded.seek(0)
+        return uploaded
+
+
+class RejectPaymentSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=True, allow_blank=False, max_length=500)
+
+
+class PaymentConfigUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentConfig
+        fields = (
+            "amount_paise",
+            "qr_image_path",
+            "payee_upi_id",
+            "payee_name",
+            "is_active",
+        )

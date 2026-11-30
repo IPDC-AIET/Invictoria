@@ -1,9 +1,12 @@
 """Auth and identity serializers for the canonical role model."""
 
+from django.apps import apps
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.exceptions import AuthenticationFailed, TokenError
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .admin_models import Admin
 from .models import User
@@ -53,6 +56,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    team_id = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
@@ -63,8 +68,15 @@ class UserSerializer(serializers.ModelSerializer):
             "department",
             "contact_number",
             "role",
+            "team_id",
         ]
         read_only_fields = fields
+
+    def get_team_id(self, obj):
+        from apps.teams.services import get_team_for_user
+
+        team = get_team_for_user(obj)
+        return str(team.pk) if team else None
 
 
 class AdminSerializer(serializers.ModelSerializer):
@@ -117,3 +129,33 @@ class AdminLoginSerializer(TokenObtainPairSerializer):
         token["actor_type"] = "admin"
         token["role"] = admin.role
         return token
+
+
+class InvictoriaTokenRefreshSerializer(TokenRefreshSerializer):
+    """Refresh tokens for both canonical identity tables."""
+
+    def validate(self, attrs):
+        try:
+            refresh = RefreshToken(attrs["refresh"])
+            if apps.is_installed("rest_framework_simplejwt.token_blacklist"):
+                refresh.check_blacklist()
+        except (KeyError, TokenError) as exc:
+            raise AuthenticationFailed("Invalid or expired refresh token.") from exc
+
+        actor_type = refresh.get("actor_type", "user")
+        user_id = refresh.get("user_id")
+        if not user_id:
+            raise AuthenticationFailed("Token contains no user identifier.")
+
+        if actor_type == "admin":
+            admin = Admin.objects.filter(pk=user_id, is_active=True).first()
+            if admin is None:
+                raise AuthenticationFailed("Admin account not found or inactive.")
+        else:
+            user = User.objects.filter(pk=user_id, is_active=True).first()
+            if user is None:
+                raise AuthenticationFailed("User account not found or inactive.")
+
+        # Refresh tokens are intentionally not rotated or re-blacklisted here;
+        # explicit logout is the only endpoint that invalidates a refresh token.
+        return {"access": str(refresh.access_token)}

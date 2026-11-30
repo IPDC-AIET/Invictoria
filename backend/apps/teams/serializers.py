@@ -1,24 +1,14 @@
-"""Team API serializers based on the proposed v1 contract and current DDL."""
-
-from collections.abc import Mapping
+"""Team serializers for the canonical leader/member_2 model."""
 
 from rest_framework import serializers
 
-from .models import Team, TeamMember
+from apps.common.validators import normalize_email, normalize_team_name
+from apps.users.models import User
+
+from .models import Team, TeamJoinRequest
 
 
 class StrictStringField(serializers.CharField):
-    """Reject non-string JSON values instead of coercing them."""
-
-    def to_internal_value(self, data):
-        if not isinstance(data, str):
-            self.fail("invalid")
-        return super().to_internal_value(data)
-
-
-class StrictEmailField(serializers.EmailField):
-    """Validate email strings without coercing other JSON value types."""
-
     def to_internal_value(self, data):
         if not isinstance(data, str):
             self.fail("invalid")
@@ -26,88 +16,72 @@ class StrictEmailField(serializers.EmailField):
 
 
 class StrictIntegerField(serializers.IntegerField):
-    """Accept JSON integers, but not strings, floats, or booleans."""
-
     def to_internal_value(self, data):
         if type(data) is not int:
             self.fail("invalid")
         return super().to_internal_value(data)
 
 
-class StrictBooleanField(serializers.BooleanField):
-    """Accept JSON booleans without DRF's string/number coercions."""
-
-    def to_internal_value(self, data):
-        if type(data) is not bool:
-            self.fail("invalid")
-        return super().to_internal_value(data)
-
-
 class RejectUnknownFieldsMixin:
-    """Reject fields absent from the approved request contract."""
-
     def to_internal_value(self, data):
-        if isinstance(data, Mapping) and set(data) - set(self.fields):
-            raise serializers.ValidationError(
-                {"non_field_errors": ["Unknown or unsupported fields are not allowed."]}
-            )
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
         return super().to_internal_value(data)
 
 
-class TeamMemberInputSerializer(
-    RejectUnknownFieldsMixin,
-    serializers.Serializer,
-):
-    name = StrictStringField(max_length=120, trim_whitespace=True)
-    email = StrictEmailField(max_length=255, trim_whitespace=True)
-    phone = StrictStringField(
-        max_length=20,
-        trim_whitespace=True,
-        required=False,
-        allow_blank=True,
-        allow_null=True,
-    )
-    is_leader = StrictBooleanField(required=False, default=False)
-
-    def validate_email(self, value):
-        return value.lower()
+class MemberSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("id", "email", "full_name", "usn", "department")
+        read_only_fields = fields
 
 
-class TeamRegistrationSerializer(
-    RejectUnknownFieldsMixin,
-    serializers.Serializer,
-):
-    """Validate the proposed POST /api/v1/teams payload.
-
-    The schema constrains the team_size column to 1–4. The permitted roster
-    cardinality and the relationship between team_size and members are
-    unresolved, so this serializer does not enforce either policy.
-    """
-
+class TeamRegistrationSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    event_id = serializers.UUIDField()
     name = StrictStringField(max_length=150, trim_whitespace=True)
     institution = StrictStringField(max_length=200, trim_whitespace=True)
-    team_size = StrictIntegerField(min_value=1, max_value=4)
-    members = TeamMemberInputSerializer(many=True)
+    team_size = StrictIntegerField(min_value=1, max_value=2)
+    member_email = serializers.EmailField(required=False, allow_blank=False)
 
-    def validate_members(self, members):
-        emails = [member["email"] for member in members]
-        if len(emails) != len(set(emails)):
+    def validate_name(self, value):
+        return normalize_team_name(value)
+
+    def validate_member_email(self, value):
+        return normalize_email(value)
+
+    def validate(self, attrs):
+        if attrs["team_size"] == 2 and not attrs.get("member_email"):
             raise serializers.ValidationError(
-                "Member email addresses must be unique within the team."
+                {"member_email": "A second member email is required for a two-member team."}
             )
-        return members
+        if attrs["team_size"] == 1 and attrs.get("member_email"):
+            raise serializers.ValidationError(
+                {"member_email": "A solo team cannot include a second member."}
+            )
+        return attrs
 
 
 class TeamDetailSerializer(serializers.ModelSerializer):
-    """Read-only team fields that do not expose reviewer identifiers."""
+    event_id = serializers.UUIDField(read_only=True)
+    leader = MemberSummarySerializer(read_only=True)
+    member_2 = MemberSummarySerializer(read_only=True)
+    assigned_volunteer = MemberSummarySerializer(read_only=True)
 
     class Meta:
         model = Team
         fields = (
             "id",
+            "event_id",
             "name",
             "institution",
             "team_size",
+            "leader",
+            "member_2",
+            "assigned_volunteer",
             "approval_status",
             "created_at",
             "updated_at",
@@ -115,10 +89,55 @@ class TeamDetailSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class TeamMemberReadSerializer(serializers.ModelSerializer):
-    """Safe member fields; the shared schema has no attendance controls."""
+class TeamProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.ModelSerializer):
+    class Meta:
+        model = Team
+        fields = ("name", "institution")
+
+    def validate_name(self, value):
+        return normalize_team_name(value)
+
+
+class AdminTeamStatusSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    status = serializers.ChoiceField(choices=Team.ApprovalStatus.choices)
+
+
+class AdminTeamAssignmentSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    volunteer_id = serializers.UUIDField()
+
+
+class JoinRequestCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    team_id = serializers.UUIDField()
+
+
+class JoinRequestReviewSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[TeamJoinRequest.Status.ACCEPTED, TeamJoinRequest.Status.REJECTED]
+    )
+    rejection_reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        if attrs["status"] == TeamJoinRequest.Status.REJECTED and not attrs.get("rejection_reason"):
+            raise serializers.ValidationError(
+                {"rejection_reason": "A reason is required when rejecting a request."}
+            )
+        return attrs
+
+
+class JoinRequestSerializer(serializers.ModelSerializer):
+    team_id = serializers.UUIDField(read_only=True)
+    requester = MemberSummarySerializer(read_only=True)
 
     class Meta:
-        model = TeamMember
-        fields = ("id", "name", "email", "phone", "is_leader")
+        model = TeamJoinRequest
+        fields = (
+            "id",
+            "team_id",
+            "requester",
+            "status",
+            "reviewed_at",
+            "accepted_at",
+            "rejection_reason",
+            "created_at",
+        )
         read_only_fields = fields

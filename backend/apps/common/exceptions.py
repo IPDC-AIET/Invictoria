@@ -1,7 +1,16 @@
 """Shared DRF exception handler — owners D1 + D6."""
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
+
+
+class Conflict(APIException):
+    """409 response for canonical invalid-state conflicts."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "Request conflicts with the current state."
+    default_code = "conflict"
 
 STATUS_ERROR_CODES = {
     status.HTTP_400_BAD_REQUEST: "VALIDATION_ERROR",

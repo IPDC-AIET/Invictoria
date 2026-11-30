@@ -1,138 +1,73 @@
-from datetime import datetime, timezone
-from uuid import UUID
+"""Serializer tests for the canonical team registration contract."""
 
 from django.test import SimpleTestCase
 
-from apps.teams.models import Team, TeamMember
+from apps.teams.models import Team, TeamJoinRequest
 from apps.teams.serializers import (
-    TeamDetailSerializer,
-    TeamMemberInputSerializer,
-    TeamMemberReadSerializer,
+    JoinRequestReviewSerializer,
     TeamRegistrationSerializer,
 )
 
 
 class TeamModelMappingTests(SimpleTestCase):
-    def test_database_owned_models_use_confirmed_tables_and_uuid_keys(self):
+    def test_models_are_unmanaged_and_use_canonical_tables(self):
         self.assertFalse(Team._meta.managed)
         self.assertEqual(Team._meta.db_table, "teams")
-        self.assertEqual(Team._meta.pk.get_internal_type(), "UUIDField")
-        self.assertFalse(TeamMember._meta.managed)
-        self.assertEqual(TeamMember._meta.db_table, "team_members")
-        self.assertEqual(TeamMember._meta.pk.get_internal_type(), "UUIDField")
+        self.assertFalse(TeamJoinRequest._meta.managed)
+        self.assertEqual(TeamJoinRequest._meta.db_table, "team_join_requests")
+        self.assertEqual(Team._meta.get_field("leader").column, "leader_id")
+        self.assertEqual(Team._meta.get_field("member_2").column, "member_2_id")
 
 
 class TeamRegistrationSerializerTests(SimpleTestCase):
-    def setUp(self):
-        self.payload = {
-            "name": "Logic Warriors",
+    def payload(self, **overrides):
+        data = {
+            "event_id": "0b1e2f3a-4c5d-4e6f-8a9b-0c1d2e3f4a5b",
+            "name": "  Logic   Warriors  ",
             "institution": "AIET",
-            "team_size": 2,
-            "members": [
-                {
-                    "name": "Leader",
-                    "email": "LEADER@example.com",
-                    "phone": "9876543210",
-                    "is_leader": True,
-                },
-                {
-                    "name": "Member",
-                    "email": "member@example.com",
-                    "phone": None,
-                    "is_leader": False,
-                },
-            ],
+            "team_size": 1,
         }
+        data.update(overrides)
+        return data
 
-    def test_accepts_contract_fields_and_normalizes_member_emails(self):
-        serializer = TeamRegistrationSerializer(data=self.payload)
+    def test_valid_solo_registration(self):
+        serializer = TeamRegistrationSerializer(data=self.payload())
+        assert serializer.is_valid(), serializer.errors
+        assert serializer.validated_data["name"] == "Logic Warriors"
 
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        self.assertEqual(
-            serializer.validated_data["members"][0]["email"],
-            "leader@example.com",
+    def test_pair_registration_requires_member_email(self):
+        serializer = TeamRegistrationSerializer(data=self.payload(team_size=2))
+        assert not serializer.is_valid()
+        assert "member_email" in serializer.errors
+
+    def test_solo_registration_rejects_member_email(self):
+        serializer = TeamRegistrationSerializer(
+            data=self.payload(member_email="member@example.com")
         )
+        assert not serializer.is_valid()
+        assert "member_email" in serializer.errors
 
-    def test_rejects_separate_team_password_and_local_only_fields(self):
-        for field in ("password", "team_name", "topic_id", "stance", "email"):
-            with self.subTest(field=field):
-                payload = dict(self.payload, **{field: "not-supported"})
-                serializer = TeamRegistrationSerializer(data=payload)
-                self.assertFalse(serializer.is_valid())
-                self.assertIn("non_field_errors", serializer.errors)
+    def test_rejects_non_string_name_and_string_team_size(self):
+        serializer = TeamRegistrationSerializer(data=self.payload(name=123))
+        assert not serializer.is_valid()
+        assert "name" in serializer.errors
 
-    def test_team_size_uses_schema_range_and_strict_json_integer(self):
-        for value in (0, 5, "2", 2.0, True):
-            with self.subTest(value=value):
-                payload = dict(self.payload, team_size=value)
-                serializer = TeamRegistrationSerializer(data=payload)
-                self.assertFalse(serializer.is_valid())
-                self.assertIn("team_size", serializer.errors)
+        serializer = TeamRegistrationSerializer(data=self.payload(team_size="2"))
+        assert not serializer.is_valid()
+        assert "team_size" in serializer.errors
 
-    def test_member_fields_follow_documented_schema_and_reject_unknown_fields(self):
-        member = {
-            "name": "Leader",
-            "email": "leader@example.com",
-            "phone": "1234567890",
-            "is_leader": True,
-        }
-        serializer = TeamMemberInputSerializer(data=member)
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-
-        member["usn"] = "4AI24CS001"
-        serializer = TeamMemberInputSerializer(data=member)
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("non_field_errors", serializer.errors)
-
-    def test_duplicate_member_emails_are_rejected_case_insensitively(self):
-        payload = dict(self.payload)
-        payload["members"] = [
-            self.payload["members"][0],
-            {
-                "name": "Second",
-                "email": "leader@EXAMPLE.com",
-                "is_leader": False,
-            },
-        ]
-        serializer = TeamRegistrationSerializer(data=payload)
-
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("members", serializer.errors)
+    def test_rejects_unknown_fields(self):
+        serializer = TeamRegistrationSerializer(data=self.payload(role="ADMIN"))
+        assert not serializer.is_valid()
+        assert "non_field_errors" in serializer.errors
 
 
-class TeamResponseSerializerTests(SimpleTestCase):
-    def test_team_response_uses_uuid_and_safe_schema_fields(self):
-        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        team = Team(
-            id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-            name="Logic Warriors",
-            institution="AIET",
-            team_size=2,
-            approval_status=Team.ApprovalStatus.PENDING,
-            reviewed_by=UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
-            created_at=now,
-            updated_at=now,
-        )
+class JoinRequestReviewSerializerTests(SimpleTestCase):
+    def test_rejection_requires_reason(self):
+        serializer = JoinRequestReviewSerializer(data={"status": "REJECTED"})
+        assert not serializer.is_valid()
+        assert "rejection_reason" in serializer.errors
 
-        data = TeamDetailSerializer(team).data
-
-        self.assertEqual(data["id"], "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-        self.assertEqual(data["approval_status"], "PENDING")
-        self.assertNotIn("reviewed_by", data)
-        self.assertNotIn("password", data)
-        self.assertNotIn("password_hash", data)
-
-    def test_member_response_excludes_fields_absent_from_shared_schema(self):
-        member = TeamMember(
-            id=UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
-            name="Asha",
-            email="asha@example.com",
-            phone=None,
-            is_leader=True,
-        )
-
-        data = TeamMemberReadSerializer(member).data
-
-        self.assertEqual(data["id"], "cccccccc-cccc-cccc-cccc-cccccccccccc")
-        self.assertNotIn("attended", data)
-        self.assertNotIn("usn", data)
+    def test_acceptance_does_not_require_reason(self):
+        serializer = JoinRequestReviewSerializer(data={"status": "ACCEPTED"})
+        assert serializer.is_valid(), serializer.errors

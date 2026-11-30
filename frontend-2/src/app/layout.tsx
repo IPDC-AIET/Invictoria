@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import Preloader from "../../preloader/Preloader";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Shortscut | Launch Video & Social Content Agency",
+  title: "Invictoria | Technical Debate Competition Platform",
   description:
-    "We create launch videos and social content for fast-growing tech startups and established brands. Over 4 billion organic views generated.",
+    "Invictoria technical debate competition platform — IPDC.",
   icons: {
-    icon: "https://cdn.prod.website-files.com/6a4dd6efc88389b48f5bdd17/6a851d167f3a6e12e2431d0b_Favicon%20White.png",
-    apple: "https://cdn.prod.website-files.com/6a4dd6efc88389b48f5bdd17/6a851d167f3a6e12e2431d0b_Favicon%20White.png",
+    icon: "/favicon.png",
+    apple: "/favicon.png",
   },
 };
 
@@ -33,6 +34,7 @@ export default function RootLayout({
         data-navigation-status="is-closed"
         data-scroll-time="0"
       >
+        <Preloader />
         {children}
 
         {/* Global GSAP & ScrollTrigger */}
@@ -50,6 +52,10 @@ export default function RootLayout({
         />
         <Script
           src="https://cdn.prod.website-files.com/gsap/3.15.0/SplitText.min.js"
+          strategy="beforeInteractive"
+        />
+        <Script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/CustomEase.min.js"
           strategy="beforeInteractive"
         />
         <Script
