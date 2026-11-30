@@ -1,19 +1,9 @@
-# Repository context for AI agents
+<!-- BEGIN:nextjs-agent-rules -->
 
-- Project: Invictoria — Technical Debate Competition Platform
-- Contributors: **15** across **3 teams** (Backend 7, Frontend 4, Database 4)
-- Machine-readable roster and path ownership: `contributors.json`
-- GitHub owner rules: `.github/CODEOWNERS`
+## This is NOT the Next.js you know
 
-## Folder map
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-- `backend/` — Django REST API (owners D1–D7)
-- `frontend/` — Next.js 16 App Router + React 19 app (owners F1–F4)
-- `database/` — PostgreSQL schema/seeds (owners DB1–DB4: akash, avin, soham, manju)
-- `docs/` — planning/handover documentation (see `docs/09-project-structure-audit.md`)
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
-## Rules for agents
-
-1. Read `contributors.json` before touching any file.
-2. Only edit paths owned by the assigned contributor ID.
-3. This repository holds the **file structure only** — do not implement features unless explicitly asked.
+<!-- END:nextjs-agent-rules -->

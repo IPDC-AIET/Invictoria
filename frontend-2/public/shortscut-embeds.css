@@ -88,6 +88,52 @@ body {
   }
 }
 
+/* =======================================================
+   HERO INLINE IMAGE/VIDEO PILL — CURVED EDGES & EQUAL 16:9 RATIO
+   ======================================================= */
+
+.hero_home_contain_video {
+  width: 2.75em !important;
+  max-width: 38vw !important;
+  aspect-ratio: 16 / 9 !important;
+  border-radius: clamp(18px, 2vw, 28px) !important;
+  overflow: hidden !important;
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+  isolation: isolate !important;
+}
+
+.hero_home_contain_video[data-image-inner],
+.hero_home_contain_video .hero_home_contain_video {
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: 16 / 9 !important;
+  border-radius: inherit !important;
+  overflow: hidden !important;
+}
+
+.hero_home_contain_video img,
+.hero_home_contain_video .u-hero-cycle {
+  aspect-ratio: 16 / 9 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: inherit !important;
+  overflow: hidden !important;
+  object-fit: cover !important;
+  object-position: center !important;
+}
+
+@media screen and (max-width: 991px) {
+  .hero_home_contain_video {
+    width: 2.3em !important;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .hero_home_contain_video {
+    width: 1.85em !important;
+  }
+}
+
   .w-webflow-badge {
     display: none !important;
   }
