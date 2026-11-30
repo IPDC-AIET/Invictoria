@@ -13,40 +13,58 @@ export const usePageTransition = () => useContext(PageTransitionContext);
 
 export function PageTransitionOverlay({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
-  // Status: "idle" | "covering" | "covered" | "uncovering"
-  const [phase, setPhase] = useState<"idle" | "covering" | "uncovering">("idle");
+
+  // Phase states for Orange (Layer 1) and Black (Layer 2)
+  // "idle" | "covering" | "covered" | "uncovering"
+  const [orangePhase, setOrangePhase] = useState<"idle" | "covering" | "uncovering">("idle");
+  const [blackPhase, setBlackPhase] = useState<"idle" | "covering" | "uncovering">("idle");
 
   const transitionTo = useCallback(
     (to: string) => {
-      if (phase !== "idle") return;
+      if (orangePhase !== "idle" || blackPhase !== "idle") return;
 
-      // 1. Start sliding orange cover from left (transform: translateX(-100%) -> 0%)
-      setPhase("covering");
+      // 1. Orange curtain slides in from the left (translateX: -101% -> 0%)
+      setOrangePhase("covering");
 
-      // 2. Once covered (~650ms), navigate to the new page
+      // 2. Just after orange covers (~450ms), black curtain starts sliding in from the left over orange
+      setTimeout(() => {
+        setBlackPhase("covering");
+      }, 400);
+
+      // 3. Once black is fully covering the screen (~1000ms from start)
       setTimeout(() => {
         navigate(to);
         window.scrollTo(0, 0);
 
-        // 3. Slide orange cover out to the right (translateX(0%) -> 100%)
-        setTimeout(() => {
-          setPhase("uncovering");
+        // 4. First, orange begins sliding out to the right underneath
+        setOrangePhase("uncovering");
 
-          // 4. Reset back to idle
+        // 5. Short pause, then black curtain slides out to the right revealing the new page
+        setTimeout(() => {
+          setBlackPhase("uncovering");
+
+          // Reset orange to idle
           setTimeout(() => {
-            setPhase("idle");
+            setOrangePhase("idle");
+          }, 600);
+
+          // Reset black to idle
+          setTimeout(() => {
+            setBlackPhase("idle");
           }, 650);
-        }, 80);
-      }, 650);
+        }, 150);
+      }, 1050);
     },
-    [phase, navigate]
+    [orangePhase, blackPhase, navigate]
   );
+
+  const isBusy = orangePhase !== "idle" || blackPhase !== "idle";
 
   return (
     <PageTransitionContext.Provider value={{ transitionTo }}>
       {children}
 
-      {/* Full-screen Orange Curtain */}
+      {/* Layer 1: Orange Curtain */}
       <div
         style={{
           position: "fixed",
@@ -54,24 +72,49 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
           left: 0,
           width: "100vw",
           height: "100vh",
-          backgroundColor: "#FF4500", // Authentic Invictoria Orange
-          zIndex: 99999,
-          pointerEvents: phase === "idle" ? "none" : "all",
+          backgroundColor: "#FF4500", // Invictoria Orange
+          zIndex: 99998,
+          pointerEvents: isBusy ? "all" : "none",
           transform:
-            phase === "idle"
+            orangePhase === "idle"
               ? "translateX(-101%)"
-              : phase === "covering"
+              : orangePhase === "covering"
               ? "translateX(0%)"
               : "translateX(101%)",
           transition:
-            phase === "idle"
+            orangePhase === "idle"
               ? "none"
               : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
           willChange: "transform",
-          boxShadow: "0 0 50px rgba(0,0,0,0.2)",
+        }}
+      />
+
+      {/* Layer 2: Black Curtain (Starts just after orange covers, slides over it) */}
+      <div
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          width: "100vw",
+          height: "100vh",
+          backgroundColor: "#161716", // Deep Black/Dark Charcoal
+          zIndex: 99999,
+          pointerEvents: isBusy ? "all" : "none",
+          transform:
+            blackPhase === "idle"
+              ? "translateX(-101%)"
+              : blackPhase === "covering"
+              ? "translateX(0%)"
+              : "translateX(101%)",
+          transition:
+            blackPhase === "idle"
+              ? "none"
+              : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
+          willChange: "transform",
+          boxShadow: "0 0 50px rgba(0,0,0,0.5)",
         }}
       >
-        {/* Subtle Brand Watermark inside the sliding orange curtain */}
+        {/* Subtle Brand Logo / Watermark on Black Curtain */}
         <div
           style={{
             position: "absolute",
@@ -79,8 +122,8 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            opacity: phase === "covering" ? 1 : 0,
-            transition: "opacity 0.3s ease",
+            opacity: blackPhase === "covering" ? 1 : 0,
+            transition: "opacity 0.25s ease",
             color: "#ffffff",
             fontFamily: "sans-serif",
             fontWeight: 800,
