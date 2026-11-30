@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useCursorBubble } from "@/hooks/useCursorBubble";
 import { useNavAnimations } from "@/hooks/useNavAnimations";
+import { usePageTransition } from "@/components/PageTransitionOverlay";
 
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
 
@@ -381,6 +382,7 @@ function useFilters() {
 function useInternalLinks() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
+  const { transitionTo } = usePageTransition();
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -393,6 +395,19 @@ function useInternalLinks() {
 
       const url = new URL(href, window.location.href);
       if (url.origin !== window.location.origin) return;
+
+      // Special full-page orange wipe animation when clicking Sign In or Sign Up
+      if (url.pathname === "/signin" || url.pathname === "/signup") {
+        event.preventDefault();
+        // Close mobile menu if open
+        document.body.dataset.navigationStatus = "is-closed";
+        document.body.removeAttribute("data-lenis-prevent");
+        document.body.classList.remove("overflow-hidden");
+
+        transitionTo("/signin");
+        return;
+      }
+
       if (url.pathname === pathname && url.search === search) {
         if (url.hash) return;
         event.preventDefault();
@@ -406,7 +421,7 @@ function useInternalLinks() {
 
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, [navigate, pathname, search]);
+  }, [navigate, pathname, search, transitionTo]);
 }
 
 export function useSiteInteractions() {

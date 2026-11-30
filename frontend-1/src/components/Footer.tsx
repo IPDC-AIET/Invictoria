@@ -116,7 +116,7 @@ export default function Footer() {
               <ul className="space-y-2.5">
                 <li>
                   <a
-                    href="https://chat.whatsapp.com/"
+                    href="https://chat.whatsapp.com/DWEYSzeokZKJo38NPuIcCx?s=cl&p=a&iam=2"
                     target="_blank"
                     rel="noreferrer"
                     className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
