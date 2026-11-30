@@ -18,32 +18,125 @@ const DOT_PATTERNS: Record<string, string> = {
   search: "0111000,1000100,1000100,1000100,0111100,0000010,0000001",
 };
 
-const DOT_BASE_COLOR = "#EAE9E5";
-const DOT_ACCENT_COLOR = "#FF4500";
+// Exact configuration from odyn-bundle.js DOT_ICON_CONFIG
+const DOT_CONFIG = {
+  noiseDuration: 0.7, // seconds
+  noiseTick: 0.065, // interval in seconds
+  noiseDensity: 0.55,
+  colors: {
+    base: "#EAE9E5",
+    lock: "#161716",
+    accent: "#FF4500",
+  },
+  accentRamp: ["#FFE3D6", "#FFC3A8", "#FF9466", "#FF6A33", "#FF4500", "#D63A00"],
+};
 
-function paintDotIcon(icon: HTMLElement, key: string) {
-  const pattern = DOT_PATTERNS[key];
-  if (!pattern) return;
+class DotIconAnimator {
+  private noiseTimer: number | null = null;
+  private settleTimers: number[] = [];
+  public isAnimating = false;
+  private dots: HTMLElement[] = [];
 
-  const bits = pattern.replace(/,/g, "");
-  const dots = Array.from(icon.querySelectorAll<HTMLElement>(".g_brand_dot"));
-  if (bits.length !== dots.length) return;
+  constructor(private icon: HTMLElement) {
+    this.dots = Array.from(this.icon.querySelectorAll<HTMLElement>(".g_brand_dot"));
+  }
 
-  dots.forEach((dot, index) => {
-    dot.style.setProperty("--vp-dot-color", bits[index] === "1" ? DOT_ACCENT_COLOR : DOT_BASE_COLOR);
-    dot.style.setProperty("--vp-dot-index", String(index));
-    dot.style.backgroundColor = "var(--vp-dot-color)";
-  });
-  icon.dataset.iconGenerate = key;
+  public stop() {
+    if (this.noiseTimer !== null) {
+      clearInterval(this.noiseTimer);
+      this.noiseTimer = null;
+    }
+    this.settleTimers.forEach((t) => clearTimeout(t));
+    this.settleTimers = [];
+    this.isAnimating = false;
+  }
 
-  // Restart the short generate flicker whenever the pattern changes.
-  icon.classList.remove("is-generating");
-  void icon.offsetWidth;
-  icon.classList.add("is-generating");
-}
+  public play(key: string) {
+    const pattern = DOT_PATTERNS[key];
+    if (!pattern) return;
+    const bits = pattern.replace(/,/g, "");
+    if (bits.length !== this.dots.length) return;
 
-function updateCursorPosition(cursor: HTMLElement, x: number, y: number) {
-  cursor.style.transform = `translate3d(${x}px, ${y}px, 0) scale(var(--vp-press-scale, 1))`;
+    this.stop();
+    this.isAnimating = true;
+    this.icon.dataset.iconGenerate = key;
+
+    const C = DOT_CONFIG;
+    const totalFrames = Math.round(C.noiseDuration / C.noiseTick);
+    let frame = 0;
+
+    // Phase 1: Noise / flickering ramp (shifting multi-colored dots as seen in the video)
+    this.noiseTimer = window.setInterval(() => {
+      frame++;
+      const ramp = 0.5 + (frame / totalFrames) * 0.5;
+
+      this.dots.forEach((dot) => {
+        dot.style.transition = `background-color ${C.noiseTick * 0.9}s ease`;
+        if (Math.random() < C.noiseDensity * ramp) {
+          const randomColor = C.accentRamp[Math.floor(Math.random() * C.accentRamp.length)];
+          dot.style.backgroundColor = randomColor;
+        } else {
+          dot.style.backgroundColor = C.colors.base;
+        }
+      });
+
+      if (frame >= totalFrames) {
+        if (this.noiseTimer !== null) {
+          clearInterval(this.noiseTimer);
+          this.noiseTimer = null;
+        }
+        this.resolve(bits);
+      }
+    }, C.noiseTick * 1000);
+  }
+
+  // Phase 2: Resolving into the final arrow pattern with lock & settle
+  private resolve(bits: string) {
+    const C = DOT_CONFIG;
+    this.dots.forEach((dot, index) => {
+      const active = bits[index] === "1";
+      const randomDelay = Math.random() * 250; // stagger up to 250ms
+
+      if (active) {
+        // Step 1: flash lock color (dark)
+        const t1 = window.setTimeout(() => {
+          dot.style.transition = "background-color 0.08s ease";
+          dot.style.backgroundColor = C.colors.lock;
+
+          // Step 2: settle into final accent (#FF4500)
+          const t2 = window.setTimeout(() => {
+            dot.style.transition = "background-color 0.15s ease-out";
+            dot.style.backgroundColor = C.colors.accent;
+          }, 80 + Math.random() * 80);
+          this.settleTimers.push(t2);
+        }, randomDelay);
+        this.settleTimers.push(t1);
+      } else {
+        // Fade inactive dots back to base grey
+        const t = window.setTimeout(() => {
+          dot.style.transition = "background-color 0.15s ease-out";
+          dot.style.backgroundColor = C.colors.base;
+        }, Math.random() * 150);
+        this.settleTimers.push(t);
+      }
+    });
+
+    const completionTimer = window.setTimeout(() => {
+      this.isAnimating = false;
+    }, 450);
+    this.settleTimers.push(completionTimer);
+  }
+
+  public setDirect(key: string) {
+    const pattern = DOT_PATTERNS[key];
+    if (!pattern) return;
+    const bits = pattern.replace(/,/g, "");
+    this.dots.forEach((dot, index) => {
+      dot.style.transition = "none";
+      dot.style.backgroundColor = bits[index] === "1" ? DOT_CONFIG.colors.accent : DOT_CONFIG.colors.base;
+    });
+    this.icon.dataset.iconGenerate = key;
+  }
 }
 
 export function useCursorBubble() {
@@ -58,64 +151,94 @@ export function useCursorBubble() {
     const textTarget = cursor.querySelector<HTMLElement>("[data-cursor-text-target]");
     const iconTarget = cursor.querySelector<HTMLElement>("[data-icon-generate]");
 
-    let x = -200;
-    let y = -200;
+    let animator: DotIconAnimator | null = null;
+    if (iconTarget) {
+      animator = new DotIconAnimator(iconTarget);
+    }
+
+    let targetX = -200;
+    let targetY = -200;
+    let currentX = -200;
+    let currentY = -200;
+    let isMoving = false;
     let raf = 0;
-    let currentIconKey = iconTarget?.dataset.iconGenerate ?? "";
+    let currentHoverTarget: HTMLElement | null = null;
 
-    updateCursorPosition(cursor, x, y);
+    // Smooth inertia interpolation (matching GSAP quickTo duration: 0.3, ease-transition)
+    const renderLoop = () => {
+      // Linear interpolation factor for ultra-smooth trailing follow
+      const lerp = 0.22;
+      currentX += (targetX - currentX) * lerp;
+      currentY += (targetY - currentY) * lerp;
 
-    const update = () => {
-      // elementFromPoint re-checks the actual element under the pointer, so this
-      // keeps working during scroll and with overlapping layers.
-      const hoverItem = document
-        .elementFromPoint(x, y)
-        ?.closest<HTMLElement>("[data-cursor-hover]");
+      cursor.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) scale(var(--vp-press-scale, 1))`;
+
+      // Check element under pointer
+      const hoverItem =
+        document
+          .elementFromPoint(targetX, targetY)
+          ?.closest<HTMLElement>("[data-cursor-hover]") ?? null;
 
       const isEdge = cursor.getBoundingClientRect().right >= window.innerWidth;
       cursor.dataset.cursor = hoverItem ? (isEdge ? "active-edge" : "active") : "";
 
-      if (!hoverItem) return;
+      if (hoverItem !== currentHoverTarget) {
+        currentHoverTarget = hoverItem;
 
-      const text = hoverItem.dataset.cursorText;
-      if (text && textTarget) textTarget.textContent = text;
+        if (hoverItem) {
+          const text = hoverItem.dataset.cursorText || "View project";
+          if (textTarget) textTarget.textContent = text;
 
-      const iconKey = hoverItem.dataset.cursorIcon;
-      if (iconKey && iconKey !== currentIconKey && iconTarget) {
-        paintDotIcon(iconTarget, iconKey);
-        currentIconKey = iconKey;
+          const iconKey = hoverItem.dataset.cursorIcon || "arrow";
+          if (animator) {
+            animator.play(iconKey);
+          }
+        } else if (animator) {
+          animator.stop();
+        }
+      }
+
+      if (isMoving || Math.abs(targetX - currentX) > 0.1 || Math.abs(targetY - currentY) > 0.1) {
+        raf = requestAnimationFrame(renderLoop);
+      } else {
+        raf = 0;
       }
     };
 
-    const scheduleUpdate = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        update();
-      });
+    const scheduleRender = () => {
+      if (!raf) {
+        raf = requestAnimationFrame(renderLoop);
+      }
     };
 
     const onMove = (event: MouseEvent) => {
-      x = event.clientX;
-      y = event.clientY;
-      updateCursorPosition(cursor, x, y);
-      scheduleUpdate();
+      targetX = event.clientX;
+      targetY = event.clientY;
+      isMoving = true;
+      scheduleRender();
     };
+
     const onDown = () => {
       cursor.dataset.cursorPressed = "";
       cursor.style.setProperty("--vp-press-scale", "0.9");
+      scheduleRender();
     };
+
     const onUp = () => {
       delete cursor.dataset.cursorPressed;
       cursor.style.setProperty("--vp-press-scale", "1");
+      scheduleRender();
     };
+
     const onLeave = () => {
       cursor.dataset.cursor = "";
+      currentHoverTarget = null;
+      if (animator) animator.stop();
     };
 
     window.addEventListener("mousemove", onMove, { passive: true });
-    window.addEventListener("scroll", scheduleUpdate, { passive: true });
-    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    window.addEventListener("scroll", scheduleRender, { passive: true });
+    window.addEventListener("resize", scheduleRender, { passive: true });
     window.addEventListener("mousedown", onDown);
     window.addEventListener("mouseup", onUp);
     document.addEventListener("mouseleave", onLeave);
@@ -123,16 +246,16 @@ export function useCursorBubble() {
     return () => {
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("scroll", scheduleUpdate);
-      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("scroll", scheduleRender);
+      window.removeEventListener("resize", scheduleRender);
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("mouseup", onUp);
       document.removeEventListener("mouseleave", onLeave);
+      if (animator) animator.stop();
       cursor.dataset.cursor = "";
       delete cursor.dataset.cursorPressed;
       cursor.style.removeProperty("transform");
       cursor.style.removeProperty("--vp-press-scale");
-      iconTarget?.classList.remove("is-generating");
     };
   }, [pathname]);
 }
