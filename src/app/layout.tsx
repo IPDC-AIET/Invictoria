@@ -53,6 +53,14 @@ export default function RootLayout({
           strategy="beforeInteractive"
         />
         <Script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/CustomEase.min.js"
+          strategy="beforeInteractive"
+        />
+        <Script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/Flip.min.js"
+          strategy="beforeInteractive"
+        />
+        <Script
           src="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js"
           strategy="afterInteractive"
         />

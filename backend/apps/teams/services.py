@@ -1,48 +1,311 @@
-"""Team business operations with explicit fail-closed ownership boundaries."""
+"""Canonical team business logic with explicit ownership and event boundaries."""
 
-from rest_framework.exceptions import APIException, PermissionDenied
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+
+from apps.common.exceptions import Conflict
+from apps.common.permissions import is_admin, is_volunteer
+from apps.common.services import notify_team_members, notify_user, record_audit
+from apps.competition.models import Event
+from apps.users.models import User
+
+from .models import Team, TeamJoinRequest
 
 
-class TeamOwnershipUnavailable(APIException):
-    status_code = 503
-    default_code = "team_ownership_unavailable"
-    default_detail = (
-        "Team operations are unavailable until the authenticated user-to-team "
-        "ownership relationship is confirmed."
+def get_event(event_id):
+    try:
+        return Event.objects.get(pk=event_id)
+    except Event.DoesNotExist as exc:
+        raise NotFound("Event not found.") from exc
+
+
+def ensure_registration_open(event):
+    if not event.registration_is_open:
+        raise Conflict("Registration is closed for this event.")
+
+
+def get_team_for_user(user, event_id=None):
+    if not user or not getattr(user, "is_authenticated", False):
+        return None
+    queryset = Team.objects.filter(leader_id=user.pk) | Team.objects.filter(member_2_id=user.pk)
+    if event_id is not None:
+        queryset = queryset.filter(event_id=event_id)
+    return queryset.distinct().order_by("-created_at").first()
+
+
+def get_my_team(user, event_id=None):
+    team = get_team_for_user(user, event_id)
+    if team is None:
+        raise NotFound("You are not a member of a team for this event.")
+    return team
+
+
+def _user_is_in_another_team(user_id, event_id, exclude_team_id=None):
+    queryset = Team.objects.filter(event_id=event_id).filter(
+        models_leader_or_member(user_id)
+    )
+    if exclude_team_id is not None:
+        queryset = queryset.exclude(pk=exclude_team_id)
+    return queryset.exists()
+
+
+def models_leader_or_member(user_id):
+    from django.db.models import Q
+
+    return Q(leader_id=user_id) | Q(member_2_id=user_id)
+
+
+def _member_user(email, leader):
+    try:
+        member = User.objects.get(email__iexact=email)
+    except User.DoesNotExist as exc:
+        raise ValidationError(
+            {"member_email": "No registered user with that email address."}
+        ) from exc
+    if not member.is_active:
+        raise ValidationError({"member_email": "That user account is inactive."})
+    if member.pk == leader.pk:
+        raise ValidationError({"member_email": "The leader cannot also be the second member."})
+    if member.role == User.Role.VOLUNTEER:
+        raise ValidationError({"member_email": "A volunteer cannot be a team member."})
+    return member
+
+
+@transaction.atomic
+def register_team(validated_data, actor):
+    """Create a canonical 1–2 member team owned by the authenticated user."""
+    event = get_event(validated_data["event_id"])
+    ensure_registration_open(event)
+
+    if _user_is_in_another_team(actor.pk, event.pk):
+        raise Conflict("You already belong to a team for this event.")
+
+    name = validated_data["name"].strip()
+    if Team.objects.filter(event=event, name__iexact=name).exists():
+        raise Conflict("A team with this name already exists for this event.")
+
+    member = None
+    if validated_data["team_size"] == 2:
+        member = _member_user(validated_data["member_email"], actor)
+        if _user_is_in_another_team(member.pk, event.pk):
+            raise Conflict("The second member already belongs to a team for this event.")
+
+    team = Team.objects.create(
+        event=event,
+        name=name,
+        institution=validated_data["institution"].strip(),
+        team_size=validated_data["team_size"],
+        leader=actor,
+        member_2=member,
     )
 
+    for user in (actor, member):
+        if user is not None and user.role != User.Role.PARTICIPANT:
+            user.role = User.Role.PARTICIPANT
+            user.save(update_fields=["role", "updated_at"])
+            notify_user(
+                user,
+                notification_type="ROLE_PROMOTION",
+                title="Participant role assigned",
+                body="Your account can now take part in the competition.",
+                event=event,
+                related_id=team.pk,
+            )
 
-class TeamUpdatePolicyUnavailable(APIException):
-    status_code = 503
-    default_code = "team_update_policy_unavailable"
-    default_detail = (
-        "Team profile updates are unavailable until ownership and the update "
-        "policy are confirmed."
+    from apps.payments.services import ensure_payment_rows_for_team
+
+    ensure_payment_rows_for_team(team)
+    record_audit(actor, "TEAM_CREATED", target_team=team, changes={"event_id": str(event.pk)})
+    notify_team_members(
+        team,
+        notification_type="SYSTEM",
+        title="Team registered",
+        body=f"Team {team.name} was registered. Upload the payment proof to continue.",
+        event=event,
     )
+    return team
 
 
-def _require_team_user(authenticated_user):
-    if not getattr(authenticated_user, "is_authenticated", False):
-        raise PermissionDenied("An authenticated Team User is required.")
-    if getattr(authenticated_user, "role", None) != "TEAM_USER":
-        raise PermissionDenied("A Team User account is required.")
+@transaction.atomic
+def update_my_team(actor, validated_data):
+    team = get_my_team(actor, validated_data.get("event_id"))
+    if team.leader_id != actor.pk and not is_admin(actor):
+        raise PermissionDenied("Only the team leader may edit the team profile.")
+    if not team.event.registration_is_open and not is_admin(actor):
+        raise Conflict("The team profile is locked after registration closes.")
+
+    changes = {}
+    for field in ("name", "institution"):
+        if field in validated_data:
+            changes[field] = validated_data[field]
+            setattr(team, field, validated_data[field])
+    if "name" in changes and Team.objects.filter(
+        event=team.event, name__iexact=changes["name"]
+    ).exclude(pk=team.pk).exists():
+        raise Conflict("A team with this name already exists for this event.")
+
+    team.save(update_fields=list(changes) + ["updated_at"])
+    record_audit(actor, "TEAM_UPDATED", target_team=team, changes=changes)
+    return team
 
 
-def register_team(validated_data, authenticated_user):
-    """Fail closed; never create an unowned team."""
-    _require_team_user(authenticated_user)
-    raise TeamOwnershipUnavailable()
+@transaction.atomic
+def admin_update_status(team, status_value, actor):
+    if team.approval_status == status_value:
+        return team
+    team.approval_status = status_value
+    team.reviewed_at = timezone.now()
+    team.reviewed_by_id = actor.pk if is_admin(actor) else None
+    team.save(update_fields=["approval_status", "reviewed_at", "reviewed_by", "updated_at"])
+    record_audit(
+        actor,
+        "TEAM_APPROVAL_CHANGED",
+        target_team=team,
+        changes={"approval_status": status_value},
+    )
+    notify_team_members(
+        team,
+        notification_type="SYSTEM",
+        title=f"Team {status_value.lower()}",
+        body=f"Team {team.name} was {status_value.lower()} by an administrator.",
+        event=team.event,
+    )
+    if status_value == Team.ApprovalStatus.APPROVED:
+        from apps.common.certificates import maybe_issue_participation_certificates
+
+        maybe_issue_participation_certificates(team)
+    return team
 
 
-def get_my_team(authenticated_user):
-    """Fail closed without querying by a guessed field or client-supplied ID."""
-    _require_team_user(authenticated_user)
-    raise TeamOwnershipUnavailable()
+@transaction.atomic
+def assign_volunteer(team, volunteer_id, actor):
+    try:
+        volunteer = User.objects.get(pk=volunteer_id)
+    except User.DoesNotExist as exc:
+        raise ValidationError({"volunteer_id": "Volunteer not found."}) from exc
+    if volunteer.role != User.Role.VOLUNTEER:
+        raise ValidationError({"volunteer_id": "The selected user is not a volunteer."})
+    team.assigned_volunteer = volunteer
+    team.save(update_fields=["assigned_volunteer", "updated_at"])
+    record_audit(
+        actor,
+        "VOLUNTEER_ASSIGNED",
+        target_team=team,
+        target_user=volunteer,
+        changes={"volunteer_id": str(volunteer.pk)},
+    )
+    notify_user(
+        volunteer,
+        notification_type="VOLUNTEER_ASSIGNMENT",
+        title="Team assigned to you",
+        body=f"You were assigned to team {team.name}.",
+        event=team.event,
+        related_id=team.pk,
+    )
+    return team
 
 
-def update_my_team(authenticated_user, request_data):
-    """Fail closed until both ownership and the update policy are available."""
-    _require_team_user(authenticated_user)
-    # Reuse the single ownership boundary. It currently raises before any query.
-    get_my_team(authenticated_user)
-    raise TeamUpdatePolicyUnavailable()
+@transaction.atomic
+def create_join_request(team, actor):
+    if team.leader_id == actor.pk or team.member_2_id == actor.pk:
+        raise Conflict("You are already a member of this team.")
+    if team.team_size >= 2 or team.member_2_id is not None:
+        raise Conflict("This team is already full.")
+    ensure_registration_open(team.event)
+    if _user_is_in_another_team(actor.pk, team.event_id):
+        raise Conflict("You already belong to a team for this event.")
+    if TeamJoinRequest.objects.filter(
+        team=team, requester=actor, status=TeamJoinRequest.Status.PENDING
+    ).exists():
+        raise Conflict("A join request is already pending for this team.")
+
+    request_obj = TeamJoinRequest.objects.create(
+        team=team, event=team.event, requester=actor
+    )
+    if actor.role != User.Role.PARTICIPANT:
+        actor.role = User.Role.PARTICIPANT
+        actor.save(update_fields=["role", "updated_at"])
+    record_audit(actor, "JOIN_REQUEST_CREATED", target_team=team, target_user=actor)
+    notify_user(
+        team.leader,
+        notification_type="JOIN_REQUEST",
+        title="New join request",
+        body=f"{actor.full_name} asked to join team {team.name}.",
+        event=team.event,
+        related_id=request_obj.pk,
+    )
+    return request_obj
+
+
+@transaction.atomic
+def review_join_request(request_obj, status_value, actor, rejection_reason=""):
+    if request_obj.status != TeamJoinRequest.Status.PENDING:
+        raise Conflict("This join request has already been reviewed.")
+    if not (
+        is_admin(actor)
+        or is_volunteer(actor)
+        or request_obj.team.leader_id == actor.pk
+    ):
+        raise PermissionDenied("You may not review this join request.")
+
+    request_obj.status = status_value
+    request_obj.reviewed_at = timezone.now()
+    request_obj.rejection_reason = rejection_reason or None
+    if is_admin(actor):
+        request_obj.reviewed_by_user = None
+    else:
+        request_obj.reviewed_by_user = actor
+
+    if status_value == TeamJoinRequest.Status.ACCEPTED:
+        team = Team.objects.select_for_update().get(pk=request_obj.team_id)
+        if team.team_size >= 2 or team.member_2_id is not None:
+            raise Conflict("This team is already full.")
+        if _user_is_in_another_team(request_obj.requester_id, team.event_id):
+            raise Conflict("The requester already belongs to a team for this event.")
+        team.member_2 = request_obj.requester
+        team.team_size = 2
+        team.save(update_fields=["member_2", "team_size", "updated_at"])
+        request_obj.accepted_at = timezone.now()
+
+        TeamJoinRequest.objects.filter(
+            team=team, status=TeamJoinRequest.Status.PENDING
+        ).exclude(pk=request_obj.pk).update(
+            status=TeamJoinRequest.Status.REJECTED,
+            reviewed_at=timezone.now(),
+            rejection_reason="Another request was accepted",
+            updated_at=timezone.now(),
+        )
+
+        from apps.payments.services import handle_joiner_payment
+
+        handle_joiner_payment(team, request_obj.requester)
+
+    request_obj.save(
+        update_fields=[
+            "status",
+            "reviewed_at",
+            "reviewed_by_user",
+            "accepted_at",
+            "rejection_reason",
+            "updated_at",
+        ]
+    )
+    record_audit(
+        actor,
+        "JOIN_REQUEST_REVIEWED",
+        target_team=request_obj.team,
+        target_user=request_obj.requester,
+        changes={"status": status_value, "reason": rejection_reason},
+    )
+    notify_user(
+        request_obj.requester,
+        notification_type="JOIN_REQUEST",
+        title=f"Join request {status_value.lower()}",
+        body=(
+            f"Your request to join {request_obj.team.name} was {status_value.lower()}."
+        ),
+        event=request_obj.team.event,
+        related_id=request_obj.pk,
+    )
+    return request_obj

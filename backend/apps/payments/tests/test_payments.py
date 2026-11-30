@@ -1,0 +1,218 @@
+"""Manual QR payment tests: proof upload, pair sharing, review and tickets."""
+
+from io import BytesIO
+
+import pytest
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
+from rest_framework.test import APIClient
+
+from apps.payments.models import MemberPayment, PaymentConfig
+from apps.payments.storage import PROOF_FOLDER, proof_storage
+from tests.factories import (
+    make_admin,
+    make_event,
+    make_payment,
+    make_payment_configs,
+    make_team,
+    make_user,
+)
+
+pytestmark = pytest.mark.django_db
+
+def _png_bytes():
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+VALID_PNG = _png_bytes()
+
+
+def data(response):
+    return response.json()["data"]
+
+
+def error(response):
+    return response.json()["error"]
+
+
+def as_user(user):
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+def proof_upload():
+    return SimpleUploadedFile("proof.png", VALID_PNG, content_type="image/png")
+
+
+def pair_team_with_rows():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    member = make_user()
+    team = make_team(event, leader=leader, member_2=member)
+    leader_row = make_payment(
+        event,
+        team,
+        leader,
+        payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
+        amount_paise=5000,
+        proof_amount_paise=10000,
+    )
+    member_row = make_payment(
+        event,
+        team,
+        member,
+        payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
+        amount_paise=5000,
+        proof_amount_paise=10000,
+    )
+    return event, team, leader, member, leader_row, member_row
+
+
+def test_payment_config_is_server_managed_and_private_qr_url_is_generated():
+    event = make_event()
+    config = make_payment_configs(event)["PAIR_TOTAL"]
+
+    response = as_user(make_user()).get(
+        "/api/v1/payments/qr?payment_type=PAIR_TOTAL"
+    )
+
+    assert response.status_code == 200
+    assert data(response)["id"] == str(config.pk)
+    assert data(response)["amount_paise"] == 10000
+    assert f"/api/v1/payments/qr-image/{config.pk}" in data(response)["qr_image_url"]
+    assert data(response)["payee_upi_id"] == "invictoria@example"
+
+
+def test_solo_proof_upload_marks_row_submitted():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    payment = make_payment(event, team, leader)
+
+    response = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": proof_upload(), "payment_reference": "UPI-123"},
+        format="multipart",
+    )
+
+    assert response.status_code == 201
+    payment.refresh_from_db()
+    assert payment.status == MemberPayment.Status.SUBMITTED
+    assert payment.proof_path.startswith(f"{PROOF_FOLDER}/")
+    assert payment.proof_owner_id == leader.pk
+    assert payment.payment_reference == "UPI-123"
+
+
+def test_pair_proof_is_copied_and_admin_approval_verifies_both_rows():
+    event, team, leader, member, leader_row, member_row = pair_team_with_rows()
+
+    submit = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": proof_upload()},
+        format="multipart",
+    )
+    assert submit.status_code == 201
+    leader_row.refresh_from_db()
+    member_row.refresh_from_db()
+    assert leader_row.status == MemberPayment.Status.SUBMITTED
+    assert member_row.status == MemberPayment.Status.SUBMITTED
+    assert leader_row.proof_path == member_row.proof_path
+    assert member_row.proof_owner_id == leader.pk
+
+    approve = as_user(make_admin()).post(
+        f"/api/v1/admin/payments/{leader_row.pk}/approve", {}, format="json"
+    )
+    assert approve.status_code == 200
+    leader_row.refresh_from_db()
+    member_row.refresh_from_db()
+    assert leader_row.status == MemberPayment.Status.VERIFIED
+    assert member_row.status == MemberPayment.Status.VERIFIED
+
+    for user in (leader, member):
+        ticket = as_user(user).get("/api/v1/payments/me/ticket")
+        assert ticket.status_code == 200
+        assert data(ticket)["status"] == "VERIFIED"
+        assert data(ticket)["team_id"] == str(team.pk)
+
+
+def test_rejected_pair_proof_can_be_resubmitted_and_retained():
+    event, team, leader, member, leader_row, member_row = pair_team_with_rows()
+    admin = as_user(make_admin())
+
+    as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": proof_upload()},
+        format="multipart",
+    )
+    reject = admin.post(
+        f"/api/v1/admin/payments/{leader_row.pk}/reject",
+        {"reason": "Blurry screenshot"},
+        format="json",
+    )
+    assert reject.status_code == 200
+    leader_row.refresh_from_db()
+    member_row.refresh_from_db()
+    assert leader_row.status == MemberPayment.Status.REJECTED
+    assert member_row.status == MemberPayment.Status.REJECTED
+    assert leader_row.rejection_reason == "Blurry screenshot"
+
+    resubmit = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": proof_upload()},
+        format="multipart",
+    )
+    assert resubmit.status_code == 201
+
+    active_rows = MemberPayment.objects.filter(team=team).exclude(
+        status=MemberPayment.Status.REJECTED
+    )
+    assert active_rows.count() == 2
+    assert {row.user_id for row in active_rows} == {leader.pk, member.pk}
+    assert {row.status for row in active_rows} == {MemberPayment.Status.SUBMITTED}
+    assert MemberPayment.objects.filter(
+        team=team, status=MemberPayment.Status.REJECTED
+    ).count() == 2
+
+
+def test_non_image_upload_is_rejected():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    make_payment(event, team, leader)
+    upload = SimpleUploadedFile("notes.txt", b"not an image", content_type="text/plain")
+
+    response = as_user(leader).post(
+        "/api/v1/payments/submit-proof", {"proof_image": upload}, format="multipart"
+    )
+
+    assert response.status_code == 400
+    assert "proof_image" in error(response)["details"]
+
+
+def test_payment_proof_download_is_admin_only():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    stored_name = proof_storage().save("proof.png", ContentFile(b"private-image"))
+    payment = make_payment(
+        event,
+        team,
+        leader,
+        status=MemberPayment.Status.SUBMITTED,
+        proof_path=f"{PROOF_FOLDER}/{stored_name}",
+    )
+
+    denied = as_user(leader).get(f"/api/v1/admin/payments/{payment.pk}/proof")
+    assert denied.status_code == 403
+
+    allowed = as_user(make_admin()).get(f"/api/v1/admin/payments/{payment.pk}/proof")
+    assert allowed.status_code == 200
+    assert b"".join(allowed.streaming_content) == b"private-image"

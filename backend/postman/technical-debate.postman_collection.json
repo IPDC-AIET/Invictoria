@@ -1,40 +1,137 @@
 {
   "info": {
-    "name": "Invictoria Backend v1 (skeleton - D7 to expand)",
-    "description": "Base collection. Add all endpoints and negative cases from docs/03-api-contract-v1.md.",
+    "name": "Invictoria Backend v1",
+    "description": "Canonical Django REST routes. Payments are manual QR screenshot uploads with admin verification; no gateway endpoints exist.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "base_url", "value": "http://localhost:8000/api/v1" },
     { "key": "access_token", "value": "" },
-    { "key": "refresh_token", "value": "" }
+    { "key": "admin_token", "value": "" },
+    { "key": "volunteer_token", "value": "" },
+    { "key": "refresh_token", "value": "" },
+    { "key": "event_id", "value": "" },
+    { "key": "team_id", "value": "" },
+    { "key": "payment_id", "value": "" },
+    { "key": "round_id", "value": "" },
+    { "key": "score_id", "value": "" }
   ],
   "item": [
     {
       "name": "Auth",
       "item": [
         {
-          "name": "Register",
+          "name": "Register user",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('access_token', pm.response.json().data.access || pm.collectionVariables.get('access_token'));",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [ { "key": "Content-Type", "value": "application/json" } ],
-            "url": { "raw": "{{base_url}}/auth/register", "host": ["{{base_url}}"], "path": ["auth", "register"] }
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"participant@example.com\",\n  \"password\": \"DemoPass123!\",\n  \"full_name\": \"Demo Participant\",\n  \"usn\": \"DEMO001\",\n  \"department\": \"CSE\",\n  \"contact_number\": \"9876543210\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/auth/register"
           }
         },
         {
-          "name": "Login",
+          "name": "User login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.collectionVariables.set('access_token', data.access);",
+                  "  pm.collectionVariables.set('refresh_token', data.refresh);",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [ { "key": "Content-Type", "value": "application/json" } ],
-            "url": { "raw": "{{base_url}}/auth/login", "host": ["{{base_url}}"], "path": ["auth", "login"] }
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"participant@example.com\",\n  \"password\": \"DemoPass123!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Admin login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('admin_token', pm.response.json().data.access);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"DemoPass123!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Refresh access token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh\": \"{{refresh_token}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/auth/token/refresh"
           }
         },
         {
           "name": "Me",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/auth/me", "host": ["{{base_url}}"], "path": ["auth", "me"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh\": \"{{refresh_token}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/auth/logout"
           }
         }
       ]
@@ -43,43 +140,235 @@
       "name": "Teams",
       "item": [
         {
-          "name": "Create team",
+          "name": "Register solo or pair team",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.collectionVariables.set('team_id', data.id);",
+                  "  pm.collectionVariables.set('event_id', data.event_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
               { "key": "Content-Type", "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{access_token}}" }
             ],
-            "url": { "raw": "{{base_url}}/teams", "host": ["{{base_url}}"], "path": ["teams"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"{{event_id}}\",\n  \"name\": \"Logic Warriors\",\n  \"institution\": \"AIET\",\n  \"team_size\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/teams"
           }
         },
         {
           "name": "My team",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/teams/me", "host": ["{{base_url}}"], "path": ["teams", "me"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/teams/me?event_id={{event_id}}"
+          }
+        },
+        {
+          "name": "Update my team",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Renamed Team\",\n  \"institution\": \"AIET\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/teams/me?event_id={{event_id}}"
+          }
+        },
+        {
+          "name": "Create join request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+            "url": "{{base_url}}/teams/{{team_id}}/join-requests"
+          }
+        },
+        {
+          "name": "List join requests",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/teams/{{team_id}}/join-requests/list"
+          }
+        },
+        {
+          "name": "Admin team list",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/teams?event_id={{event_id}}"
+          }
+        },
+        {
+          "name": "Admin approve or reject team",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/teams/{{team_id}}/status"
+          }
+        },
+        {
+          "name": "Admin assign volunteer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"volunteer_id\": \"{{volunteer_id}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/teams/{{team_id}}/assign-volunteer"
+          }
+        },
+        {
+          "name": "Admin review join request",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACCEPTED\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/team-join-requests/{{join_request_id}}/review"
           }
         }
       ]
     },
     {
-      "name": "Payments",
+      "name": "Payments (manual QR)",
       "item": [
         {
-          "name": "Create order",
+          "name": "Server-managed QR config",
           "request": {
-            "method": "POST",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/payments/orders", "host": ["{{base_url}}"], "path": ["payments", "orders"] }
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/payments/qr?payment_type=PAIR_TOTAL"
           }
         },
         {
-          "name": "My payments",
+          "name": "Submit proof screenshot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('payment_id', pm.response.json().data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "proof_image", "type": "file", "src": "payment-proof.png" },
+                { "key": "payment_reference", "type": "text", "value": "UPI-123456" }
+              ]
+            },
+            "url": "{{base_url}}/payments/submit-proof"
+          }
+        },
+        {
+          "name": "My payment status",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/payments/me", "host": ["{{base_url}}"], "path": ["payments", "me"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/payments/me"
+          }
+        },
+        {
+          "name": "My ticket",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/payments/me/ticket"
+          }
+        },
+        {
+          "name": "Admin payment queue",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/payments"
+          }
+        },
+        {
+          "name": "Admin proof download",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/payments/{{payment_id}}/proof"
+          }
+        },
+        {
+          "name": "Admin approve proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+            "url": "{{base_url}}/admin/payments/{{payment_id}}/approve"
+          }
+        },
+        {
+          "name": "Admin reject proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Screenshot is unreadable\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/payments/{{payment_id}}/reject"
           }
         }
       ]
@@ -91,37 +380,175 @@
           "name": "Current event",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/events/current", "host": ["{{base_url}}"], "path": ["events", "current"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/events/current"
           }
         },
         {
           "name": "Rounds",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/events/rounds", "host": ["{{base_url}}"], "path": ["events", "rounds"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/events/rounds?event_id={{event_id}}"
+          }
+        },
+        {
+          "name": "Admin create round",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_id\": \"{{event_id}}\",\n  \"name\": \"Semifinal\",\n  \"sequence\": 2,\n  \"description\": \"Second round\",\n  \"starts_at\": \"2026-12-01T10:00:00Z\",\n  \"ends_at\": \"2026-12-01T11:00:00Z\",\n  \"status\": \"PUBLISHED\",\n  \"is_scoring_open\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/rounds"
+          }
+        },
+        {
+          "name": "Admin update round",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_scoring_open\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/rounds/{{round_id}}"
           }
         }
       ]
     },
     {
-      "name": "Results and notices",
+      "name": "Scores and leaderboard",
       "item": [
         {
-          "name": "Leaderboard",
+          "name": "Public rank-only leaderboard",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/leaderboard", "host": ["{{base_url}}"], "path": ["leaderboard"] }
+            "header": [],
+            "url": "{{base_url}}/leaderboard?event_id={{event_id}}"
           }
         },
         {
-          "name": "Announcements",
+          "name": "Exact scores for caller",
           "request": {
             "method": "GET",
-            "header": [ { "key": "Authorization", "value": "Bearer {{access_token}}" } ],
-            "url": { "raw": "{{base_url}}/announcements", "host": ["{{base_url}}"], "path": ["announcements"] }
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/scores/own"
+          }
+        },
+        {
+          "name": "Admin enter score",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('score_id', pm.response.json().data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"team_id\": \"{{team_id}}\",\n  \"round_id\": \"{{round_id}}\",\n  \"criterion_key\": \"logic\",\n  \"points\": \"18.00\",\n  \"feedback\": \"Clear rebuttal\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/scores"
+          }
+        },
+        {
+          "name": "Admin update score",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": \"19.00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/scores/{{score_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Announcements",
+      "item": [
+        {
+          "name": "Published feed",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }],
+            "url": "{{base_url}}/announcements"
+          }
+        },
+        {
+          "name": "Admin create",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Round starts soon\",\n  \"body\": \"Join the lobby.\",\n  \"status\": \"PUBLISHED\",\n  \"audience\": \"ALL\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/announcements"
+          }
+        },
+        {
+          "name": "Volunteer create",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{volunteer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Volunteer note\",\n  \"body\": \"Check in at the desk.\",\n  \"status\": \"PUBLISHED\",\n  \"audience\": \"ALL\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/volunteer/announcements"
+          }
+        },
+        {
+          "name": "Admin update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated notice\",\n  \"status\": \"PUBLISHED\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/admin/announcements/{{announcement_id}}"
           }
         }
       ]

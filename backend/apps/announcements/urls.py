@@ -5,6 +5,7 @@ from .views import (
     AnnouncementAdminListCreateView,
     AnnouncementListView,
     AnnouncementUpdateView,
+    VolunteerAnnouncementCreateView,
 )
 
 urlpatterns = [
@@ -13,6 +14,11 @@ urlpatterns = [
         "admin/announcements",
         AnnouncementAdminListCreateView.as_view(),
         name="admin-announcement-list-create",
+    ),
+    path(
+        "volunteer/announcements",
+        VolunteerAnnouncementCreateView.as_view(),
+        name="volunteer-announcement-create",
     ),
     path(
         "admin/announcements/<uuid:pk>",

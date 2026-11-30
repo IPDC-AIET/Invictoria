@@ -1,0 +1,411 @@
+"""Manual payment business logic: obligations, proof, admin review, tickets."""
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+
+from apps.common.exceptions import Conflict
+from apps.common.permissions import is_admin
+from apps.common.services import notify_team_members, record_audit
+from apps.competition.models import Event
+from apps.teams.models import Team
+from apps.users.models import User
+
+from .models import MemberPayment, PaymentConfig
+from .storage import store_proof
+
+
+class PaymentStateError(Exception):
+    """Raised when a canonical payment obligation cannot be resolved."""
+
+
+def current_event():
+    from apps.competition.views import current_event as competition_current_event
+
+    event = competition_current_event()
+    if event is None:
+        raise NotFound("No current event is configured.")
+    return event
+
+
+def get_payment_config(event, payment_type):
+    config = (
+        PaymentConfig.objects.filter(
+            event=event, payment_type=payment_type, is_active=True
+        )
+        .order_by("created_at")
+        .first()
+    )
+    if config is None:
+        raise PaymentStateError(f"No active {payment_type} payment configuration for this event.")
+    return config
+
+
+def _member_amount(config):
+    if config.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL:
+        return (config.amount_paise + 1) // 2
+    return config.amount_paise
+
+
+def _build_payment(event, team, member, config):
+    return MemberPayment(
+        event=event,
+        team=team,
+        user=member,
+        amount_paise=_member_amount(config),
+        currency=config.currency,
+        payment_type=config.payment_type,
+        proof_amount_paise=config.amount_paise,
+        proof_owner=member,
+        status=MemberPayment.Status.NOT_SUBMITTED,
+    )
+
+
+def ensure_payment_rows_for_team(team):
+    """Create the canonical per-member obligations for a newly registered team."""
+    if team.team_size == 1 or team.member_2_id is None:
+        config = get_payment_config(team.event, PaymentConfig.PaymentType.SOLO)
+        members = [team.leader]
+    else:
+        config = get_payment_config(team.event, PaymentConfig.PaymentType.PAIR_TOTAL)
+        members = [team.leader, team.member_2]
+
+    created = []
+    for member in members:
+        if (
+            MemberPayment.objects.filter(event=team.event, user=member)
+            .exclude(status=MemberPayment.Status.REJECTED)
+            .exists()
+        ):
+            continue
+        created.append(_build_payment(team.event, team, member, config))
+    if created:
+        MemberPayment.objects.bulk_create(created)
+    return created
+
+
+def handle_joiner_payment(team, joiner):
+    """Create the joiner's own obligation when a solo team becomes a pair."""
+    config = get_payment_config(team.event, PaymentConfig.PaymentType.JOINER)
+    if (
+        MemberPayment.objects.filter(event=team.event, user=joiner)
+        .exclude(status=MemberPayment.Status.REJECTED)
+        .exists()
+    ):
+        return None
+    payment = _build_payment(team.event, team, joiner, config)
+    payment.save()
+    return payment
+
+
+def team_for_user(user, event=None, team=None):
+    if team is not None:
+        return team
+    from apps.teams.services import get_team_for_user
+
+    event_id = getattr(event, "pk", event)
+    return get_team_for_user(user, event_id)
+
+
+def active_payment_for(user, team, event=None):
+    event_id = getattr(event, "pk", event) if event is not None else team.event_id
+    return (
+        MemberPayment.objects.filter(event_id=event_id, user=user, team=team)
+        .exclude(status=MemberPayment.Status.REJECTED)
+        .order_by("-created_at")
+        .first()
+    )
+
+
+def get_user_payment_state(user, event=None, team=None):
+    """Return a single authoritative snapshot of team approval + payment state."""
+    team = team_for_user(user, event=event, team=team)
+    if team is None:
+        return {
+            "team": None,
+            "event": event,
+            "rows": [],
+            "active_row": None,
+            "team_approved": False,
+            "payment_verified": False,
+        }
+
+    event_id = getattr(event, "pk", event) if event is not None else team.event_id
+    rows = list(
+        MemberPayment.objects.filter(team=team, event_id=event_id)
+        .select_related("user", "reviewed_by_admin")
+        .order_by("user_id", "-created_at")
+    )
+    active_by_user = {}
+    for row in rows:
+        if row.status != MemberPayment.Status.REJECTED and row.user_id not in active_by_user:
+            active_by_user[row.user_id] = row
+    active_row = active_by_user.get(user.pk)
+    expected_members = {team.leader_id} | ({team.member_2_id} if team.member_2_id else set())
+    verified = all(
+        row.status == MemberPayment.Status.VERIFIED
+        for uid, row in active_by_user.items()
+        if uid in expected_members
+    ) and set(active_by_user) >= expected_members
+
+    return {
+        "team": team,
+        "event": team.event,
+        "rows": rows,
+        "active_by_user": active_by_user,
+        "active_row": active_row,
+        "team_approved": team.approval_status == Team.ApprovalStatus.APPROVED,
+        "payment_verified": verified,
+    }
+
+
+def _copy_pair_proof_to_members(row, config):
+    """Copy one pair proof to the other member's active row."""
+    siblings = (
+        MemberPayment.objects.filter(
+            event=row.event,
+            team=row.team,
+            payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
+        )
+        .exclude(status=MemberPayment.Status.REJECTED)
+        .exclude(pk=row.pk)
+    )
+    for sibling in siblings:
+        sibling.status = MemberPayment.Status.SUBMITTED
+        sibling.proof_path = row.proof_path
+        sibling.proof_amount_paise = config.amount_paise
+        sibling.proof_owner = row.proof_owner
+        sibling.payment_reference = row.payment_reference
+        sibling.submitted_at = row.submitted_at
+        sibling.rejection_reason = None
+        sibling.reviewed_at = None
+        sibling.reviewed_by_admin = None
+        sibling.save(
+            update_fields=[
+                "status",
+                "proof_path",
+                "proof_amount_paise",
+                "proof_owner",
+                "payment_reference",
+                "submitted_at",
+                "rejection_reason",
+                "reviewed_at",
+                "reviewed_by_admin",
+                "updated_at",
+            ]
+        )
+
+
+@transaction.atomic
+def submit_proof(user, uploaded_file, payment_reference=None):
+    state = get_user_payment_state(user)
+    team = state["team"]
+    if team is None:
+        raise PaymentStateError("Register a team before submitting payment proof.")
+
+    row = state["active_row"]
+    if row is None:
+        row = _fresh_replacement_row(state["rows"], user)
+
+    if row.status == MemberPayment.Status.VERIFIED:
+        raise Conflict("This payment is already verified.")
+    if row.status == MemberPayment.Status.SUBMITTED:
+        raise Conflict("A payment proof is already awaiting review.")
+
+    if row.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL and team.leader_id != user.pk:
+        raise PermissionDenied("The team leader must upload the pair payment proof.")
+
+    config = get_payment_config(team.event, row.payment_type)
+    proof_path = store_proof(uploaded_file, user.pk)
+
+    row.status = MemberPayment.Status.SUBMITTED
+    row.proof_path = proof_path
+    row.proof_amount_paise = config.amount_paise
+    row.proof_owner = user
+    row.payment_reference = (payment_reference or "").strip() or None
+    row.submitted_at = timezone.now()
+    row.reviewed_at = None
+    row.reviewed_by_admin = None
+    row.rejection_reason = None
+    row.save(
+        update_fields=[
+            "status",
+            "proof_path",
+            "proof_amount_paise",
+            "proof_owner",
+            "payment_reference",
+            "submitted_at",
+            "reviewed_at",
+            "reviewed_by_admin",
+            "rejection_reason",
+            "updated_at",
+        ]
+    )
+
+    if row.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL:
+        # After a rejected pair proof both member rows are retained as REJECTED.
+        # The leader's new row is created above; give the second member a fresh
+        # active row too so one proof can cover both canonical obligations.
+        rows = list(state["rows"]) + [row]
+        for member in (team.leader, team.member_2):
+            if member is None:
+                continue
+            if any(
+                candidate.user_id == member.pk
+                and candidate.status != MemberPayment.Status.REJECTED
+                for candidate in rows
+            ):
+                continue
+            rows.append(_fresh_replacement_row(rows, member))
+        _copy_pair_proof_to_members(row, config)
+
+    record_audit(
+        user,
+        "PAYMENT_PROOF_SUBMITTED",
+        target_team=team,
+        target_user=user,
+        changes={"payment_id": str(row.pk), "status": row.status},
+    )
+    notify_team_members(
+        team,
+        notification_type="PAYMENT",
+        title="Payment proof submitted",
+        body="Your payment proof was submitted for admin verification.",
+        event=team.event,
+        related_id=row.pk,
+    )
+    return row
+
+
+def _fresh_replacement_row(rows, user):
+    """Create a new active row after a rejection; rejected proofs are retained."""
+    previous = next((row for row in rows if row.user_id == user.pk), None)
+    if previous is None or previous.status != MemberPayment.Status.REJECTED:
+        raise PaymentStateError("No active payment obligation is available for resubmission.")
+    return MemberPayment.objects.create(
+        event=previous.event,
+        team=previous.team,
+        user=previous.user,
+        amount_paise=previous.amount_paise,
+        currency=previous.currency,
+        payment_type=previous.payment_type,
+        proof_amount_paise=previous.proof_amount_paise,
+        proof_owner=previous.user,
+        status=MemberPayment.Status.NOT_SUBMITTED,
+    )
+
+
+def _pair_proof_rows(payment):
+    if payment.payment_type != PaymentConfig.PaymentType.PAIR_TOTAL:
+        return [payment]
+    return list(
+        MemberPayment.objects.filter(
+            event=payment.event,
+            team=payment.team,
+            payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
+            proof_path=payment.proof_path,
+            status=MemberPayment.Status.SUBMITTED,
+        )
+    )
+
+
+@transaction.atomic
+def approve_payment(payment, actor):
+    if payment.status == MemberPayment.Status.VERIFIED:
+        return payment, False
+    if payment.status != MemberPayment.Status.SUBMITTED:
+        raise Conflict("Only a submitted payment proof can be approved.")
+
+    reviewed_at = timezone.now()
+    rows = _pair_proof_rows(payment)
+    for row in rows:
+        row.status = MemberPayment.Status.VERIFIED
+        row.reviewed_at = reviewed_at
+        row.reviewed_by_admin_id = actor.pk if is_admin(actor) else None
+        row.rejection_reason = None
+        row.save(
+            update_fields=["status", "reviewed_at", "reviewed_by_admin", "rejection_reason", "updated_at"]
+        )
+        record_audit(
+            actor,
+            "PAYMENT_VERIFIED",
+            target_team=row.team,
+            target_user=row.user,
+            changes={"payment_id": str(row.pk)},
+        )
+
+    team = payment.team
+    notify_team_members(
+        team,
+        notification_type="PAYMENT",
+        title="Payment verified",
+        body="Your payment was verified. Your confirmed ticket is available.",
+        event=team.event,
+        related_id=payment.pk,
+    )
+    from apps.common.certificates import maybe_issue_participation_certificates
+
+    maybe_issue_participation_certificates(team)
+    return payment, True
+
+
+@transaction.atomic
+def reject_payment(payment, actor, reason):
+    if not str(reason).strip():
+        raise ValidationError({"reason": "A rejection reason is required."})
+    if payment.status == MemberPayment.Status.REJECTED:
+        return payment
+    if payment.status != MemberPayment.Status.SUBMITTED:
+        raise Conflict("Only a submitted payment proof can be rejected.")
+
+    reviewed_at = timezone.now()
+    rows = _pair_proof_rows(payment)
+    for row in rows:
+        row.status = MemberPayment.Status.REJECTED
+        row.reviewed_at = reviewed_at
+        row.reviewed_by_admin_id = actor.pk if is_admin(actor) else None
+        row.rejection_reason = str(reason).strip()
+        row.save(
+            update_fields=["status", "reviewed_at", "reviewed_by_admin", "rejection_reason", "updated_at"]
+        )
+        record_audit(
+            actor,
+            "PAYMENT_REJECTED",
+            target_team=row.team,
+            target_user=row.user,
+            changes={"payment_id": str(row.pk), "reason": row.rejection_reason},
+        )
+
+    notify_team_members(
+        payment.team,
+        notification_type="PAYMENT",
+        title="Payment proof rejected",
+        body=f"Your payment proof was rejected. You may submit a new proof. Reason: {reason}",
+        event=payment.team.event,
+        related_id=payment.pk,
+    )
+    return payment
+
+
+def ticket_for_user(user):
+    state = get_user_payment_state(user)
+    team = state["team"]
+    if team is None:
+        raise PaymentStateError("Register a team before requesting a ticket.")
+    if not state["payment_verified"]:
+        raise Conflict("Payment is not verified yet.")
+    return {
+        "ticket_id": f"INV-{team.event_id}-{team.pk}".upper(),
+        "status": "VERIFIED",
+        "event": team.event.title,
+        "event_id": str(team.event_id),
+        "team": team.name,
+        "team_id": str(team.pk),
+        "members": [
+            member.full_name
+            for member in (team.leader, team.member_2)
+            if member is not None
+        ],
+        "team_approval_status": team.approval_status,
+        "issued_at": timezone.now().isoformat(),
+    }

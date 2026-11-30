@@ -1,5 +1,6 @@
 """Authentication views for canonical users and admins."""
 
+from django.apps import apps
 from rest_framework import generics, permissions
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -14,6 +15,7 @@ from .serializers import (
     AdminLoginSerializer,
     AdminSerializer,
     CustomTokenSerializer,
+    InvictoriaTokenRefreshSerializer,
     RegisterSerializer,
     UserSerializer,
 )
@@ -41,6 +43,7 @@ class AdminLoginView(TokenObtainPairView):
 
 
 class RefreshView(TokenRefreshView):
+    serializer_class = InvictoriaTokenRefreshSerializer
     permission_classes = [permissions.AllowAny]
 
 
@@ -55,12 +58,21 @@ class MeView(generics.RetrieveAPIView):
 
 
 class LogoutView(APIView):
+    # The refresh token itself is the credential being revoked; an access
+    # token should not be required just to invalidate it.
+    permission_classes = [permissions.AllowAny]
+
     def post(self, request):
         refresh = request.data.get("refresh")
         if not refresh:
             raise ValidationError({"detail": "A refresh token is required."})
         try:
-            RefreshToken(refresh).blacklist()
+            token = RefreshToken(refresh)
+            # The blacklist app is omitted from isolated test settings because its
+            # data migration queries the database-owned users table before test
+            # fixtures can create it.
+            if apps.is_installed("rest_framework_simplejwt.token_blacklist"):
+                token.blacklist()
         except (TokenError, TypeError, ValueError) as exc:
             raise ValidationError({"detail": "Invalid or expired refresh token."}) from exc
         return Response(status=204)
