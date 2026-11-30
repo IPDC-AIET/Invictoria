@@ -2218,16 +2218,35 @@ var OdynCode = (() => {
       const text = element.querySelector("[data-button-032-text]");
       const icon = element.querySelector("[data-button-032-icon]");
       if (!text) return;
-      const splitText = new SplitText(text, {
-        type: "chars",
-        tag: "span",
-        charsClass: "button-032__split-char",
-        propIndex: true
-      });
-      window.pageCleanupFunctions.add(() => splitText.revert());
-      gsap.set(splitText.chars, { display: "inline-block" });
+      if (typeof SplitText !== "undefined") {
+        const splitText = new SplitText(text, {
+          type: "chars",
+          tag: "span",
+          charsClass: "button-032__split-char",
+          propIndex: true
+        });
+        window.pageCleanupFunctions.add(() => splitText.revert());
+        gsap.set(splitText.chars, { display: "inline-block" });
+      } else {
+        // Fallback: manually split characters if SplitText CDN is unavailable
+        const originalText = text.textContent;
+        text.innerHTML = "";
+        const chars = [];
+        for (let i = 0; i < originalText.length; i++) {
+          const span = document.createElement("span");
+          span.className = "button-032__split-char";
+          span.style.setProperty("--char", i);
+          span.style.display = "inline-block";
+          span.textContent = originalText[i] === " " ? "\u00A0" : originalText[i];
+          text.appendChild(span);
+          chars.push(span);
+        }
+        window.pageCleanupFunctions.add(() => {
+          text.textContent = originalText;
+        });
+      }
       if (!icon) return;
-      const charCount = splitText.chars?.length ?? 0;
+      const charCount = text.querySelectorAll(".button-032__split-char").length;
       const iconIsBeforeText = !!(icon.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING);
       const index = iconIsBeforeText ? 0 : charCount + 1;
       icon.style.setProperty("--index", index);

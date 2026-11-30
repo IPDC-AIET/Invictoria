@@ -50,7 +50,7 @@ export default function Footer() {
                 href="/work-with-us"
                 className="inline-flex items-center gap-2 bg-[#ff4500] text-white px-7 py-4 rounded font-bold text-lg hover:bg-white hover:text-[#161716] transition-all"
               >
-                <span>Start a Project</span>
+                <span>Register NOW</span>
                 <ArrowUpRight className="w-5 h-5" />
               </Link>
 
