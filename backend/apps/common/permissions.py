@@ -26,9 +26,15 @@ def is_volunteer(actor):
 
 
 def is_participant(actor):
+    """Allow a registered user to enter the participant workflow.
+
+    Registration creates a base ``USER``; team creation promotes that account to
+    ``PARTICIPANT``. Volunteers and admins are intentionally excluded so a
+    volunteer cannot register as a participant.
+    """
     if actor is None or not getattr(actor, "is_authenticated", False):
         return False
-    return getattr(actor, "role", None) in {"PARTICIPANT", "TEAM_USER"}
+    return getattr(actor, "role", None) in {"USER", "PARTICIPANT", "TEAM_USER"}
 
 
 def is_team_member(actor, team):

@@ -4,11 +4,12 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.common.permissions import IsAdmin, IsAdminOrVolunteer, IsParticipant, is_admin, is_volunteer
+from apps.common.permissions import IsAdmin, IsParticipant, is_admin, is_volunteer
 
 from .models import Team, TeamJoinRequest
 from .serializers import (
@@ -164,8 +165,6 @@ class JoinRequestListView(APIView):
             or team.leader_id == request.user.pk
             or team.member_2_id == request.user.pk
         ):
-            from rest_framework.exceptions import PermissionDenied
-
             raise PermissionDenied("You may not view these join requests.")
         return Response(
             JoinRequestSerializer(team.join_requests.all(), many=True).data
@@ -173,7 +172,7 @@ class JoinRequestListView(APIView):
 
 
 class AdminJoinRequestReviewView(APIView):
-    permission_classes = [IsAuthenticated, IsAdminOrVolunteer]
+    permission_classes = [IsAuthenticated]
 
     @extend_schema(
         summary="Accept or reject a join request",
@@ -183,6 +182,12 @@ class AdminJoinRequestReviewView(APIView):
     )
     def patch(self, request, pk):
         join_request = get_object_or_404(TeamJoinRequest, pk=pk)
+        if not (
+            is_admin(request.user)
+            or is_volunteer(request.user)
+            or join_request.team.leader_id == request.user.pk
+        ):
+            raise PermissionDenied("You may not review this join request.")
         serializer = JoinRequestReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         join_request = review_join_request(

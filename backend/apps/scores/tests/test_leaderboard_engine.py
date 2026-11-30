@@ -1,4 +1,4 @@
-"""Tests for the weighted scoring and tie-break rules ported into Django."""
+"""Tests for the database-owned, rank-only public leaderboard."""
 
 from decimal import Decimal
 
@@ -6,7 +6,15 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.scores.models import Score
-from tests.factories import make_admin, make_criterion, make_event, make_round, make_team, make_user
+from tests.factories import (
+    make_admin,
+    make_criterion,
+    make_event,
+    make_leaderboard_row,
+    make_round,
+    make_team,
+    make_user,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -15,11 +23,16 @@ def data(response):
     return response.json()["data"]
 
 
-def test_public_leaderboard_uses_weights_and_tie_breaks():
+def test_public_leaderboard_uses_database_ranks_and_hides_exact_scores():
     event = make_event()
     round_obj = make_round(event)
     logic = make_criterion(
-        round_obj, criterion_key="logic", label="Logic", max_score=20, weight=2, sort_order=1
+        round_obj,
+        criterion_key="logic",
+        label="Logic",
+        max_score=20,
+        weight=2,
+        sort_order=1,
     )
     delivery = make_criterion(
         round_obj,
@@ -50,15 +63,18 @@ def test_public_leaderboard_uses_weights_and_tie_breaks():
             awarded_by=admin,
         )
 
-    response = APIClient().get("/api/v1/leaderboard")
+    make_leaderboard_row(teams["A"], round_obj, rank=1)
+    make_leaderboard_row(teams["B"], round_obj, rank=1)
+    make_leaderboard_row(teams["C"], round_obj, rank=3)
+
+    response = APIClient().get(f"/api/v1/leaderboard?event_id={event.pk}")
 
     assert response.status_code == 200
     rows = data(response)
-    # Totals tie at 20; the higher-weight Logic criterion breaks the tie.
-    assert [row["rank"] for row in rows] == [1, 2, 3]
-    assert [row["team_id"] for row in rows] == [
-        str(teams["A"].pk),
-        str(teams["B"].pk),
-        str(teams["C"].pk),
-    ]
+    ranks_by_team = {row["team_id"]: row["rank"] for row in rows}
+    assert ranks_by_team == {
+        str(teams["A"].pk): 1,
+        str(teams["B"].pk): 1,
+        str(teams["C"].pk): 3,
+    }
     assert all("points" not in row and "feedback" not in row for row in rows)

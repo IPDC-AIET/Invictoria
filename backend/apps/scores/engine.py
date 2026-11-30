@@ -1,9 +1,9 @@
-"""Backend-calculated scoring rules ported from ``score_management_backend``.
+"""Reference scoring rules ported from ``score_management_backend``.
 
-The prototype scored whole team/round submissions with weighted criteria and
-explicit tie-breaks.  The canonical database stores one row per criterion, so
-this module applies the same rules to those rows before the rank-only leaderboard
-is serialized.  Exact scores are never added to the public response.
+The canonical public leaderboard must read database-owned ``leaderboard_public``
+ranks, so this weighted/tie-break engine is not used by that endpoint. It is
+retained only as a reference for the separate FastAPI prototype. Exact scores
+are never added to the public response.
 """
 
 from collections import defaultdict

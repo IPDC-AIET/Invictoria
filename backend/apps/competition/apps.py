@@ -1,5 +1,5 @@
 """backend/apps/competition/apps.py — owner D4.
 
-TODO D4: Add competition details and round management APIs.
+Canonical event details and event-scoped round management endpoints.
 Contract: docs/03-api-contract-v1.md
 """

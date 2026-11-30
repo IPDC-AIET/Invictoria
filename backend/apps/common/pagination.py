@@ -1,6 +1,6 @@
 """backend/apps/common/pagination.py — owner D1 + D6.
 
-TODO D1 + D6: Add shared response/error conventions, permissions and pagination.
+Shared pagination for canonical DRF list endpoints.
 Contract: docs/03-api-contract-v1.md
 """
 from rest_framework.pagination import PageNumberPagination

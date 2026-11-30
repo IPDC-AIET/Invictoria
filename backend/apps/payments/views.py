@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 
 from apps.common.exceptions import Conflict
 from apps.common.permissions import IsAdmin, IsParticipant
+from apps.common.services import record_audit
 from apps.competition.models import Event
 
 from .models import MemberPayment, PaymentConfig
@@ -64,8 +65,13 @@ class PaymentConfigView(APIView):
 class AdminPaymentConfigView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
 
-    @extend_schema(summary="List payment configs", tags=["Payments"])
-    def get(self, request):
+    @extend_schema(summary="List or retrieve payment configs", tags=["Payments"])
+    def get(self, request, pk=None):
+        if pk is not None:
+            config = get_object_or_404(PaymentConfig, pk=pk)
+            return Response(
+                PaymentConfigSerializer(config, context={"request": request}).data
+            )
         event_id = request.query_params.get("event_id")
         event = current_event() if not event_id else get_object_or_404(Event, pk=event_id)
         configs = PaymentConfig.objects.filter(event=event)
@@ -83,6 +89,13 @@ class AdminPaymentConfigView(APIView):
         serializer = PaymentConfigUpdateSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        record_audit(
+            request.user,
+            "PAYMENT_CONFIG_UPDATED",
+            changes={
+                key: str(value) for key, value in serializer.validated_data.items()
+            },
+        )
         return Response(
             PaymentConfigSerializer(config, context={"request": request}).data
         )
@@ -143,8 +156,12 @@ class MyPaymentStatusView(APIView):
                 "payment_verified": state["payment_verified"],
                 "active_status": state["active_row"].status if state["active_row"] else "NOT_SUBMITTED",
                 "can_resubmit": bool(
-                    state["active_row"]
-                    and state["active_row"].status == MemberPayment.Status.REJECTED
+                    state["active_row"] is None
+                    and any(
+                        row.user_id == request.user.pk
+                        and row.status == MemberPayment.Status.REJECTED
+                        for row in state["rows"]
+                    )
                 ),
                 "payments": rows,
             }

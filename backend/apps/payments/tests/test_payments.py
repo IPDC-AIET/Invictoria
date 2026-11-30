@@ -66,7 +66,7 @@ def pair_team_with_rows():
         event,
         team,
         member,
-        payment_type=PaymentConfig.PaymentType.PAIR_TOTAL,
+        payment_type=PaymentConfig.PaymentType.JOINER,
         amount_paise=5000,
         proof_amount_paise=10000,
     )
@@ -109,6 +109,26 @@ def test_solo_proof_upload_marks_row_submitted():
     assert payment.payment_reference == "UPI-123"
 
 
+def test_rejected_proof_can_be_resubmitted():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    make_payment(
+        event,
+        team,
+        leader,
+        status=MemberPayment.Status.REJECTED,
+        rejection_reason="Blurry screenshot",
+    )
+
+    response = as_user(leader).get("/api/v1/payments/me")
+
+    assert response.status_code == 200
+    assert data(response)["active_status"] == "NOT_SUBMITTED"
+    assert data(response)["can_resubmit"] is True
+
+
 def test_pair_proof_is_copied_and_admin_approval_verifies_both_rows():
     event, team, leader, member, leader_row, member_row = pair_team_with_rows()
 
@@ -120,10 +140,13 @@ def test_pair_proof_is_copied_and_admin_approval_verifies_both_rows():
     assert submit.status_code == 201
     leader_row.refresh_from_db()
     member_row.refresh_from_db()
+    assert leader_row.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL
+    assert member_row.payment_type == PaymentConfig.PaymentType.JOINER
     assert leader_row.status == MemberPayment.Status.SUBMITTED
     assert member_row.status == MemberPayment.Status.SUBMITTED
     assert leader_row.proof_path == member_row.proof_path
     assert member_row.proof_owner_id == leader.pk
+    assert member_row.proof_amount_paise == 10000
 
     approve = as_user(make_admin()).post(
         f"/api/v1/admin/payments/{leader_row.pk}/approve", {}, format="json"

@@ -1,7 +1,7 @@
 """Test-only URLConf for the announcement tests.
 
-Other teams' ``urls.py`` files are still empty stubs, so the global URLConf
-cannot be populated. This module exposes only the announcements routes.
+The global URLConf is populated; this module keeps announcement tests focused
+on their own routes.
 """
 from django.urls import include, path
 

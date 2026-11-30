@@ -1,5 +1,6 @@
 # Competition app notes
 
-- Rounds remapped to DB schema `database/schema/003-rounds-matches.sql` (`rounds` table): `managed=False`, UUID PK, global unique `name`/`sequence`, nullable `starts_at`/`ends_at`, `status` DRAFT/PUBLISHED, `published_at`, no `competition` FK, no `topic_id` mapped yet.
-- `GET /api/v1/events/current` is kept but returns 404 until an events table is approved; `Competition` model remains unmanaged placeholder with TODO.
-- Confirm with DB/lead before adding Django migrations for managed tables.
+- `Event` maps the canonical `events` table and uses server time for `registration_is_open` and `is_current`.
+- `Round` maps the event-scoped `rounds` table (`managed=False`, UUID PK, event FK, event-scoped unique `name`/`sequence`, nullable `starts_at`/`ends_at`, `status` DRAFT/PUBLISHED, server-set `published_at`, `is_scoring_open`).
+- `GET /api/v1/events/current` returns the current event by server time with rounds visible to the caller; non-admins see published rounds only.
+- Do not add Django migrations for database-owned tables. Schema changes belong in `database/change-requests/`.

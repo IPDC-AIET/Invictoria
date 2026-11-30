@@ -77,8 +77,44 @@ def test_pair_registration_links_second_member_and_creates_pair_rows():
     rows = MemberPayment.objects.filter(team=team)
     assert rows.count() == 2
     assert {row.payment_type for row in rows} == {
-        PaymentConfig.PaymentType.PAIR_TOTAL
+        PaymentConfig.PaymentType.PAIR_TOTAL,
+        PaymentConfig.PaymentType.JOINER,
     }
+    assert all(row.proof_amount_paise == 10000 for row in rows)
+
+
+def test_base_user_can_register_a_team_and_becomes_participant():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user(role=User.Role.USER)
+
+    response = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+
+    assert response.status_code == 201
+    leader.refresh_from_db()
+    assert leader.role == User.Role.PARTICIPANT
+
+
+def test_volunteer_cannot_register_or_join_a_team():
+    event = make_event()
+    make_payment_configs(event)
+    volunteer = make_user(role=User.Role.VOLUNTEER)
+
+    register = as_user(volunteer).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+    assert register.status_code == 403
+
+    leader = make_user()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event), format="json"
+    )
+    join = as_user(volunteer).post(
+        f"/api/v1/teams/{data(created)['id']}/join-requests", {}, format="json"
+    )
+    assert join.status_code == 403
 
 
 def test_pair_registration_requires_second_member_email():
@@ -160,6 +196,10 @@ def test_join_request_acceptance_fills_solo_team_and_creates_joiner_payment():
         user=requester,
         payment_type=PaymentConfig.PaymentType.JOINER,
     ).exists()
+    assert (
+        MemberPayment.objects.get(team=team, user=leader).payment_type
+        == PaymentConfig.PaymentType.PAIR_TOTAL
+    )
     assert configs["JOINER"].payment_type == PaymentConfig.PaymentType.JOINER
 
 
