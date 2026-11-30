@@ -47,12 +47,25 @@ connect();
 })();
 var OdynCode = (() => {
   // odyn:/utils/config.js
-  gsap.registerPlugin(CustomEase);
-  CustomEase.create("ease-fade", "0.25, 0.1, 0.25, 1");
-  CustomEase.create("ease-transition", "0.22, 1, 0.298, 0.955");
-  CustomEase.create("ease-parallax", "0.73, 0.05, 0.112, 1");
-  CustomEase.create("ease-in-out", "0.6738, 0, 0, 1");
-  CustomEase.create("ease-menu", "0.76, 0, 0.24, 1");
+  if (typeof CustomEase === "undefined" && typeof window !== "undefined") {
+    window.CustomEase = {
+      create: function(name, ease) {
+        return function(progress) { return progress; };
+      }
+    };
+  }
+  if (typeof gsap !== "undefined" && typeof CustomEase !== "undefined") {
+    try { gsap.registerPlugin(CustomEase); } catch (e) {}
+  }
+  if (typeof CustomEase !== "undefined" && typeof CustomEase.create === "function") {
+    try {
+      CustomEase.create("ease-fade", "0.25, 0.1, 0.25, 1");
+      CustomEase.create("ease-transition", "0.22, 1, 0.298, 0.955");
+      CustomEase.create("ease-parallax", "0.73, 0.05, 0.112, 1");
+      CustomEase.create("ease-in-out", "0.6738, 0, 0, 1");
+      CustomEase.create("ease-menu", "0.76, 0, 0.24, 1");
+    } catch (e) {}
+  }
   var TIMING = {
     offset: 375,
     fast: 0.3,
