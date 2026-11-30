@@ -125,9 +125,7 @@ export default function NotFound() {
         {/* Right: Register Button */}
         <div>
           <Link
-            href="https://tally.so/r/w42bBq"
-            target="_blank"
-            rel="noopener noreferrer"
+            href="/"
             className={styles.registerBtn}
           >
             <span>Register NOW</span>

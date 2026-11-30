@@ -1,13 +1,13 @@
 /* ==========================================================================
    Preloader Component Styles
-   Theme: Shortscut Brand (Warm off-white, Vivid Orange #ff4500, Charcoal Black #131313)
+   Theme: Shortscut Brand (Warm off-white #fefcf6, Vivid Orange #ff4500, Charcoal Black #131313)
    ========================================================================== */
 
 /* 1. Fullscreen Container & Transitions */
 .preloaderOverlay {
   position: fixed;
   inset: 0;
-  z-index: 999999;
+  z-index: 9999999;
   background-color: #fefcf6;
   color: #161716;
   display: flex;
@@ -18,12 +18,12 @@
   overflow: hidden;
   user-select: none;
   transform-origin: center center;
-  transition: opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .zoomOutStage {
-  opacity: 0;
-  pointer-events: none;
+  /* Keep background visible during mascot zoom-in */
+  opacity: 1;
 }
 
 .fadeOut {
@@ -38,6 +38,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  z-index: 2;
+  transition: opacity 0.3s ease-out, transform 0.3s ease-out;
 }
 
 .brandGroup {
@@ -112,13 +114,13 @@
   align-items: center;
   user-select: none;
   transform-origin: center center;
-  transition: transform 1.6s cubic-bezier(0.25, 0.1, 0.25, 1),
-              opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 1.2s cubic-bezier(0.25, 0.1, 0.25, 1),
+              opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .mascotZoom1200 {
-  /* Ultra-high velocity cinematic zoom (scale 18 = ~7500px) with crystal clear sharpness */
-  transform: scale(18);
+  /* High velocity cinematic zoom with fade out */
+  transform: scale(22);
   opacity: 0;
 }
 

@@ -47,7 +47,7 @@ export default function Footer() {
 
             <div className="flex flex-wrap items-center gap-6">
               <Link
-                href="/work-with-us"
+                href="/register"
                 className="inline-flex items-center gap-2 bg-[#ff4500] text-white px-7 py-4 rounded font-bold text-lg hover:bg-white hover:text-[#161716] transition-all"
               >
                 <span>Register NOW</span>
