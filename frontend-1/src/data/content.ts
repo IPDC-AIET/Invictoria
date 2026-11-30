@@ -54,8 +54,8 @@ export const SITE_METADATA = {
   timezone: "GMT+5:30",
   socials: {
     x: "https://x.com/shortscut",
-    instagram: "https://www.instagram.com/shortscut.co/",
-    linkedin: "https://www.linkedin.com/company/shortscut/",
+    instagram: "https://www.instagram.com/invictus.devs",
+    linkedin: "https://www.linkedin.com/in/invictus-project-devlopment-288020449?utm_source=share_via&utm_content=profile&utm_medium=member_android",
   },
   logo: {
     mark: "https://cdn.prod.website-files.com/6a4dd6efc88389b48f5bdd17/6a851d167f3a6e12e2431d0b_Favicon%20White.png",
