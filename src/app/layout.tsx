@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -26,6 +25,44 @@ export default function RootLayout({
           href="https://cdn.prod.website-files.com/6a4dd6efc88389b48f5bdd17/css/shortscut-staging.webflow.shared.3a3ba6809.min.css"
         />
         <link rel="stylesheet" href="/shortscut-embeds.css" />
+
+        {/* Global page transitions, GSAP & ScrollTrigger.
+            Use native deferred scripts instead of next/script's
+            "beforeInteractive" strategy: Next 16 renders that strategy as
+            inline React <script> elements, which React 19 warns about and
+            never executes during client rendering. Deferred scripts in the
+            document head keep the required execution order. */}
+        <script src="https://cdn.jsdelivr.net/npm/@barba/core" defer />
+        <script
+          src="https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.dc5e7f18c8.js?site=6a4dd6efc88389b48f5bdd17"
+          defer
+        />
+        <script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/gsap.min.js"
+          defer
+        />
+        <script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/ScrollTrigger.min.js"
+          defer
+        />
+        <script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/SplitText.min.js"
+          defer
+        />
+        <script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/CustomEase.min.js"
+          defer
+        />
+        <script
+          src="https://cdn.prod.website-files.com/gsap/3.15.0/Flip.min.js"
+          defer
+        />
+        <script
+          src="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js"
+          defer
+        />
+        <script src="/odyn-bundle.js" defer />
+        <script src="/shortscut-init.js" defer />
       </head>
       <body
         className="body"
@@ -34,48 +71,6 @@ export default function RootLayout({
         data-scroll-time="0"
       >
         {children}
-
-        {/* Global page transitions, GSAP & ScrollTrigger */}
-        <Script
-          src="https://cdn.jsdelivr.net/npm/@barba/core"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.dc5e7f18c8.js?site=6a4dd6efc88389b48f5bdd17"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://cdn.prod.website-files.com/gsap/3.15.0/gsap.min.js"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://cdn.prod.website-files.com/gsap/3.15.0/ScrollTrigger.min.js"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://cdn.prod.website-files.com/gsap/3.15.0/SplitText.min.js"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://cdn.prod.website-files.com/gsap/3.15.0/CustomEase.min.js"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://cdn.prod.website-files.com/gsap/3.15.0/Flip.min.js"
-          strategy="beforeInteractive"
-        />
-        <Script
-          src="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js"
-          strategy="afterInteractive"
-        />
-        <Script
-          src="/odyn-bundle.js"
-          strategy="afterInteractive"
-        />
-        <Script
-          src="/shortscut-init.js"
-          strategy="afterInteractive"
-        />
       </body>
     </html>
   );
