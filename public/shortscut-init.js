@@ -224,6 +224,72 @@
     window.addEventListener("popstate", updateCurrentLink);
   }
 
+
+  // Real-time IST Clock & Date Synchronizer
+  function initISTLiveClock() {
+    const TZ = "Asia/Kolkata";
+    function updateClock() {
+      const now = new Date();
+      // Digital time
+      const timeStr = now.toLocaleTimeString("en-US", {
+        timeZone: TZ,
+        hour12: true,
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      const period = timeStr.match(/AM|PM/i)?.[0] || "";
+      const timeNum = timeStr.replace(/[\s\u202f]*(AM|PM)/i, "").trim();
+      const [hh, mm] = timeNum.split(":");
+
+      document.querySelectorAll("[data-footer-time]").forEach(el => {
+        el.innerHTML = ${hh}<span class="blinking-colon">:</span><span class="footer_time_period"></span>;
+      });
+
+      // Digital date
+      const dayName = now.toLocaleDateString("en-US", { weekday: "long", timeZone: TZ });
+      const monthName = now.toLocaleDateString("en-US", { month: "short", timeZone: TZ });
+      const dayNum = now.toLocaleDateString("en-US", { day: "numeric", timeZone: TZ });
+      const dateStr = ${dayName},   (GMT+05:30);
+
+      document.querySelectorAll("[data-footer-date]").forEach(el => {
+        el.textContent = dateStr;
+      });
+
+      // Analog clock hands
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: TZ,
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+        hour12: false
+      }).formatToParts(now);
+
+      const pObj = Object.fromEntries(parts.map(p => [p.type, p.value]));
+      const h = Number(pObj.hour) % 12;
+      const m = Number(pObj.minute);
+      const s = Number(pObj.second);
+
+      const sDeg = s * 6;
+      const mDeg = m * 6 + s * 0.1;
+      const hDeg = h * 30 + m * 0.5;
+
+      document.querySelectorAll("[data-analog-clock-second]").forEach(el => {
+        el.style.transform = otate(deg);
+      });
+      document.querySelectorAll("[data-analog-clock-minute]").forEach(el => {
+        el.style.transform = otate(deg);
+      });
+      document.querySelectorAll("[data-analog-clock-hour]").forEach(el => {
+        el.style.transform = otate(deg);
+      });
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+  }
+
+  initISTLiveClock();
+
   function start() {
     initActiveNav();
     initSync();

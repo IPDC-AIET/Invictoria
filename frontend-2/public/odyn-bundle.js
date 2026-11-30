@@ -2163,14 +2163,14 @@ var OdynCode = (() => {
     container.querySelectorAll("[data-footer-year]").forEach((el) => {
       el.textContent = currentYear;
     });
-    const TZ = "America/Toronto";
+    const TZ = "Asia/Kolkata";
     function getVNDate() {
       return new Date((/* @__PURE__ */ new Date()).toLocaleString("en-US", { timeZone: TZ }));
     }
     function updateDate() {
       const footerDateElements = container.querySelectorAll("[data-footer-date]");
       if (!footerDateElements.length) return;
-      const now = getVNDate();
+      const now = /* @__PURE__ */ new Date();
       const dayName = now.toLocaleDateString("en-US", {
         weekday: "long",
         timeZone: TZ
@@ -2179,8 +2179,8 @@ var OdynCode = (() => {
         month: "short",
         timeZone: TZ
       });
-      const day = now.getDate();
-      const dateString = `${dayName}, ${monthAbbr} ${day} (GMT -04)`;
+      const day = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: TZ }).format(now);
+      const dateString = `${dayName}, ${monthAbbr} ${day} (UTC+05:30)`;
       footerDateElements.forEach((el) => {
         el.textContent = dateString;
       });
@@ -2193,7 +2193,7 @@ var OdynCode = (() => {
         hour12: true,
         hour: "2-digit",
         minute: "2-digit",
-        timeZone: "America/Toronto"
+        timeZone: TZ
       });
       const period = timeString.match(/AM|PM/)?.[0] ?? "";
       const timePart = timeString.replace(/[\s\u202f]*(AM|PM)/, "").trim();
@@ -2546,7 +2546,7 @@ var OdynCode = (() => {
   function initAnalogClock(container = document) {
     const clocks = container.querySelectorAll("[data-analog-clock-init]");
     if (!clocks.length) return;
-    const defaultTimezone = "America/Toronto";
+    const defaultTimezone = "Asia/Kolkata";
     clocks.forEach((clock) => {
       const timezone = clock.getAttribute("data-analog-clock-init") || defaultTimezone;
       const hourHand = clock.querySelector("[data-analog-clock-hour]");
