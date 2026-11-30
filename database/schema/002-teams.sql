@@ -1,4 +1,4 @@
--- DB2 · avin — strict 2-member teams + join requests. Apply after 001-topics-admin.sql.
+-- DB2 · avin -- strict 2-member teams + join requests. Apply after 001-topics-admin.sql.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'approval_status') THEN
     CREATE TYPE approval_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS teams (
   member_2_id uuid REFERENCES users(id) ON DELETE SET NULL,
   assigned_volunteer_id uuid REFERENCES users(id) ON DELETE SET NULL,
   approval_status approval_status NOT NULL DEFAULT 'PENDING',
-  reviewed_by uuid REFERENCES admins(id),
+  -- ON DELETE SET NULL: deleting the reviewing admin nullifies reviewed_by instead of
+  -- blocking the deletion. Aligns with Django on_delete=SET_NULL (audit 2.3).
+  reviewed_by uuid REFERENCES admins(id) ON DELETE SET NULL,
   reviewed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
