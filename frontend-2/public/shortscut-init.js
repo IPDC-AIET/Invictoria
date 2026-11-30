@@ -277,10 +277,10 @@
         el.style.transform = `rotate(${sDeg}deg)`;
       });
       document.querySelectorAll("[data-analog-clock-minute]").forEach(el => {
-        el.style.transform = `rotate(${sDeg}deg)`;
+        el.style.transform = `rotate(${mDeg}deg)`;
       });
       document.querySelectorAll("[data-analog-clock-hour]").forEach(el => {
-        el.style.transform = `rotate(${sDeg}deg)`;
+        el.style.transform = `rotate(${hDeg}deg)`;
       });
     }
 

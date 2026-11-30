@@ -7,11 +7,58 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE OR REPLACE FUNCTION invictoria_set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, public
 AS $$
 BEGIN
   NEW.updated_at = now();
   RETURN NEW;
 END;
+$$;
+
+-- Maintenance/maintainer-only escape hatch for migrations and the demo seed.
+-- A session must be a member of invictoria_maintainer AND explicitly set the
+-- GUC; the application role never is, so application writes cannot bypass the
+-- enforcement triggers added in migrations/006-canonical-platform.sql.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'invictoria_maintainer') THEN
+    CREATE ROLE invictoria_maintainer NOLOGIN;
+  END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+  NULL; -- Managed databases may forbid role creation; enforcement stays active.
+END
+$$;
+
+CREATE OR REPLACE FUNCTION invictoria_is_maintenance_write()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, public
+AS $$
+  SELECT current_setting('app.invictoria_system_write', true) = 'on'
+     AND to_regrole('invictoria_maintainer') IS NOT NULL
+     AND pg_has_role(session_user, to_regrole('invictoria_maintainer'), 'MEMBER');
+$$;
+
+-- Request-scoped actor identity. The backend must set exactly one of these
+-- GUCs from the verified JWT before writing; otherwise exact-score views fail
+-- closed and audit rows are recorded as unattributed SYSTEM writes.
+CREATE OR REPLACE FUNCTION invictoria_actor_admin_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, public
+AS $$
+  SELECT nullif(current_setting('app.actor_admin_id', true), '')::uuid;
+$$;
+
+CREATE OR REPLACE FUNCTION invictoria_actor_user_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SET search_path = pg_catalog, public
+AS $$
+  SELECT nullif(current_setting('app.actor_user_id', true), '')::uuid;
 $$;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -26,7 +73,8 @@ CREATE TABLE IF NOT EXISTS users (
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT users_role_check CHECK (role IN ('USER', 'PARTICIPANT', 'VOLUNTEER'))
+  CONSTRAINT users_role_check CHECK (role IN ('USER', 'PARTICIPANT', 'VOLUNTEER')),
+  CONSTRAINT users_password_hash_not_blank CHECK (btrim(password_hash) <> '')
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (lower(btrim(email)));
@@ -49,7 +97,14 @@ CREATE TABLE IF NOT EXISTS events (
   is_completed boolean NOT NULL DEFAULT false,
   currency varchar(3) NOT NULL DEFAULT 'INR',
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT events_date_order_check
+    CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at),
+  CONSTRAINT events_registration_deadline_check
+    CHECK (
+      registration_closes_at IS NULL OR starts_at IS NULL
+      OR registration_closes_at <= starts_at
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_timing
@@ -87,6 +142,7 @@ FOR EACH ROW EXECUTE FUNCTION invictoria_set_updated_at();
 CREATE OR REPLACE FUNCTION invictoria_seed_payment_config()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, public
 AS $$
 BEGIN
   INSERT INTO payment_config (event_id, payment_type, amount_paise, currency)

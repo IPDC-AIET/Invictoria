@@ -21,7 +21,11 @@ CREATE TABLE IF NOT EXISTS rounds (
   published_at timestamptz,
   is_scoring_open boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT rounds_date_order_check
+    CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at),
+  CONSTRAINT rounds_published_at_check
+    CHECK (status <> 'PUBLISHED' OR published_at IS NOT NULL)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_rounds_event_name
@@ -49,6 +53,8 @@ CREATE TABLE IF NOT EXISTS round_criteria (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_round_criteria_id_round
+  ON round_criteria (id, round_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_round_criteria_key
   ON round_criteria (round_id, lower(btrim(criterion_key)));
 CREATE INDEX IF NOT EXISTS idx_round_criteria_round
@@ -69,7 +75,13 @@ CREATE TABLE IF NOT EXISTS matches (
   winner_team_id uuid REFERENCES teams(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (team_a_id IS NULL OR team_b_id IS NULL OR team_a_id <> team_b_id)
+  CHECK (team_a_id IS NULL OR team_b_id IS NULL OR team_a_id <> team_b_id),
+  CONSTRAINT matches_winner_is_participant_check
+    CHECK (
+      winner_team_id IS NULL
+      OR winner_team_id = team_a_id
+      OR winner_team_id = team_b_id
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_matches_round ON matches (round_id);
