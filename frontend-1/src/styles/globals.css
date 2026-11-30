@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@import "./shortscut-original.css";
-@import "./shortscut-embeds.css";
+@import "./shortscut-original.css" layer(base);
+@import "./shortscut-embeds.css" layer(base);
 
 :root {
   --swatch--accent: #ff4500;
@@ -339,4 +339,25 @@ body[data-social-status="is-open"] {
 .react-fallback-page p {
   color: #817f79;
   margin: 0 0 28px;
+}
+
+/* Isolate dashboard UI from Webflow global typography trims and element defaults */
+.dashboard-root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dashboard-root :is(h1, h2, h3, h4, h5, h6, p)::before,
+.dashboard-root :is(h1, h2, h3, h4, h5, h6, p)::after {
+  content: none !important;
+  display: none !important;
+  margin-bottom: 0 !important;
+}
+
+.dashboard-root button {
+  cursor: pointer;
 }

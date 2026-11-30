@@ -1,5 +1,8 @@
 import { Navigate } from "react-router-dom";
+import { getAuthSession, getDashboardPathForRole } from "@/utils/auth";
 
 export default function DashboardIndexPage() {
-  return <Navigate to="/dashboard/super-admin" replace />;
+  const session = getAuthSession();
+  const target = getDashboardPathForRole(session?.user?.role);
+  return <Navigate to={target} replace />;
 }

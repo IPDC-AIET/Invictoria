@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 
-export type DashboardRole = "super-admin" | "admin" | "volunteer";
+export type DashboardRole = "user" | "super-admin" | "admin" | "volunteer";
 
 export type Trend = "up" | "down" | "flat";
 
@@ -22,6 +22,7 @@ export interface NavItem {
   href: string;
   icon: IconComponent;
   soon?: boolean;
+  badge?: number | string;
 }
 
 export interface StatCardData {

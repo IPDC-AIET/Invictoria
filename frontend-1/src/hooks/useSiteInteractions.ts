@@ -2,6 +2,12 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useNavAnimations } from "@/hooks/useNavAnimations";
+import {
+  AUTH_CHANGE_EVENT,
+  clearAuthSession,
+  getAuthSession,
+  getDashboardPathForRole,
+} from "@/utils/auth";
 
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
 
@@ -408,10 +414,97 @@ function useInternalLinks() {
   }, [navigate, pathname, search]);
 }
 
+function setButtonLabel(anchor: HTMLAnchorElement, label: string) {
+  const button097Labels = anchor.querySelectorAll<HTMLElement>(".button-097__text");
+  if (button097Labels.length > 0) {
+    button097Labels.forEach((node) => {
+      node.textContent = label;
+    });
+    return;
+  }
+
+  const button032Text = anchor.querySelector<HTMLElement>("[data-button-032-text]");
+  if (button032Text) {
+    // Clear split-char spans before useNavAnimations re-splits the updated text.
+    delete button032Text.dataset.navSplit;
+    button032Text.textContent = label;
+    return;
+  }
+
+  anchor.textContent = label;
+}
+
+function syncAuthLinks() {
+  const session = getAuthSession();
+  const dashboardPath = getDashboardPathForRole(session?.user?.role);
+
+  document
+    .querySelectorAll<HTMLAnchorElement>('a[href="/signin"], a[data-auth-link="signin"]')
+    .forEach((anchor) => {
+      if (!anchor.dataset.authLink) {
+        anchor.dataset.authLink = "signin";
+      }
+      if (session?.user) {
+        anchor.setAttribute("href", dashboardPath);
+        setButtonLabel(anchor, "Dashboard");
+      } else {
+        anchor.setAttribute("href", "/signin");
+        setButtonLabel(anchor, "Sign In");
+      }
+    });
+
+  document
+    .querySelectorAll<HTMLAnchorElement>('a[href="/register"], a[data-auth-link="register"]')
+    .forEach((anchor) => {
+      if (!anchor.dataset.authLink) {
+        anchor.dataset.authLink = "register";
+      }
+      const inNavbar = !!anchor.closest(".navbar_cta_wrap");
+      if (session?.user) {
+        anchor.setAttribute("href", inNavbar ? "#signout" : dashboardPath);
+        setButtonLabel(anchor, inNavbar ? "Sign Out" : "Dashboard");
+      } else {
+        anchor.setAttribute("href", "/register");
+        setButtonLabel(anchor, "Register NOW");
+      }
+    });
+}
+
+function useAuthNavSync() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    syncAuthLinks();
+
+    const handleAuthChange = () => syncAuthLinks();
+    const handleSignOutClick = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>(
+        'a[href="#signout"]'
+      );
+      if (!anchor) return;
+      event.preventDefault();
+      clearAuthSession();
+      navigate("/signin");
+    };
+
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+    window.addEventListener("storage", handleAuthChange);
+    document.addEventListener("click", handleSignOutClick);
+
+    return () => {
+      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+      window.removeEventListener("storage", handleAuthChange);
+      document.removeEventListener("click", handleSignOutClick);
+    };
+  }, [pathname, navigate]);
+}
+
 export function useSiteInteractions() {
   useLiveClock();
   useActiveNav();
   useMenu();
+  useAuthNavSync();
   useNavAnimations();
   useHeroCycle();
   useHomeProjectSync();

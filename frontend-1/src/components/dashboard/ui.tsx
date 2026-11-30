@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
+import { useDashboardSearch } from "./searchContext";
 import type {
   ActivityItem,
   NoteItem,
@@ -123,7 +124,23 @@ export function DataTable({
   columns: string[];
   rows: TableRow[];
 }) {
-  const hasStatus = rows.some((row) => row.status);
+  const query = useDashboardSearch().trim().toLowerCase();
+  const filteredRows = query
+    ? rows.filter(
+        (row) =>
+          row.cells.some((cell) => cell.toLowerCase().includes(query)) ||
+          (row.status?.label.toLowerCase().includes(query) ?? false)
+      )
+    : rows;
+  const hasStatus = filteredRows.some((row) => row.status);
+
+  if (filteredRows.length === 0) {
+    return (
+      <p className="py-6 text-center text-xs text-[#817f79]">
+        No matching records found for “{query}”.
+      </p>
+    );
+  }
 
   return (
     <div className="-mx-2 overflow-x-auto px-2">
@@ -146,7 +163,7 @@ export function DataTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {filteredRows.map((row) => (
             <tr
               key={row.id}
               className="border-b border-[#161716]/5 transition-colors last:border-0 hover:bg-[#fafafa]"

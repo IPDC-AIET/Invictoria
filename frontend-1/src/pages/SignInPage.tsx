@@ -1,18 +1,45 @@
-"use client";
-
 import React, { useState } from "react";
-import Link from "next/link";
-import styles from "./signin.module.css";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { EMAIL_PATTERN, EMAIL_TITLE, isValidEmail } from "@/utils/validation";
+import { getAuthSession, getDashboardPathForRole, loginAccount } from "@/utils/auth";
+import styles from "./SignInPage.module.css";
 
 export default function SignInPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const existingSession = getAuthSession();
+  const registeredEmail =
+    (location.state as { registeredEmail?: string } | null)?.registeredEmail ?? "";
+
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(registeredEmail);
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  if (existingSession?.user) {
+    return <Navigate to={getDashboardPathForRole(existingSession.user.role)} replace />;
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Sign in attempt with:", { email, rememberMe });
+    if (!isValidEmail(email)) {
+      setError("Please enter a valid email address (e.g. abcd@gmail.com).");
+      return;
+    }
+
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const session = await loginAccount({ email, password, rememberMe });
+      navigate(session.redirectTo, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const marqueeWords = [
@@ -40,7 +67,7 @@ export default function SignInPage() {
       {/* 1. Header / Navigation */}
       <header className={styles.header}>
         {/* Left: IPDC Logo */}
-        <Link href="/" className={styles.logoWrap}>
+        <Link to="/" className={styles.logoWrap}>
           <img
             src="/logo.png"
             alt="IPDC Logo"
@@ -67,28 +94,23 @@ export default function SignInPage() {
 
         {/* Center: Navigation Links */}
         <nav className={styles.nav}>
-          <Link href="/" className={styles.navLink}>
+          <Link to="/" className={styles.navLink}>
             Home
           </Link>
-          <Link href="/timeline" className={styles.navLink}>
+          <Link to="/timeline" className={styles.navLink}>
             Timeline
           </Link>
-          <Link href="/about" className={styles.navLink}>
+          <Link to="/about" className={styles.navLink}>
             About
           </Link>
-          <Link href="/leaderboard" className={styles.navLink}>
+          <Link to="/leaderboard" className={styles.navLink}>
             Leaderboard
           </Link>
         </nav>
 
         {/* Right: Register Button with Orange/Coral Dot */}
         <div>
-          <Link
-            href="https://tally.so/r/w42bBq"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.registerBtn}
-          >
+          <Link to="/register" className={styles.registerBtn}>
             <span>Register NOW</span>
             <span className={styles.registerDot} />
           </Link>
@@ -139,6 +161,24 @@ export default function SignInPage() {
               Enter your details to access your account.
             </p>
 
+            {registeredEmail && !error && (
+              <p
+                role="status"
+                style={{
+                  color: "#166534",
+                  backgroundColor: "#f0fdf4",
+                  border: "1px solid #bbf7d0",
+                  borderRadius: "12px",
+                  padding: "10px 14px",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  marginBottom: "16px",
+                }}
+              >
+                Account created! Enter your password to sign in.
+              </p>
+            )}
+
             <form onSubmit={handleSubmit}>
               {/* Email Field */}
               <div className={styles.fieldGroup}>
@@ -159,9 +199,14 @@ export default function SignInPage() {
                   <input
                     type="email"
                     required
+                    pattern={EMAIL_PATTERN}
+                    title={EMAIL_TITLE}
                     placeholder="you@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError("");
+                    }}
                     className={styles.input}
                   />
                 </div>
@@ -241,14 +286,30 @@ export default function SignInPage() {
                   />
                   <span>Remember me</span>
                 </label>
-                <Link href="/forgot-password" className={styles.forgotLink}>
+                <Link to="/forgot-password" className={styles.forgotLink}>
                   Forgot password?
                 </Link>
               </div>
 
+              {error && (
+                <p
+                  role="alert"
+                  aria-live="polite"
+                  style={{
+                    color: "#ba1a1a",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    marginTop: "12px",
+                    marginBottom: 0,
+                  }}
+                >
+                  {error}
+                </p>
+              )}
+
               {/* Submit Button */}
-              <button type="submit" className={styles.submitBtn}>
-                <span>Sign In</span>
+              <button type="submit" disabled={isLoading} className={styles.submitBtn}>
+                <span>{isLoading ? "Signing In..." : "Sign In"}</span>
                 <span className={styles.submitArrow}>→</span>
               </button>
             </form>
@@ -292,7 +353,7 @@ export default function SignInPage() {
             {/* Switch to Register */}
             <p className={styles.registerText}>
               Don’t have an account?{" "}
-              <Link href="https://tally.so/r/w42bBq" className={styles.registerLink}>
+              <Link to="/register" className={styles.registerLink}>
                 Register now
               </Link>
             </p>

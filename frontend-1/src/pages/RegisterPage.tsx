@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 
 
 import {
@@ -14,6 +14,20 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
+import {
+  EMAIL_PATTERN,
+  EMAIL_TITLE,
+  PHONE_PATTERN,
+  PHONE_TITLE,
+  isValidEmail,
+  isValidPhone,
+  sanitizePhoneInput,
+} from "@/utils/validation";
+import {
+  getAuthSession,
+  getDashboardPathForRole,
+  registerAccount,
+} from "@/utils/auth";
 import styles from "./RegisterPage.module.css";
 
 type FormState = {
@@ -46,6 +60,10 @@ type FieldProps = {
   type?: string;
   autoComplete?: string;
   minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  title?: string;
 };
 
 function Field({
@@ -58,6 +76,10 @@ function Field({
   type = "text",
   autoComplete,
   minLength,
+  maxLength,
+  pattern,
+  inputMode,
+  title,
 }: FieldProps) {
   return (
     <div className={styles.field}>
@@ -72,6 +94,10 @@ function Field({
           type={type}
           required
           minLength={minLength}
+          maxLength={maxLength}
+          pattern={pattern}
+          inputMode={inputMode}
+          title={title}
           autoComplete={autoComplete}
           value={value}
           onChange={onChange}
@@ -85,19 +111,38 @@ function Field({
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const existingSession = getAuthSession();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
+  if (existingSession?.user) {
+    return <Navigate to={getDashboardPathForRole(existingSession.user.role)} replace />;
+  }
+
   const updateField = (key: keyof FormState) => (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
-    setForm((previous) => ({ ...previous, [key]: event.target.value }));
+    const nextValue =
+      key === "contactNumber"
+        ? sanitizePhoneInput(event.target.value)
+        : event.target.value;
+    setForm((previous) => ({ ...previous, [key]: nextValue }));
     setError("");
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (!isValidEmail(form.email)) {
+      setError("Please enter a valid email address (e.g. abcd@gmail.com).");
+      return;
+    }
+
+    if (!isValidPhone(form.contactNumber)) {
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
 
     if (form.password !== form.confirmPassword) {
       setError("Passwords do not match.");
@@ -105,12 +150,23 @@ export default function RegisterPage() {
     }
 
     setIsLoading(true);
+    setError("");
 
-    // UI-only for now. Replace with POST /api/v1/auth/register when API wiring is enabled.
-    setTimeout(() => {
+    try {
+      await registerAccount({
+        fullName: form.fullName,
+        email: form.email,
+        usn: form.usn,
+        department: form.department,
+        contactNumber: form.contactNumber,
+        password: form.password,
+      });
+      navigate("/signin", { state: { registeredEmail: form.email.trim() } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create account.");
+    } finally {
       setIsLoading(false);
-      navigate("/signin");
-    }, 600);
+    }
   };
 
   return (
@@ -190,6 +246,8 @@ export default function RegisterPage() {
               onChange={updateField("email")}
               icon={<Mail />}
               autoComplete="email"
+              pattern={EMAIL_PATTERN}
+              title={EMAIL_TITLE}
             />
 
             <div className={styles.row}>
@@ -211,6 +269,11 @@ export default function RegisterPage() {
                 onChange={updateField("contactNumber")}
                 icon={<Phone />}
                 autoComplete="tel"
+                minLength={10}
+                maxLength={10}
+                pattern={PHONE_PATTERN}
+                inputMode="numeric"
+                title={PHONE_TITLE}
               />
             </div>
 

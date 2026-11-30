@@ -9,6 +9,7 @@ import {
   Settings,
   ShieldCheck,
   Trophy,
+  User,
   UserCog,
   Users,
   UsersRound,
@@ -63,6 +64,15 @@ export const ROLE_META: Record<
     notifications: number;
   }
 > = {
+  user: {
+    label: "Participant",
+    eyebrow: "Participant portal · IPDC 2026",
+    title: "Welcome back",
+    subtitle:
+      "Review your registration profile, check team status, and follow upcoming competition rounds.",
+    initials: "US",
+    notifications: 2,
+  },
   "super-admin": {
     label: "Super Admin",
     eyebrow: "Platform control · All events",
@@ -93,6 +103,13 @@ export const ROLE_META: Record<
 };
 
 export const NAV_ITEMS: Record<DashboardRole, NavItem[]> = {
+  user: [
+    { label: "Overview", href: "#overview", icon: LayoutDashboard },
+    { label: "My profile", href: "#profile", icon: User },
+    { label: "Team & payment", href: "#team", icon: UsersRound },
+    { label: "Schedule", href: "#schedule", icon: CalendarDays },
+    { label: "Announcements", href: "#announcements", icon: Megaphone, badge: 2 },
+  ],
   "super-admin": [
     { label: "Overview", href: "#overview", icon: LayoutDashboard },
     { label: "Users", href: "#users", icon: Users },

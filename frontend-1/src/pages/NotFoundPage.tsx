@@ -2,9 +2,15 @@
 
 import React from "react";
 import { Link } from "react-router-dom";
+import { getAuthSession, getDashboardPathForRole } from "@/utils/auth";
 import styles from "./NotFoundPage.module.css";
 
 export default function NotFound() {
+  const session = getAuthSession();
+  const ctaPath = session?.user
+    ? getDashboardPathForRole(session.user.role)
+    : "/register";
+  const ctaLabel = session?.user ? "Dashboard" : "Register NOW";
   return (
     <div className={styles.pageContainer}>
       {/* Subtle Background Decorative Contour Curves */}
@@ -122,13 +128,13 @@ export default function NotFound() {
           </Link>
         </nav>
 
-        {/* Right: Register Button */}
+        {/* Right: Dashboard / Register Button */}
         <div>
           <Link
-            to="/"
+            to={ctaPath}
             className={styles.registerBtn}
           >
-            <span>Register NOW</span>
+            <span>{ctaLabel}</span>
             <span className={styles.registerDot} />
           </Link>
         </div>
