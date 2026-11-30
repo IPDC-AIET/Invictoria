@@ -4,11 +4,13 @@ body {
   }
 
 /* =======================================================
-   LEADERBOARD COMING SOON PAGE
+   LEADERBOARD & TIMELINE PAGES
    ======================================================= */
 
 [data-barba-namespace="leaderboard"],
-.page_wrap[data-barba-namespace="leaderboard"] {
+.page_wrap[data-barba-namespace="leaderboard"],
+[data-barba-namespace="timeline"],
+.page_wrap[data-barba-namespace="timeline"] {
   background-color: #fefcf6 !important;
 }
 
