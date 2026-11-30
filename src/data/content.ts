@@ -65,7 +65,7 @@ export const SITE_METADATA = {
 
 export const NAV_LINKS = [
   { label: "Home", href: "/" },
-  { label: "Timeline", href: "/#timeline" },
+  { label: "Timeline", href: "/timeline" },
   { label: "About", href: "/about" },
   { label: "Leaderboard", href: "/leaderboard" },
 ];
