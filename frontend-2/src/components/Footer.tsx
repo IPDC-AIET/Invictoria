@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ArrowUp } from "lucide-react";
-import { SITE_METADATA, NAV_LINKS } from "@/data/content";
+import { SITE_METADATA } from "@/data/content";
 
 export default function Footer() {
   const [localTime, setLocalTime] = useState("");
@@ -68,7 +68,7 @@ export default function Footer() {
         </div>
 
         {/* Middle Footer Columns */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 pb-16 border-b border-[#fefcf6]/10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-12 pb-16 border-b border-[#fefcf6]/10">
           {/* Col 1: Brand Info */}
           <div className="md:col-span-1">
             <div className="flex items-center gap-2 text-2xl font-bold text-white mb-4">
@@ -79,34 +79,7 @@ export default function Footer() {
             </p>
           </div>
 
-          {/* Col 2: Navigation */}
-          <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
-              Navigation
-            </div>
-            <ul className="space-y-2.5">
-              {NAV_LINKS.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-              <li>
-                <Link
-                  href="/work-with-us"
-                  className="text-sm font-semibold text-[#ff4500] hover:underline"
-                >
-                  Work with us →
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 3: Socials */}
+          {/* Col 2: Socials */}
           <div>
             <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
               Socials
