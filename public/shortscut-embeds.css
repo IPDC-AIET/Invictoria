@@ -4,6 +4,21 @@ body {
   }
 
 /* =======================================================
+   LEADERBOARD & TIMELINE PAGES
+   ======================================================= */
+
+[data-barba-namespace="leaderboard"],
+.page_wrap[data-barba-namespace="leaderboard"],
+[data-barba-namespace="timeline"],
+.page_wrap[data-barba-namespace="timeline"] {
+  background-color: #fefcf6 !important;
+}
+
+[data-barba-namespace="leaderboard"] .page_main {
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 69, 0, 0.12) 0%, rgba(254, 252, 246, 0) 65%), #fefcf6 !important;
+}
+
+/* =======================================================
    INFINITE MARQUEE LOOP — Values Text Strip
    ======================================================= */
 
