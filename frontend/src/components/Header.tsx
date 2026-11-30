@@ -8,20 +8,20 @@ import { NAV_LINKS, SITE_METADATA } from "@/data/content";
 export default function Header() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [torontoTime, setTorontoTime] = useState("");
+  const [localTime, setLocalTime] = useState("");
 
-  // Update Toronto Time display matching live reference
+  // Update Local Time display matching live reference
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
       const options: Intl.DateTimeFormatOptions = {
-        timeZone: "America/Toronto",
+        timeZone: "Asia/Kolkata",
         hour: "numeric",
         minute: "2-digit",
         hour12: true,
       };
       const timeStr = new Intl.DateTimeFormat("en-US", options).format(now);
-      setTorontoTime(timeStr);
+      setLocalTime(timeStr);
     };
     updateTime();
     const interval = setInterval(updateTime, 1000);
@@ -40,10 +40,10 @@ export default function Header() {
             <img src="/logo.png" alt="Logo" className="h-9 w-auto object-contain" />
           </Link>
 
-          {/* Toronto live time indicator */}
+          {/* Live time indicator */}
           <div className="hidden lg:flex items-center gap-2 text-xs font-mono text-[#817f79] pl-3 border-l border-[#161716]/10">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Toronto {torontoTime || "EST"}</span>
+            <span>Mijar {localTime || "IST"}</span>
           </div>
         </div>
 
@@ -76,10 +76,10 @@ export default function Header() {
         {/* Right: CTA & Mobile Toggle */}
         <div className="flex items-center gap-3">
           <Link
-            href="/work-with-us"
+            href="/register"
             className="btn-primary text-sm font-bold px-4 py-2 h-10 shadow-none hover:bg-[#ff4500] hover:text-white"
           >
-            Start a project
+            Register NOW
           </Link>
 
           {/* Mobile hamburger button */}
@@ -136,7 +136,7 @@ export default function Header() {
 
           <div className="pt-4 border-t border-[#161716]/10 flex flex-col gap-3">
             <div className="text-xs font-mono text-[#817f79]">
-              Toronto, Canada ({torontoTime || "GMT-4"})
+              Alva's (AIET), Mijar, Moodbidri ({localTime || "GMT+5:30"})
             </div>
             <div className="flex gap-4 text-sm font-semibold text-[#161716]/70">
               <a href={SITE_METADATA.socials.x} target="_blank" rel="noreferrer" className="hover:text-[#ff4500]">X</a>

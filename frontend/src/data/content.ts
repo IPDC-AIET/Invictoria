@@ -48,10 +48,10 @@ export const SITE_METADATA = {
   tagline: "We create videos people want to watch",
   subheadline: "Helping companies go viral, without getting lucky.",
   metricsHighlight: "Over 4 billion organic views generated since 2023",
-  email: "info@shortscut.com",
+  email: "invictusgrig@aiet.org.in",
   inquiryFormUrl: "/404",
-  location: "Toronto, Canada",
-  timezone: "GMT-4",
+  location: "Alva's (AIET), Mijar, Moodbidri",
+  timezone: "GMT+5:30",
   socials: {
     x: "https://x.com/shortscut",
     instagram: "https://www.instagram.com/shortscut.co/",

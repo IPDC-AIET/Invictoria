@@ -2,8 +2,8 @@
 -- Unique and filtering indexes for the canonical schema are created in 006.
 -- This file contains only maintenance/index work that is safe to run last.
 
-CREATE INDEX IF NOT EXISTS idx_announcements_status_published
-  ON announcements (status, published_at DESC);
+-- idx_announcements_status_published is already created in
+-- schema/002-announcements.sql; do not redefine it here.
 
 ANALYZE users;
 ANALYZE admins;
