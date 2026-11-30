@@ -19,6 +19,8 @@
 
   --easing--default: cubic-bezier(0.16, 1, 0.3, 1);
   --easing--bounce: cubic-bezier(0.625, 0.05, 0, 1);
+  --easing--menu: cubic-bezier(0.76, 0, 0.24, 1);
+  --easing--transition: cubic-bezier(0.22, 1, 0.298, 0.955);
 }
 
 * {
@@ -192,15 +194,90 @@ body {
   cursor: pointer;
 }
 
+.navbar_bg {
+  transform-origin: top center;
+  transform: scaleY(1.07);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.536s var(--easing--transition),
+    opacity 0.214s linear,
+    visibility 0s linear 0.214s;
+}
+
+body[data-navbar-bg="visible"] .navbar_bg {
+  transform: scaleY(1);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 0.75s var(--easing--transition),
+    opacity 0.3s linear,
+    visibility 0s;
+}
+
 .menu_wrap {
   visibility: hidden;
   opacity: 0;
-  transition: opacity 300ms ease, visibility 300ms ease;
+  transition:
+    opacity 0.3s var(--easing--menu),
+    visibility 0s linear 0.3s;
 }
 
 body[data-navigation-status="is-active"] .menu_wrap {
   visibility: visible;
   opacity: 1;
+  transition:
+    opacity 0.3s var(--easing--menu),
+    visibility 0s;
+}
+
+.menu_links_li {
+  opacity: 0;
+  transform: translateY(80%) scale(0.97);
+  transform-origin: center center;
+  transition:
+    transform 1.075s var(--easing--transition),
+    opacity 0s linear;
+}
+
+body[data-navigation-status="is-active"] .menu_links_li {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    transform 1.075s var(--easing--transition) calc(var(--menu-index, 0) * 0.05s),
+    opacity 0s linear calc(var(--menu-index, 0) * 0.05s);
+}
+
+.menu_contain_bottom_wrap {
+  opacity: 0;
+  transform: translateX(-10%) scale(0.97);
+  transform-origin: left center;
+  transition:
+    transform 1.075s var(--easing--transition) 0.05s,
+    opacity 0s linear 0.05s;
+}
+
+body[data-navigation-status="is-active"] .menu_contain_bottom_wrap {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  transition:
+    transform 1.075s var(--easing--transition) 0.05s,
+    opacity 0s linear 0.05s;
+}
+
+body[data-navigation-status="is-closed"] .menu_links_li,
+body[data-navigation-status="is-closed"] .menu_contain_bottom_wrap {
+  transition-duration: 0s;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navbar_bg,
+  .menu_links_li,
+  .menu_contain_bottom_wrap {
+    transform: none;
+    transition: opacity 0.3s linear;
+  }
 }
 
 body[data-navigation-status="is-active"] {

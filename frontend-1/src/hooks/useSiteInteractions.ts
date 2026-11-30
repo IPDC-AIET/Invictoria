@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { useNavAnimations } from "@/hooks/useNavAnimations";
+
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
 
 function updateClock() {
@@ -410,6 +412,7 @@ export function useSiteInteractions() {
   useLiveClock();
   useActiveNav();
   useMenu();
+  useNavAnimations();
   useHeroCycle();
   useHomeProjectSync();
   useSocialModal();
