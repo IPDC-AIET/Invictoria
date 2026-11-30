@@ -135,9 +135,77 @@
     });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initSync);
-  } else {
+  // Standalone continuous infinite loop for the 3 hero headline images
+  function initHeroCycle() {
+    const inner = document.querySelector(".hero_home_contain_video [data-image-inner]") || document.querySelector(".hero_home_contain_video");
+    if (!inner) return;
+
+    const images = Array.from(inner.querySelectorAll(".u-hero-cycle"));
+    if (images.length < 2) return;
+
+    if (inner.dataset.cycleRunning === "true") return;
+    inner.dataset.cycleRunning = "true";
+
+    // Setup base styles for smooth transitions
+    images.forEach((img, idx) => {
+      img.style.position = "absolute";
+      img.style.inset = "0";
+      img.style.width = "100%";
+      img.style.height = "100%";
+      img.style.aspectRatio = "16 / 9";
+      img.style.objectFit = "cover";
+      img.style.objectPosition = "center";
+      img.style.borderRadius = "inherit";
+      img.style.transition = "opacity 0.85s ease-in-out";
+      img.style.willChange = "opacity";
+      img.style.transform = "none";
+
+      if (idx === 0) {
+        img.style.opacity = "1";
+        img.style.zIndex = "2";
+      } else {
+        img.style.opacity = "0";
+        img.style.zIndex = "1";
+      }
+    });
+
+    let activeIdx = 0;
+    const intervalMs = 2500;
+
+    function step() {
+      const prevIdx = activeIdx;
+      activeIdx = (activeIdx + 1) % images.length;
+
+      const prev = images[prevIdx];
+      const next = images[activeIdx];
+
+      next.style.zIndex = "2";
+      next.style.opacity = "1";
+
+      prev.style.zIndex = "1";
+      prev.style.opacity = "0";
+    }
+
+    let cycleTimer = setInterval(step, intervalMs);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearInterval(cycleTimer);
+      } else {
+        clearInterval(cycleTimer);
+        cycleTimer = setInterval(step, intervalMs);
+      }
+    });
+  }
+
+  function start() {
     initSync();
+    initHeroCycle();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
   }
 })();
