@@ -3,6 +3,91 @@ body {
     -moz-osx-font-smoothing: grayscale;
   }
 
+/* =======================================================
+   INFINITE MARQUEE LOOP — Values Text Strip
+   ======================================================= */
+
+@keyframes marquee-scroll-left {
+  0%   { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.hero_bottom_carousel {
+  width: 100% !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.hero_bottom_marquee[data-marquee-status="css-loop"] {
+  overflow: hidden !important;
+  position: relative !important;
+  width: 100% !important;
+  flex: 1 1 100% !important;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, black 6%, black 94%, transparent 100%);
+}
+
+.hero_bottom_marquee[data-marquee-status="css-loop"] .hero_bottom_scroll {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  width: max-content !important;
+  margin-left: 0 !important;
+  animation: marquee-scroll-left 28s linear infinite !important;
+  will-change: transform !important;
+}
+
+.hero_bottom_marquee[data-marquee-status="css-loop"] .hero_bottom_list {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-shrink: 0 !important;
+  align-items: center !important;
+  position: static !important;
+  transform: none !important;
+  gap: 0 !important;
+}
+
+.hero_bottom_marquee[data-marquee-status="css-loop"] .hero_bottom_item.marquee_word_item {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+  margin-right: 0 !important;
+  padding: 0.4rem 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+.marquee_word_text {
+  font-family: inherit;
+  font-size: clamp(1rem, 1.35vw, 1.35rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: #161716;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.marquee_word_dot {
+  display: inline-block;
+  margin: 0 clamp(0.75rem, 1.4vw, 1.4rem);
+  font-size: clamp(1.1rem, 1.5vw, 1.5rem);
+  font-weight: 600;
+  color: #ff4500;
+  line-height: 1;
+  user-select: none;
+}
+
+.hero_bottom_marquee[data-marquee-status="css-loop"]:hover .hero_bottom_scroll {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero_bottom_marquee[data-marquee-status="css-loop"] .hero_bottom_scroll {
+    animation: none !important;
+  }
+}
+
   .w-webflow-badge {
     display: none !important;
   }
