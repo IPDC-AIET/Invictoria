@@ -1,0 +1,265 @@
+@import "tailwindcss";
+@import "./shortscut-original.css";
+@import "./shortscut-embeds.css";
+
+:root {
+  --swatch--accent: #ff4500;
+  --swatch--dark: #161716;
+  --swatch--surface: #fefcf6;
+  --swatch--surface-container: #eae9e5;
+  --swatch--surface-low: #fafafa;
+  --swatch--surface-high: #dddddd;
+  --swatch--outline: #817f79;
+  --swatch--border: #cccccc;
+
+  --site--margin: 16px;
+  --site--gutter: 16px;
+  --site--column-count: 12;
+  --site--max-width: 940px;
+
+  --easing--default: cubic-bezier(0.16, 1, 0.3, 1);
+  --easing--bounce: cubic-bezier(0.625, 0.05, 0, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: #fefcf6;
+  color: #161716;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+::selection {
+  background: #ff4500;
+  color: #ffffff;
+}
+
+.u-text-display {
+  font-size: clamp(2.5rem, 7vw, 6.5rem);
+  line-height: 0.92;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.u-text-headline {
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  line-height: 0.95;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.u-text-title {
+  font-size: 1.5rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.u-text-body {
+  font-size: 1.09375rem;
+  line-height: 1.3125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 4px;
+  background-color: #eae9e5;
+  color: #161716;
+  font-size: 1.09375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  position: relative;
+  overflow: hidden;
+  transition: background-color 0.4s cubic-bezier(0.625, 0.05, 0, 1), color 0.2s ease, transform 0.15s ease;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.btn-primary:hover {
+  background-color: #ff4500;
+  color: #ffffff;
+}
+
+.btn-primary:active {
+  transform: scale(0.96);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 4px;
+  background-color: #fefcf6;
+  color: #161716;
+  font-size: 1.09375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background-color 0.3s ease, color 0.2s ease, border-color 0.2s ease;
+  cursor: pointer;
+  text-decoration: none;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.btn-secondary:hover {
+  background-color: #ff4500;
+  color: #ffffff;
+  border-color: #ff4500;
+}
+
+.tag-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: transparent;
+  border: 1px solid rgba(22, 23, 22, 0.15);
+  color: #161716;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tag-pill:hover {
+  background: #161716;
+  color: #fefcf6;
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 35s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* React-specific compatibility with the Webflow/GSAP implementations in frontend-2. */
+.static-page-root {
+  display: contents;
+}
+
+[data-filter-status="not-active"] {
+  display: none !important;
+}
+
+[data-filter-status="transition-out"] {
+  opacity: 0.35;
+  transition: opacity 300ms ease;
+}
+
+[data-filter-status="active"] {
+  opacity: 1;
+}
+
+[data-menu-btn] {
+  cursor: pointer;
+}
+
+.menu_wrap {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 300ms ease, visibility 300ms ease;
+}
+
+body[data-navigation-status="is-active"] .menu_wrap {
+  visibility: visible;
+  opacity: 1;
+}
+
+body[data-navigation-status="is-active"] {
+  overflow: hidden;
+}
+
+[data-modal-wrap] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease, visibility 300ms ease;
+}
+
+body[data-social-status="is-open"] [data-modal-wrap].is-active {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body[data-social-status="is-open"] {
+  overflow: hidden;
+}
+
+.blinking-colon {
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+.react-fallback-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 48px 24px;
+  background: #fefcf6;
+}
+
+.react-fallback-page__inner {
+  max-width: 560px;
+  text-align: center;
+}
+
+.react-fallback-page h1 {
+  font-size: clamp(2.5rem, 8vw, 5rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  margin: 0 0 16px;
+}
+
+.react-fallback-page p {
+  color: #817f79;
+  margin: 0 0 28px;
+}
