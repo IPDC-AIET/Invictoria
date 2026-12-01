@@ -46,8 +46,4 @@ next-env.d.ts
 
 frontend-1/node_modules/
 frontend-1/.next/
-frontend-2/*
-!frontend-2/public/
-frontend-2/public/*
-!frontend-2/public/not-found-content.html
 

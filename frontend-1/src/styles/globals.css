@@ -253,7 +253,7 @@ body {
   animation-play-state: paused;
 }
 
-/* React-specific compatibility with the Webflow/GSAP implementations in frontend-2. */
+/* React-specific compatibility with the original Webflow/GSAP behaviour. */
 .static-page-root {
   display: contents;
 }

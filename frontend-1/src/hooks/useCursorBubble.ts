@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
-// Mirrors dotIcons in frontend-2/public/odyn-bundle.js.
+// Mirrors the original Webflow cursor dot configuration.
 const DOT_PATTERNS: Record<string, string> = {
   arrow: "0000000,0000100,0000110,1111111,0000110,0000100,0000000",
   heart: "0110110,1111111,1111111,1111111,0111110,0011100,0001000",

@@ -52,7 +52,9 @@ export default function Preloader({ onComplete }: { onComplete?: () => void }) {
         if (typeof document !== "undefined" && document.fonts) {
           try {
             await document.fonts.ready;
-          } catch (_) {}
+          } catch {
+            /* ignore */
+          }
         }
 
         const images = Array.from(document.images || []);
@@ -70,7 +72,9 @@ export default function Preloader({ onComplete }: { onComplete?: () => void }) {
             new Promise((res) => setTimeout(res, 2000)),
           ]);
         }
-      } catch (_) {}
+      } catch {
+        /* ignore */
+      }
 
       assetsLoadedRef.current = true;
     };

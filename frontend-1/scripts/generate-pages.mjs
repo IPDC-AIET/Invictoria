@@ -8,7 +8,7 @@ const HTMLtoJSX = require("htmltojsx");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
-const sourceDir = path.resolve(root, "..", "frontend-2", "public");
+const sourceDir = path.join(root, "scripts", "html");
 const outputDir = path.join(root, "src", "pages", "generated");
 const dataDir = path.join(root, "src", "data");
 
@@ -38,6 +38,12 @@ function prepareHtml(html) {
         /href="\/social-content\/replit"/g,
         'href="#" aria-disabled="true" tabindex="-1" style="pointer-events:none;"'
       )
+      // The exported Webflow copy still carries the old November dates even
+      // though its weekday labels are for 4–5 December. Keep the canonical
+      // event dates here so regeneration cannot reintroduce the typo.
+      .replace(/Nov 4 &amp; 5, 2026/g, "Dec 4 &amp; 5, 2026")
+      .replace(/4th November 2026/g, "4th December 2026")
+      .replace(/5th November 2026/g, "5th December 2026")
       .trim()
   );
 }
@@ -78,7 +84,7 @@ for (const [sourceName, outputName, componentName] of pages) {
       : "";
 
   const contents = `/* eslint-disable */
-// Generated from frontend-2/public/${sourceName} by scripts/generate-pages.mjs.
+// Generated from scripts/html/${sourceName} by scripts/generate-pages.mjs.
 // Edit the source HTML, run npm run generate:pages, then review the diff.
 
 ${importLine}export default function ${componentName}() {
@@ -126,7 +132,7 @@ const launchesHtml = fs.readFileSync(path.join(sourceDir, "launches-content.html
 const launches = readLaunches(launchesHtml);
 fs.writeFileSync(
   path.join(dataDir, "launches.ts"),
-  `/* eslint-disable */\n// Generated from frontend-2/public/launches-content.html.\nexport interface Launch {\n  slug: string;\n  client: string;\n  title: string;\n  videoUrl: string;\n  posterUrl: string;\n}\n\nexport const LAUNCHES: Launch[] = ${JSON.stringify(launches, null, 2)};\n`,
+  `/* eslint-disable */\n// Generated from scripts/html/launches-content.html.\nexport interface Launch {\n  slug: string;\n  client: string;\n  title: string;\n  videoUrl: string;\n  posterUrl: string;\n}\n\nexport const LAUNCHES: Launch[] = ${JSON.stringify(launches, null, 2)};\n`,
   "utf8"
 );
 console.log(`generated ${path.relative(root, path.join(dataDir, "launches.ts"))} (${launches.length} launches)`);

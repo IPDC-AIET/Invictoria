@@ -6,9 +6,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 
-type Phase = "idle" | "covering" | "uncovering";
+type Phase = "idle" | "orange-in" | "black-in" | "covered" | "black-out";
 
 type TransitionOptions = {
   replace?: boolean;
@@ -25,20 +26,45 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
   isTransitioning: false,
 });
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const usePageTransition = () => useContext(PageTransitionContext);
+
+/**
+ * Two-layer cinematic wipe:
+ * orange enters from the left; when its leading edge hits 50vw the black layer
+ * starts from the same left edge and overtakes it. Once black fills the screen
+ * the route changes underneath, then black exits right to reveal the new page.
+ */
+const EASE: [number, number, number, number] = [0.76, 0, 0.24, 1];
+
+const OFFSCREEN_LEFT = -100;
+const HALF_VIEWPORT = -50;
+const COVERING = 0;
+const OFFSCREEN_RIGHT = 100;
+
+const ORANGE_DURATION_S = 0.95;
+const BLACK_DURATION_S = 0.95;
+const BLACK_EXIT_DURATION_S = 0.75;
+const HOLD_MS = 90;
+
+type AnimationHandle = { stop: () => void };
 
 export function PageTransitionOverlay({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
-  const location = useLocation();
 
-  // Phase states for Orange (Layer 1) and Black (Layer 2)
-  const [orangePhase, setOrangePhase] = useState<Phase>("idle");
-  const [blackPhase, setBlackPhase] = useState<Phase>("idle");
+  const [phase, setPhase] = useState<Phase>("idle");
 
-  const busyRef = useRef(false);
-  const revealStartedRef = useRef(false);
-  const pendingPathRef = useRef<string | null>(null);
+  const orangeX = useMotionValue(OFFSCREEN_LEFT);
+  const blackX = useMotionValue(OFFSCREEN_LEFT);
+  const orangeXPercent = useTransform(orangeX, (value) => `${value}%`);
+  const blackXPercent = useTransform(blackX, (value) => `${value}%`);
+
+  const orangeAnimationRef = useRef<AnimationHandle | null>(null);
+  const blackAnimationRef = useRef<AnimationHandle | null>(null);
   const timersRef = useRef<number[]>([]);
+  const frameRef = useRef<number | null>(null);
+  const busyRef = useRef(false);
+  const blackStartedRef = useRef(false);
 
   const addTimer = useCallback((callback: () => void, delay: number) => {
     const id = window.setTimeout(callback, delay);
@@ -51,23 +77,12 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     timersRef.current = [];
   }, []);
 
-  // Reveal the new page: orange slides out first, then the black layer follows.
-  const beginReveal = useCallback(() => {
-    if (!busyRef.current || revealStartedRef.current) return;
-
-    revealStartedRef.current = true;
-    pendingPathRef.current = null;
-
-    setOrangePhase("uncovering");
-    addTimer(() => setBlackPhase("uncovering"), 150);
-
-    addTimer(() => {
-      setOrangePhase("idle");
-      setBlackPhase("idle");
-      busyRef.current = false;
-      revealStartedRef.current = false;
-    }, 820);
-  }, [addTimer]);
+  const stopAnimations = useCallback(() => {
+    orangeAnimationRef.current?.stop();
+    blackAnimationRef.current?.stop();
+    orangeAnimationRef.current = null;
+    blackAnimationRef.current = null;
+  }, []);
 
   const transitionTo = useCallback(
     (to: string, options?: TransitionOptions) => {
@@ -103,45 +118,85 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
         return;
       }
 
+      clearTimers();
+      stopAnimations();
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+
       busyRef.current = true;
-      revealStartedRef.current = false;
-      pendingPathRef.current = `${url.pathname}${url.search}`;
+      blackStartedRef.current = false;
+      orangeX.set(OFFSCREEN_LEFT);
+      blackX.set(OFFSCREEN_LEFT);
+      setPhase("orange-in");
 
-      // 1. Orange curtain slides in from the left.
-      setOrangePhase("covering");
+      const startBlackLayer = () => {
+        if (blackStartedRef.current) return;
+        blackStartedRef.current = true;
+        setPhase("black-in");
 
-      // 2. Black curtain follows over the orange once it has mostly covered.
-      addTimer(() => setBlackPhase("covering"), 400);
+        blackAnimationRef.current = animate(blackX, COVERING, {
+          duration: BLACK_DURATION_S,
+          ease: EASE,
+          onComplete: () => {
+            // Black now fully covers the viewport. Swap the page while hidden,
+            // then park orange off-screen right before black peels away.
+            setPhase("covered");
+            navigate(nextPath, options);
+            window.scrollTo(0, 0);
+            orangeX.set(OFFSCREEN_RIGHT);
 
-      // 3. Navigate while the screen is fully covered.
-      addTimer(() => {
-        navigate(nextPath, options);
-        window.scrollTo(0, 0);
+            // Wait one paint so the new route is committed underneath.
+            frameRef.current = window.requestAnimationFrame(() => {
+              frameRef.current = null;
+              addTimer(() => {
+                setPhase("black-out");
+                blackAnimationRef.current = animate(blackX, OFFSCREEN_RIGHT, {
+                  duration: BLACK_EXIT_DURATION_S,
+                  ease: EASE,
+                  onComplete: () => {
+                    // Both layers are off-screen right; reset invisibly left.
+                    orangeX.set(OFFSCREEN_LEFT);
+                    blackX.set(OFFSCREEN_LEFT);
+                    setPhase("idle");
+                    busyRef.current = false;
+                    blackStartedRef.current = false;
+                    clearTimers();
+                  },
+                });
+              }, HOLD_MS);
+            });
+          },
+        });
+      };
 
-        // 4. Reveal once the new route has committed (the location effect
-        // below normally wins; this is a fallback).
-        addTimer(() => beginReveal(), 120);
-
-        // Safety net: never trap the page behind the curtain.
-        addTimer(() => beginReveal(), 2500);
-      }, 1050);
+      orangeAnimationRef.current = animate(orangeX, COVERING, {
+        duration: ORANGE_DURATION_S,
+        ease: EASE,
+        onUpdate: (latest) => {
+          if (!blackStartedRef.current && latest >= HALF_VIEWPORT) {
+            startBlackLayer();
+          }
+        },
+      });
     },
-    [addTimer, beginReveal, navigate]
+    [addTimer, blackX, clearTimers, navigate, orangeX, stopAnimations]
   );
 
-  // Reveal as soon as the destination route is on screen.
-  useEffect(() => {
-    if (pendingPathRef.current === null) return;
-    const current = `${location.pathname}${location.search}`;
-    if (current !== pendingPathRef.current) return;
+  useEffect(
+    () => () => {
+      stopAnimations();
+      clearTimers();
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    },
+    [clearTimers, stopAnimations]
+  );
 
-    const frame = window.requestAnimationFrame(() => beginReveal());
-    return () => window.cancelAnimationFrame(frame);
-  }, [beginReveal, location.pathname, location.search]);
-
-  useEffect(() => () => clearTimers(), [clearTimers]);
-
-  const isBusy = orangePhase !== "idle" || blackPhase !== "idle";
+  const isBusy = phase !== "idle";
 
   return (
     <PageTransitionContext.Provider
@@ -149,79 +204,31 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     >
       {children}
 
-      {/* Layer 1: Orange Curtain */}
-      <div
+      <motion.div
         aria-hidden="true"
+        data-page-transition-layer="orange"
+        className="fixed inset-0 will-change-transform"
         style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          width: "100vw",
-          height: "100vh",
-          backgroundColor: "#FF4500", // Invictoria Orange
+          x: orangeXPercent,
           zIndex: 99998,
-          pointerEvents: isBusy ? "all" : "none",
-          transform:
-            orangePhase === "idle"
-              ? "translateX(-101%)"
-              : orangePhase === "covering"
-              ? "translateX(0%)"
-              : "translateX(101%)",
-          transition:
-            orangePhase === "idle"
-              ? "none"
-              : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
-          willChange: "transform",
+          backgroundColor: "#FF4500",
+          pointerEvents: isBusy ? "auto" : "none",
+          touchAction: "none",
         }}
       />
 
-      {/* Layer 2: Black Curtain (slides over the orange layer) */}
-      <div
+      <motion.div
         aria-hidden="true"
+        data-page-transition-layer="black"
+        className="fixed inset-0 will-change-transform"
         style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          width: "100vw",
-          height: "100vh",
-          backgroundColor: "#161716", // Deep Black/Dark Charcoal
+          x: blackXPercent,
           zIndex: 99999,
-          pointerEvents: isBusy ? "all" : "none",
-          transform:
-            blackPhase === "idle"
-              ? "translateX(-101%)"
-              : blackPhase === "covering"
-              ? "translateX(0%)"
-              : "translateX(101%)",
-          transition:
-            blackPhase === "idle"
-              ? "none"
-              : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
-          willChange: "transform",
-          boxShadow: "0 0 50px rgba(0,0,0,0.5)",
+          backgroundColor: "#161716",
+          pointerEvents: isBusy ? "auto" : "none",
+          touchAction: "none",
         }}
-      >
-        {/* Brand wordmark shown while the black layer covers the screen */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: blackPhase === "covering" ? 1 : 0,
-            transition: "opacity 0.25s ease",
-            color: "#ffffff",
-            fontFamily: "sans-serif",
-            fontWeight: 800,
-            fontSize: "clamp(2rem, 5vw, 4rem)",
-            letterSpacing: "-0.04em",
-            userSelect: "none",
-          }}
-        >
-          INVICTORIA
-        </div>
-      </div>
+      />
     </PageTransitionContext.Provider>
   );
 }

@@ -105,7 +105,7 @@ python manage.py runserver --settings=config.settings.dev
 
 ## Rules for contributors
 
-- Never edit `frontend/`, `frontend-1/`, or `frontend-2/` from backend work.
+- Never edit `frontend/` or `frontend-1/` from backend work.
 - Do not reintroduce payment-gateway orders, webhooks, secrets, or paid WebSockets/Redis/Pusher.
 - Keep public leaderboard responses free of exact scores, feedback, and internal IDs beyond rank/team/status.
 - Add routes in the owning app first, then request registration in `api/v1/urls.py`.
