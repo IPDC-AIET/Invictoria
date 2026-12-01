@@ -42,7 +42,7 @@ $$;
 
 -- Request-scoped actor identity. The backend must set exactly one of these
 -- GUCs from the verified JWT before writing; otherwise exact-score views fail
--- closed and audit rows are recorded as unattributed SYSTEM writes.
+-- closed and audit rows are recorded as unattributed UNKNOWN writes.
 CREATE OR REPLACE FUNCTION invictoria_actor_admin_id()
 RETURNS uuid
 LANGUAGE sql

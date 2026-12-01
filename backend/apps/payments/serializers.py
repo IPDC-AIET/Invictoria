@@ -42,11 +42,21 @@ class PaymentConfigSerializer(serializers.ModelSerializer):
 class MemberPaymentSerializer(serializers.ModelSerializer):
     proof_url = serializers.SerializerMethodField()
     payment_type = serializers.CharField(read_only=True)
+    team_id = serializers.UUIDField(read_only=True)
+    user_id = serializers.UUIDField(read_only=True)
+    team_name = serializers.SerializerMethodField()
+    user_name = serializers.SerializerMethodField()
+    event_title = serializers.SerializerMethodField()
 
     class Meta:
         model = MemberPayment
         fields = (
             "id",
+            "team_id",
+            "team_name",
+            "user_id",
+            "user_name",
+            "event_title",
             "payment_type",
             "amount_paise",
             "proof_amount_paise",
@@ -68,6 +78,18 @@ class MemberPaymentSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         path = reverse("admin-payment-proof", args=[obj.pk])
         return request.build_absolute_uri(path) if request else path
+
+    def get_team_name(self, obj) -> Optional[str]:
+        team = getattr(obj, "team", None)
+        return getattr(team, "name", None)
+
+    def get_user_name(self, obj) -> Optional[str]:
+        user = getattr(obj, "user", None)
+        return getattr(user, "full_name", None)
+
+    def get_event_title(self, obj) -> Optional[str]:
+        event = getattr(obj, "event", None)
+        return getattr(event, "title", None)
 
 
 class AdminMemberPaymentSerializer(MemberPaymentSerializer):
