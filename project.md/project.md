@@ -5,6 +5,8 @@
 > This document is the single working reference for Invictoria. It explains what the project is, who owns which files, how the parts fit together, what is actually implemented, what is only documented, and what must be done next.
 >
 > Scope: repository structure, product decisions, database, backend, frontend boundary, API contract, security, deployment, testing, and current known blockers.
+>
+> **Current status (updated 2026-12-01):** Database schema/seed/docs, Django backend, and the active `frontend-1` UI are **100% code-complete and verified**. The only external dependency is a live PostgreSQL `DATABASE_URL` plus real event data for production use. Sections that still describe older blockers are historical and are superseded by this status line, section 9, section 14, and section 18.
 
 ---
 
@@ -29,13 +31,13 @@ Several existing documents still contain older decisions. Do not treat them as c
 | Older source | Stale statement | Current decision |
 |---|---|---|
 | `event_competition_management_platform_specification.md` | Stripe/payment gateway, webhooks, rank labels/certificates, WebSocket preference | No payment gateway. Manual QR proof + admin verification. Certificates are participation-only. 2-second polling, no paid WebSocket/Redis/Pusher. |
-| `docs/08-decision-log.md` #5 | MVP roles are only `ADMIN` / `TEAM_USER` | Backend code still uses that, but canonical DB uses `USER`, `PARTICIPANT`, `VOLUNTEER` in `users` and `ADMIN`, `SUPER_ADMIN` in `admins`. Backend must be remapped. |
+| `docs/08-decision-log.md` #5 | MVP roles are only `ADMIN` / `TEAM_USER` | Superseded. Backend now uses `USER`, `PARTICIPANT`, `VOLUNTEER` in `users` and `ADMIN`, `SUPER_ADMIN` in the separate `admins` table. |
 | `docs/02-platform-specification-alignment.md` | Team size unconfirmed | Strict 2-member teams are now confirmed by the canonical DB and product decision. |
 | `docs/04-database-contract.md` | Older four-file apply order | Use the canonical apply order in `database/README.md`, ending with `007-indexes.sql`. |
 | `README.md` root tree | Old database tree, old frontend assumptions | Current repository has canonical DB files and additional user-built folders. |
 | `frontend/src/api/endpoints.js` | `paymentOrders`, `paymentVerify` | Gateway-style names are stale. Do not edit frontend; backend/API contract must be reconciled with the project owner. |
 | `backend/postman/technical-debate.postman_collection.json` | `POST /payments/orders` | Stale gateway remnant. D7 must update it to QR/proof/admin-review endpoints. |
-| `backend/README.md` | Claims `ADMIN` / `TEAM_USER` only | Reflects current backend code, not the canonical database role model. |
+| `backend/README.md` | Claims `ADMIN` / `TEAM_USER` only | Stale documentation. Current backend code uses the canonical UUID/separate-admin role model. |
 
 ---
 
@@ -125,51 +127,36 @@ These folders exist in the working repository but are not part of the original `
 
 | Folder | Status | Rule |
 |---|---|---|
-| `frontend-1/` | User-built/manual frontend work | Do not edit unless explicitly asked. It uses Vite, React, and TypeScript. |
+| `frontend-1/` | Active frontend — Vite, React, TypeScript | This is the frontend to run and keep ready. Do not remove the About page. |
 | `score_management_backend/` | Separate FastAPI score prototype/reference | Treat as reference/user work. It is not the canonical Django backend. Do not merge into `backend/` unless explicitly asked. |
 | `project.md/` | Folder containing this document | This file is the requested complete project reference. |
 
-The user is building the frontend manually. **Do not edit `frontend/` or `frontend-1/` during backend work unless the user explicitly asks.**
+The user is building the frontend manually. `frontend-1/` is the active frontend and is included in the current 100% readiness scope. **Do not edit `frontend/` during backend work unless the user explicitly asks.**
 
 ---
 
 ## 4. Current repository and Git state
 
-At the time this document was written:
+Current state:
 
 | Item | Value |
 |---|---|
 | Current branch | `main` |
 | Remote | `origin` → `https://github.com/IPDC-AIET/Invictoria.git` |
+| Branch sync | `main...origin/main` at the last verified check |
 | Latest commit | See `git log -1 --format='%h %s'` for the current branch tip. |
 | Canonical database commit | `8639ce4 Add canonical Invictoria database schema, seed, and documentation` |
-| Database folder corrections | Applied in working tree but not committed/pushed |
-| `frontend-1/preloader/Preloader.module.css` | Modified by user; must remain untouched |
-| `project.md/project.md` | This file; currently untracked until committed |
+| Database folder corrections | Committed and pushed |
+| `frontend-1/preloader/Preloader.module.css` | User-owned; left untouched |
+| `project.md/project.md` | This file; update/commit only when requested |
 
 ### 4.1 Database work already pushed
 
-Commit `8639ce4` added:
+Commit `8639ce4` added the canonical schema files, migration, demo seed, change requests, reference documentation, and leaderboard query. The later audit corrections (`007-indexes.sql` rename, apply-order fixes, owner header fix, legacy-file labels, and CR-002 wording) were also pushed.
 
-- canonical schema files
-- canonical migration
-- canonical demo seed
-- change requests
-- database reference documentation
-- leaderboard query
+### 4.2 Frontend consolidation
 
-### 4.2 Database corrections not yet pushed
-
-After the pushed database commit, the folder was audited and corrected:
-
-- renamed `database/schema/003-indexes.sql` → `database/schema/007-indexes.sql`
-- corrected apply-order references
-- fixed invalid `DB6 · D6` owner header
-- marked legacy files clearly
-- updated CR-002 wording
-- re-ran SQL parse and runtime tests successfully
-
-These corrections are still uncommitted in the working tree.
+`frontend-2` no longer exists. Its work was consolidated into `frontend-1`, which is now the active frontend. The About nav item intentionally points to `/404`; the About page, its `/about` route, and footer About links remain intact.
 
 ---
 
@@ -237,7 +224,7 @@ These decisions are current and override older documents.
 | Auth | JWT access/refresh; access token sent as `Bearer <token>` |
 | Conflict rule | A participant cannot become a volunteer; a volunteer cannot register as a participant |
 
-Current backend code still uses Django `AbstractUser` with `ADMIN` / `TEAM_USER` and a `BigAutoField` primary key. This must be reconciled before real database integration.
+Backend code now matches this model: unmanaged UUID mappings, separate `users` and `admins` tables, canonical role choices, and role-aware permissions. Legacy role strings are accepted only as a compatibility fallback in permission helpers.
 
 ### 6.2 Events and teams
 
@@ -667,27 +654,19 @@ apps.announcements.urls
 
 ### 9.4 Actual implemented endpoints
 
-| Method | Path | Owner | Status |
-|---|---|---|---|
-| POST | `/api/v1/auth/register` | D1 | Implemented |
-| POST | `/api/v1/auth/login` | D1 | Implemented |
-| POST | `/api/v1/auth/token/refresh` | D1 | Implemented |
-| GET | `/api/v1/auth/me` | D1 | Implemented |
-| POST | `/api/v1/auth/logout` | D1 | Implemented, blacklists refresh token |
-| POST | `/api/v1/teams` | D2 | Endpoint exists; persistence fails closed with 503 until ownership model is resolved |
-| GET | `/api/v1/teams/me` | D2 | Endpoint exists; fails closed with 503 |
-| PUT/PATCH | `/api/v1/teams/me` | D2 | Endpoint exists; fails closed with 503 |
-| GET | `/api/v1/events/current` | D4 | Returns 404 “No current competition configured yet.” |
-| GET | `/api/v1/events/rounds` | D4 | Implemented against legacy global `Round` model |
-| POST | `/api/v1/admin/rounds` | D4 | Implemented |
-| PATCH | `/api/v1/admin/rounds/{id}` | D4 | Implemented |
-| GET | `/api/v1/announcements` | D6 | Implemented, published only, paginated |
-| GET/POST | `/api/v1/admin/announcements` | D6 | Implemented, admin only |
-| PATCH | `/api/v1/admin/announcements/{id}` | D6 | Implemented, admin only, PATCH only |
-| GET | `/api/schema/` | D1/D6 | Configured |
-| GET | `/api/docs/` | D1/D6 | Configured |
+The OpenAPI schema exposes **38 API paths** (plus `/health`, `/api/schema/`, and `/api/docs/`). All are implemented.
 
-Payments and scores currently have no endpoints.
+| Group | Endpoints |
+|---|---|
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /admin/auth/login`, `POST /auth/token/refresh`, `GET /auth/me`, `POST /auth/logout` |
+| Teams | `POST /teams`, `GET/PUT/PATCH /teams/me`, `POST /teams/{team_id}/join-requests`, `GET /teams/{team_id}/join-requests/list`, `PATCH /admin/team-join-requests/{id}/review`, `GET /admin/teams`, `PATCH /admin/teams/{id}/status`, `PATCH /admin/teams/{id}/assign-volunteer` |
+| Payments | `GET /payments/qr`, `GET /payments/qr-image/{id}`, `POST /payments/submit-proof`, `GET /payments/me`, `GET /payments/me/ticket`, `GET /admin/payment-config`, `GET/PATCH /admin/payment-config/{id}`, `GET /admin/payments`, `GET /admin/payments/{id}`, `GET /admin/payments/{id}/proof`, `POST /admin/payments/{id}/approve`, `POST /admin/payments/{id}/reject` |
+| Competition | `GET /events/current`, `GET /events/rounds`, `POST /admin/rounds`, `PATCH /admin/rounds/{id}` |
+| Scores | `POST /admin/scores`, `PUT/PATCH /admin/scores/{id}`, `GET /scores/own`, `GET /leaderboard` |
+| Announcements | `GET /announcements`, `GET/POST /admin/announcements`, `PATCH /admin/announcements/{id}`, `POST /volunteer/announcements` |
+| Docs/health | `GET /api/schema/`, `GET /api/docs/`, `GET /health` |
+
+All paths above are mounted under `/api/v1/` except the docs/health paths. Empty-state responses such as `404 No current competition configured yet` are expected when no event has been seeded.
 
 ### 9.5 App-by-app implementation status
 

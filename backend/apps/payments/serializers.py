@@ -1,5 +1,7 @@
 """Payment serializers: server-owned amounts, private proof uploads."""
 
+from typing import Optional
+
 from django.conf import settings
 from django.urls import reverse
 from PIL import Image
@@ -26,10 +28,10 @@ class PaymentConfigSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
-    def get_amount(self, obj):
+    def get_amount(self, obj) -> str:
         return f"{obj.amount_paise / 100:.2f}"
 
-    def get_qr_image_url(self, obj):
+    def get_qr_image_url(self, obj) -> Optional[str]:
         if not obj.qr_image_path:
             return None
         request = self.context.get("request")
@@ -60,7 +62,7 @@ class MemberPaymentSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
-    def get_proof_url(self, obj):
+    def get_proof_url(self, obj) -> Optional[str]:
         if not obj.proof_path:
             return None
         request = self.context.get("request")
@@ -109,3 +111,36 @@ class PaymentConfigUpdateSerializer(serializers.ModelSerializer):
             "payee_name",
             "is_active",
         )
+
+
+class MyPaymentStatusSerializer(serializers.Serializer):
+    """Authoritative team approval + payment snapshot for the current user."""
+
+    team_id = serializers.UUIDField(allow_null=True)
+    team_approval_status = serializers.CharField(allow_null=True)
+    payment_verified = serializers.BooleanField()
+    active_status = serializers.CharField()
+    can_resubmit = serializers.BooleanField()
+    payments = MemberPaymentSerializer(many=True)
+
+
+class TicketSerializer(serializers.Serializer):
+    """Confirmed participation ticket returned after payment verification."""
+
+    ticket_id = serializers.CharField()
+    status = serializers.CharField()
+    event = serializers.CharField()
+    event_id = serializers.UUIDField()
+    team = serializers.CharField()
+    team_id = serializers.UUIDField()
+    members = serializers.ListField(child=serializers.CharField())
+    team_approval_status = serializers.CharField()
+    issued_at = serializers.DateTimeField()
+
+
+class PaymentDecisionSerializer(serializers.Serializer):
+    """Response for idempotent approve/reject decisions."""
+
+    status = serializers.CharField()
+    payment_id = serializers.UUIDField()
+    already_verified = serializers.BooleanField(required=False)

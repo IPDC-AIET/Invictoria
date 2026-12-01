@@ -241,6 +241,19 @@
   color: var(--blind-ink);
 }
 
+/* Countdown needs a little more room than the original two-word headline. */
+.blind-copy__headline--countdown {
+  font-size: clamp(1.4rem, 5.55vw, 5rem);
+  letter-spacing: -0.09em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.blind-copy__countdown-value {
+  font-size: 1.8em;
+  font-weight: 900;
+}
+
 /* ------------------------------------------------- reduced-motion fallback */
 
 .blind-hero__stage--reduced .blind-copy {
@@ -260,9 +273,18 @@
     padding: 18px 18px 20px;
   }
 
+  .blind-copy--dark {
+    padding-inline: 12px;
+  }
+
   .blind-copy__headline {
     font-size: clamp(2.1rem, 15.5vw, 5.4rem);
     letter-spacing: -0.045em;
+  }
+
+  .blind-copy__headline--countdown {
+    font-size: clamp(0.95rem, 5.25vw, 2rem);
+    letter-spacing: -0.12em;
   }
 }
 

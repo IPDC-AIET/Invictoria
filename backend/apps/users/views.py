@@ -1,6 +1,7 @@
 """Authentication views for canonical users and admins."""
 
 from django.apps import apps
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, permissions
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -16,6 +17,7 @@ from .serializers import (
     AdminSerializer,
     CustomTokenSerializer,
     InvictoriaTokenRefreshSerializer,
+    LogoutSerializer,
     RegisterSerializer,
     UserSerializer,
 )
@@ -62,6 +64,11 @@ class LogoutView(APIView):
     # token should not be required just to invalidate it.
     permission_classes = [permissions.AllowAny]
 
+    @extend_schema(
+        summary="Revoke a refresh token",
+        request=LogoutSerializer,
+        responses={204: OpenApiResponse(description="Refresh token revoked.")},
+    )
     def post(self, request):
         refresh = request.data.get("refresh")
         if not refresh:

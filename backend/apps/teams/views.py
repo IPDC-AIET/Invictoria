@@ -35,6 +35,7 @@ from .services import (
 
 class TeamRegistrationView(APIView):
     permission_classes = [IsAuthenticated, IsParticipant]
+    serializer_class = TeamRegistrationSerializer
 
     @extend_schema(
         summary="Register a 1–2 member team",
@@ -51,6 +52,7 @@ class TeamRegistrationView(APIView):
 
 class MyTeamDetailView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = TeamDetailSerializer
 
     def _team(self, request):
         event_id = request.query_params.get("event_id")
@@ -60,12 +62,6 @@ class MyTeamDetailView(APIView):
     def get(self, request):
         return Response(TeamDetailSerializer(self._team(request)).data)
 
-    @extend_schema(
-        summary="Update my team profile",
-        tags=["Teams"],
-        request=TeamProfileUpdateSerializer,
-        responses={200: TeamDetailSerializer},
-    )
     def _update(self, request, partial):
         serializer = TeamProfileUpdateSerializer(data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
@@ -75,15 +71,28 @@ class MyTeamDetailView(APIView):
         team = update_my_team(request.user, serializer.validated_data)
         return Response(TeamDetailSerializer(team).data)
 
+    @extend_schema(
+        summary="Replace my team profile",
+        tags=["Teams"],
+        request=TeamProfileUpdateSerializer,
+        responses={200: TeamDetailSerializer},
+    )
     def put(self, request):
         return self._update(request, partial=False)
 
+    @extend_schema(
+        summary="Update my team profile",
+        tags=["Teams"],
+        request=TeamProfileUpdateSerializer,
+        responses={200: TeamDetailSerializer},
+    )
     def patch(self, request):
         return self._update(request, partial=True)
 
 
 class AdminTeamListView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = TeamDetailSerializer
 
     @extend_schema(summary="List teams", tags=["Teams"], responses={200: TeamDetailSerializer(many=True)})
     def get(self, request):
@@ -102,6 +111,7 @@ class AdminTeamListView(APIView):
 
 class AdminTeamStatusView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = AdminTeamStatusSerializer
 
     @extend_schema(
         summary="Approve or reject a team",
@@ -119,6 +129,7 @@ class AdminTeamStatusView(APIView):
 
 class AdminTeamAssignmentView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = AdminTeamAssignmentSerializer
 
     @extend_schema(
         summary="Assign a volunteer to a team",
@@ -136,6 +147,7 @@ class AdminTeamAssignmentView(APIView):
 
 class JoinRequestCreateView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = JoinRequestCreateSerializer
 
     @extend_schema(
         summary="Request to join a solo team",
@@ -155,8 +167,13 @@ class JoinRequestCreateView(APIView):
 
 class JoinRequestListView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = JoinRequestSerializer
 
-    @extend_schema(summary="List join requests for a team", tags=["Teams"])
+    @extend_schema(
+        summary="List join requests for a team",
+        tags=["Teams"],
+        responses={200: JoinRequestSerializer(many=True)},
+    )
     def get(self, request, team_id):
         team = get_object_or_404(Team, pk=team_id)
         if not (
@@ -173,6 +190,7 @@ class JoinRequestListView(APIView):
 
 class AdminJoinRequestReviewView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = JoinRequestReviewSerializer
 
     @extend_schema(
         summary="Accept or reject a join request",

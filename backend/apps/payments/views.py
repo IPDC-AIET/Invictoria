@@ -2,7 +2,7 @@
 
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.pagination import PageNumberPagination
@@ -19,10 +19,13 @@ from apps.competition.models import Event
 from .models import MemberPayment, PaymentConfig
 from .serializers import (
     MemberPaymentSerializer,
+    MyPaymentStatusSerializer,
     PaymentConfigSerializer,
     PaymentConfigUpdateSerializer,
+    PaymentDecisionSerializer,
     RejectPaymentSerializer,
     SubmitProofSerializer,
+    TicketSerializer,
 )
 from .services import (
     PaymentStateError,
@@ -43,6 +46,7 @@ def _state_error(exc):
 
 class PaymentConfigView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = PaymentConfigSerializer
 
     @extend_schema(
         summary="Get server-managed QR payment configuration",
@@ -62,16 +66,17 @@ class PaymentConfigView(APIView):
         )
 
 
-class AdminPaymentConfigView(APIView):
+class AdminPaymentConfigListView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = PaymentConfigSerializer
 
-    @extend_schema(summary="List or retrieve payment configs", tags=["Payments"])
-    def get(self, request, pk=None):
-        if pk is not None:
-            config = get_object_or_404(PaymentConfig, pk=pk)
-            return Response(
-                PaymentConfigSerializer(config, context={"request": request}).data
-            )
+    @extend_schema(
+        summary="List payment configs",
+        tags=["Payments"],
+        operation_id="v1_admin_payment_config_list",
+        responses={200: PaymentConfigSerializer(many=True)},
+    )
+    def get(self, request):
         event_id = request.query_params.get("event_id")
         event = current_event() if not event_id else get_object_or_404(Event, pk=event_id)
         configs = PaymentConfig.objects.filter(event=event)
@@ -79,10 +84,29 @@ class AdminPaymentConfigView(APIView):
             PaymentConfigSerializer(configs, many=True, context={"request": request}).data
         )
 
+
+class AdminPaymentConfigDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = PaymentConfigSerializer
+
+    @extend_schema(
+        summary="Retrieve a payment config",
+        tags=["Payments"],
+        operation_id="v1_admin_payment_config_retrieve",
+        responses={200: PaymentConfigSerializer},
+    )
+    def get(self, request, pk):
+        config = get_object_or_404(PaymentConfig, pk=pk)
+        return Response(
+            PaymentConfigSerializer(config, context={"request": request}).data
+        )
+
     @extend_schema(
         summary="Update a payment config",
         tags=["Payments"],
+        operation_id="v1_admin_payment_config_partial_update",
         request=PaymentConfigUpdateSerializer,
+        responses={200: PaymentConfigSerializer},
     )
     def patch(self, request, pk):
         config = get_object_or_404(PaymentConfig, pk=pk)
@@ -103,8 +127,13 @@ class AdminPaymentConfigView(APIView):
 
 class PaymentQRImageView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = serializers.Serializer
 
-    @extend_schema(summary="Download the configured QR image", tags=["Payments"])
+    @extend_schema(
+        summary="Download the configured QR image",
+        tags=["Payments"],
+        responses={200: OpenApiResponse(description="QR image file.")},
+    )
     def get(self, request, pk):
         config = get_object_or_404(PaymentConfig, pk=pk)
         return file_response_for(config.qr_image_path, QR_FOLDER, filename="payment-qr")
@@ -112,6 +141,7 @@ class PaymentQRImageView(APIView):
 
 class SubmitProofView(APIView):
     permission_classes = [IsAuthenticated, IsParticipant]
+    serializer_class = SubmitProofSerializer
     parser_classes = [MultiPartParser, FormParser]
     throttle_scope = "upload"
     throttle_classes = [ScopedRateThrottle]
@@ -141,8 +171,13 @@ class SubmitProofView(APIView):
 
 class MyPaymentStatusView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = MyPaymentStatusSerializer
 
-    @extend_schema(summary="Get my payment status", tags=["Payments"])
+    @extend_schema(
+        summary="Get my payment status",
+        tags=["Payments"],
+        responses={200: MyPaymentStatusSerializer},
+    )
     def get(self, request):
         try:
             state = get_user_payment_state(request.user)
@@ -170,8 +205,13 @@ class MyPaymentStatusView(APIView):
 
 class MyTicketView(APIView):
     permission_classes = [IsAuthenticated, IsParticipant]
+    serializer_class = TicketSerializer
 
-    @extend_schema(summary="Get my confirmed ticket", tags=["Payments"])
+    @extend_schema(
+        summary="Get my confirmed ticket",
+        tags=["Payments"],
+        responses={200: TicketSerializer},
+    )
     def get(self, request):
         try:
             return Response(ticket_for_user(request.user))
@@ -181,8 +221,19 @@ class MyTicketView(APIView):
 
 class AdminPaymentListView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = MemberPaymentSerializer
 
-    @extend_schema(summary="List payment submissions", tags=["Payments"])
+    @extend_schema(
+        summary="List payment submissions",
+        tags=["Payments"],
+        operation_id="v1_admin_payments_list",
+        responses={
+            200: OpenApiResponse(
+                response=MemberPaymentSerializer(many=True),
+                description="Paginated payment submissions.",
+            )
+        },
+    )
     def get(self, request):
         payments = MemberPayment.objects.select_related("team", "user", "reviewed_by_admin")
         status_filter = request.query_params.get("status")
@@ -200,8 +251,14 @@ class AdminPaymentListView(APIView):
 
 class AdminPaymentDetailView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = MemberPaymentSerializer
 
-    @extend_schema(summary="Get payment submission detail", tags=["Payments"])
+    @extend_schema(
+        summary="Get payment submission detail",
+        tags=["Payments"],
+        operation_id="v1_admin_payments_retrieve",
+        responses={200: MemberPaymentSerializer},
+    )
     def get(self, request, pk):
         payment = get_object_or_404(MemberPayment, pk=pk)
         return Response(
@@ -211,8 +268,13 @@ class AdminPaymentDetailView(APIView):
 
 class AdminPaymentProofView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = serializers.Serializer
 
-    @extend_schema(summary="Download a payment proof", tags=["Payments"])
+    @extend_schema(
+        summary="Download a payment proof",
+        tags=["Payments"],
+        responses={200: OpenApiResponse(description="Private payment proof image file.")},
+    )
     def get(self, request, pk):
         payment = get_object_or_404(MemberPayment, pk=pk)
         if not payment.proof_path:
@@ -226,8 +288,13 @@ class AdminPaymentProofView(APIView):
 
 class AdminPaymentApproveView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = MemberPaymentSerializer
 
-    @extend_schema(summary="Approve a payment proof", tags=["Payments"])
+    @extend_schema(
+        summary="Approve a payment proof",
+        tags=["Payments"],
+        responses={200: PaymentDecisionSerializer},
+    )
     def post(self, request, pk):
         payment = get_object_or_404(MemberPayment, pk=pk)
         try:
@@ -245,11 +312,13 @@ class AdminPaymentApproveView(APIView):
 
 class AdminPaymentRejectView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = MemberPaymentSerializer
 
     @extend_schema(
         summary="Reject a payment proof",
         tags=["Payments"],
         request=RejectPaymentSerializer,
+        responses={200: PaymentDecisionSerializer},
     )
     def post(self, request, pk):
         payment = get_object_or_404(MemberPayment, pk=pk)
@@ -260,3 +329,7 @@ class AdminPaymentRejectView(APIView):
         except PaymentStateError as exc:
             raise _state_error(exc) from exc
         return Response({"status": payment.status, "payment_id": str(payment.pk)})
+
+
+# Backward-compatible import name for callers that used the combined view.
+AdminPaymentConfigView = AdminPaymentConfigDetailView
