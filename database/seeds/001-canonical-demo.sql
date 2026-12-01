@@ -411,7 +411,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     '00000000-0000-4000-8000-000000000011',
     '{"from":"SUBMITTED","to":"VERIFIED","proof":"DEMO-PAIR-100"}'::jsonb,
-    'SYSTEM', now()
+    'UNKNOWN', now()
   ),
   (
     '00000000-0000-4000-8000-000000000c01',
@@ -420,7 +420,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     NULL,
     '{"round":"Preliminary Round","criterion":"Speaking","from":16,"to":18}'::jsonb,
-    'SYSTEM', now()
+    'UNKNOWN', now()
   ),
   (
     '00000000-0000-4000-8000-000000000c02',
@@ -429,7 +429,7 @@ VALUES
     '00000000-0000-4000-8000-000000000300',
     '00000000-0000-4000-8000-000000000012',
     '{"status":"ACCEPTED","team_size":2}'::jsonb,
-    'SYSTEM', now()
+    'UNKNOWN', now()
   ),
   (
     '00000000-0000-4000-8000-000000000c03',
@@ -438,7 +438,7 @@ VALUES
     NULL,
     '00000000-0000-4000-8000-000000000010',
     '{"from":"USER","to":"VOLUNTEER"}'::jsonb,
-    'SYSTEM', now()
+    'UNKNOWN', now()
   )
 ON CONFLICT (id) DO NOTHING;
 

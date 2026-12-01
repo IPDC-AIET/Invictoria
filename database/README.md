@@ -34,6 +34,7 @@ Project-owner-assigned database-wide files: `schema/000-core.sql`, `schema/002-a
 6. `schema/004-scores-leaderboard.sql`
 7. `migrations/006-canonical-platform.sql` — compatibility/safety migration for partially applied databases
 8. `schema/007-indexes.sql`
+9. `migrations/008-medium-priority-fixes.sql` — audit, constraint and column fixes that assume the canonical schema above
 
 Optional local demo data after the canonical schema:
 

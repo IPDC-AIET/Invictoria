@@ -211,7 +211,20 @@ ALTER TABLE teams ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ALTER TABLE teams ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE teams ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 
-UPDATE teams SET name = team_name WHERE name IS NULL AND team_name IS NOT NULL;
+-- Legacy partially-applied databases still have teams.team_name; a fresh
+-- canonical database does not. Guard the back-fill so the migration is safe
+-- on both.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'teams'
+      AND column_name = 'team_name'
+  ) THEN
+    UPDATE teams SET name = team_name WHERE name IS NULL AND team_name IS NOT NULL;
+  END IF;
+END $$;
 UPDATE teams SET institution = 'UNKNOWN' WHERE institution IS NULL;
 UPDATE teams SET team_size = 1 WHERE team_size IS NULL;
 UPDATE teams SET approval_status = 'PENDING' WHERE approval_status IS NULL;
@@ -873,9 +886,15 @@ DROP INDEX IF EXISTS uq_one_active_member_payment;
 CREATE UNIQUE INDEX uq_one_active_member_payment
   ON member_payments (event_id, user_id)
   WHERE status IN ('SUBMITTED', 'VERIFIED');
-CREATE UNIQUE INDEX IF NOT EXISTS uq_member_payments_reference
+-- A leader's PAIR_TOTAL proof is legitimately carried onto the partner's
+-- JOINER row by invictoria_share_pair_proof(), so the same reference appears
+-- on two rows of one team by design. References stay unique among the
+-- proof-owning rows (everything except JOINER). DROP first so databases that
+-- already created the old definition are corrected on re-run.
+DROP INDEX IF EXISTS uq_member_payments_reference;
+CREATE UNIQUE INDEX uq_member_payments_reference
   ON member_payments (lower(btrim(payment_reference)))
-  WHERE payment_reference IS NOT NULL;
+  WHERE payment_reference IS NOT NULL AND payment_type <> 'JOINER';
 CREATE INDEX IF NOT EXISTS idx_member_payments_team_status
   ON member_payments (team_id, status);
 CREATE INDEX IF NOT EXISTS idx_member_payments_review
@@ -1436,13 +1455,13 @@ UPDATE audit_logs SET actor_source = 'UNKNOWN' WHERE actor_source IS NULL;
 ALTER TABLE audit_logs ALTER COLUMN actor_source SET DEFAULT 'UNKNOWN';
 ALTER TABLE audit_logs ALTER COLUMN actor_source SET NOT NULL;
 
--- A missing session actor is allowed only for explicitly marked SYSTEM rows;
+-- A missing session actor is allowed only for explicitly unattributed rows;
 -- application writes must set app.actor_admin_id / app.actor_user_id.
 ALTER TABLE audit_logs DROP CONSTRAINT IF EXISTS audit_logs_one_actor_check;
 ALTER TABLE audit_logs ADD CONSTRAINT audit_logs_one_actor_check
   CHECK (
     (actor_user_id IS NULL) <> (actor_admin_id IS NULL)
-    OR (actor_user_id IS NULL AND actor_admin_id IS NULL AND actor_source = 'SYSTEM')
+    OR (actor_user_id IS NULL AND actor_admin_id IS NULL AND actor_source = 'UNKNOWN')
   );
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_action_time
@@ -1658,7 +1677,7 @@ COMMENT ON VIEW authorized_scores IS
 -- ===========================================================================
 -- Every state-changing table writes an audit row. The actor comes from the
 -- request-scoped GUCs; when the backend has not set one, the row is explicitly
--- marked SYSTEM (the backend must stop doing that in its own fix). Secrets and
+-- marked UNKNOWN (the backend must stop doing that in its own fix). Secrets and
 -- proof paths are never copied into changes_json.
 CREATE OR REPLACE FUNCTION invictoria_audit_state_change()
 RETURNS trigger
@@ -1706,7 +1725,7 @@ BEGIN
   v_actor_admin := invictoria_actor_admin_id();
   v_source := CASE
     WHEN v_actor_user IS NOT NULL OR v_actor_admin IS NOT NULL THEN 'SESSION'
-    ELSE 'SYSTEM'
+    ELSE 'UNKNOWN'
   END;
 
   IF TG_TABLE_NAME = 'teams' THEN
