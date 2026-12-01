@@ -84,7 +84,7 @@ export default function ServicesAccordion({ services }: ServicesAccordionProps) 
 
                     <div className="flex items-center gap-4 pt-2">
                       <Link
-                        to={service.index === "01" ? "/launches" : "/social-content"}
+                        to="/social-content"
                         className="inline-flex items-center gap-1.5 text-sm font-bold text-[#161716] hover:text-[#ff4500] transition-colors"
                       >
                         <span>View {service.title} Portfolio</span>

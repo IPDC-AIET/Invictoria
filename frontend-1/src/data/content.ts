@@ -189,57 +189,7 @@ export const FEATURED_PROJECTS: Project[] = [
   },
 ];
 
-export const ALL_LAUNCHES: Project[] = [
-  ...FEATURED_PROJECTS.filter((p) => p.category === "launch" || p.category === "both"),
-  {
-    id: "modal-auto-endpoint",
-    title: "Modal Auto Endpoint",
-    category: "launch",
-    client: "Modal Labs",
-    description: "High-octane technical product demonstration explaining serverless GPU cold starts and instant scaling in 60 seconds.",
-    stats: [{ value: "1.2M", label: "Developer impressions" }],
-    tag: "DevTools Launch",
-    thumbnailUrl: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-digital-animation-of-screens-41974-large.mp4",
-    slug: "modal-auto-endpoint",
-  },
-  {
-    id: "replit-space-launch",
-    title: "Replit Space Launch",
-    category: "launch",
-    client: "Replit",
-    description: "Live interactive coding stream cut into viral micro-episodes showcasing software launched from a stratosphere balloon.",
-    stats: [{ value: "3.4M", label: "Live & recap views" }],
-    tag: "Stunt Launch",
-    thumbnailUrl: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=80",
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-space-odyssey-with-earth-in-the-background-41481-large.mp4",
-    slug: "replit-space-launch",
-  },
-  {
-    id: "listen-labs-twins",
-    title: "Listen Labs Twins",
-    category: "launch",
-    client: "Listen Labs",
-    description: "A cinematic parallel story showing two product managers—one trapped in meetings, one accelerated by AI user interviews.",
-    stats: [{ value: "540K", label: "Views" }],
-    tag: "Narrative Launch",
-    thumbnailUrl: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=800&q=80",
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-colleagues-discussing-work-over-a-tablet-42804-large.mp4",
-    slug: "listen-labs-twins",
-  },
-  {
-    id: "rox-series-round",
-    title: "Rox Round Announcement",
-    category: "launch",
-    client: "Rox",
-    description: "Fundraising cinematic trailer pairing fast 3D cuts with raw audio testimonials from customer sales teams.",
-    stats: [{ value: "$8.5M", label: "Seed Announcement" }],
-    tag: "Funding Film",
-    thumbnailUrl: "https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=800&q=80",
-    videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-financial-analytics-graphs-42823-large.mp4",
-    slug: "rox-series-round",
-  },
-];
+
 
 export const ALL_SOCIALS: Project[] = [
   ...FEATURED_PROJECTS.filter((p) => p.category === "social" || p.category === "both"),

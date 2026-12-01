@@ -19,7 +19,6 @@ const pages = [
   ["homepage-content.html", "HomePage.tsx", "HomePage"],
   ["about-content.html", "AboutPage.tsx", "AboutPage"],
   ["bts-content.html", "BtsPage.tsx", "BtsPage"],
-  ["launches-content.html", "LaunchesPage.tsx", "LaunchesPage"],
   ["leaderboard-content.html", "LeaderboardPage.tsx", "LeaderboardPage"],
   ["not-found-content.html", "NotFoundPage.tsx", "NotFoundPage"],
   ["social-content-content.html", "SocialContentPage.tsx", "SocialContentPage"],
@@ -100,39 +99,4 @@ ${importLine}export default function ${componentName}() {
   console.log(`generated ${path.relative(root, path.join(outputDir, outputName))}`);
 }
 
-function readLaunches(html) {
-  const marker = 'data-launch-id="';
-  const launches = [];
-  let from = 0;
 
-  while (true) {
-    const at = html.indexOf(marker, from);
-    if (at === -1) break;
-    const idStart = at + marker.length;
-    const idEnd = html.indexOf('"', idStart);
-    const next = html.indexOf(marker, idEnd);
-    const block = html.slice(idEnd, next === -1 ? html.length : next);
-    const client = html.slice(at, idEnd).match(/>([^<]+)$/)?.[1]?.trim() ?? "";
-
-    launches.push({
-      slug: html.slice(idStart, idEnd),
-      client: block.match(/data-launch-text="">([^<]+)<\/p>/)?.[1]?.trim() || client,
-      title: block.match(/hero_launches_title"[^>]*>([^<]+)<\/h2>/)?.[1]?.trim() ?? "",
-      videoUrl: block.match(/data-media-video-src="([^"]+)"/)?.[1] ?? "",
-      posterUrl: block.match(/class="cover-image"[^>]*src="([^"]+)"/)?.[1] ?? "",
-    });
-
-    from = idEnd;
-  }
-
-  return launches;
-}
-
-const launchesHtml = fs.readFileSync(path.join(sourceDir, "launches-content.html"), "utf8");
-const launches = readLaunches(launchesHtml);
-fs.writeFileSync(
-  path.join(dataDir, "launches.ts"),
-  `/* eslint-disable */\n// Generated from scripts/html/launches-content.html.\nexport interface Launch {\n  slug: string;\n  client: string;\n  title: string;\n  videoUrl: string;\n  posterUrl: string;\n}\n\nexport const LAUNCHES: Launch[] = ${JSON.stringify(launches, null, 2)};\n`,
-  "utf8"
-);
-console.log(`generated ${path.relative(root, path.join(dataDir, "launches.ts"))} (${launches.length} launches)`);

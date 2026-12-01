@@ -10,7 +10,6 @@ export default defineConfig([
     "dist",
     "node_modules",
     "src/pages/generated/**",
-    "src/data/launches.ts",
     "scripts/html/**",
   ]),
   {

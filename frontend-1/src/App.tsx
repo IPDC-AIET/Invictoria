@@ -1,16 +1,13 @@
-import { useEffect } from "react";
-import { BrowserRouter, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useSearchParams } from "react-router-dom";
 
 import Preloader from "@/components/Preloader";
 import { useSiteInteractions } from "@/hooks/useSiteInteractions";
 import BtsPage from "@/pages/generated/BtsPage";
 import HomePage from "@/pages/generated/HomePage";
-import LaunchesPage from "@/pages/generated/LaunchesPage";
 import LeaderboardPage from "@/pages/generated/LeaderboardPage";
 import NotFoundPage from "@/pages/generated/NotFoundPage";
 import SocialContentPage from "@/pages/generated/SocialContentPage";
 import TimelinePage from "@/pages/generated/TimelinePage";
-import LaunchDetailPage from "@/pages/LaunchDetailPage";
 import RegisterPage from "@/pages/RegisterPage";
 import SignInPage from "@/pages/SignInPage";
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
@@ -34,12 +31,7 @@ function SocialContentRoute() {
 }
 
 function AppEffects() {
-  const { pathname } = useLocation();
   useSiteInteractions();
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "auto" });
-  }, [pathname]);
 
   return null;
 }
@@ -54,27 +46,25 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/about" element={<NotFoundPage />} />
           <Route path="/bts" element={<BtsPage />} />
-          <Route path="/launches" element={<LaunchesPage />} />
-          <Route path="/launches/:slug" element={<LaunchDetailPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/social-content" element={<SocialContentRoute />} />
           <Route path="/timeline" element={<TimelinePage />} />
           <Route path="/register" element={<RegisterPage />} />
 
-          <Route path="/dashboard" element={<DashboardIndexPage />} />
-          <Route path="/dashboard/user" element={<UserDashboardPage />} />
-          <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
-          <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
-          <Route path="/dashboard/volunteer" element={<VolunteerDashboardPage />} />
+            <Route path="/dashboard" element={<DashboardIndexPage />} />
+            <Route path="/dashboard/user" element={<UserDashboardPage />} />
+            <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
+            <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
+            <Route path="/dashboard/volunteer" element={<VolunteerDashboardPage />} />
 
-          <Route path="/404" element={<NotFoundPage />} />
-          <Route path="/work-with-us" element={<NotFoundPage />} />
-          <Route path="/signin" element={<SignInPage />} />
-          <Route path="/login" element={<SignInPage />} />
-          <Route path="/signup" element={<SignInPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </PageTransitionOverlay>
+            <Route path="/404" element={<NotFoundPage />} />
+            <Route path="/work-with-us" element={<NotFoundPage />} />
+            <Route path="/signin" element={<SignInPage />} />
+            <Route path="/login" element={<SignInPage />} />
+            <Route path="/signup" element={<SignInPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </PageTransitionOverlay>
     </BrowserRouter>
   );
 }
