@@ -241,6 +241,14 @@
   color: var(--blind-ink);
 }
 
+/* Countdown needs a little more room than the original two-word headline. */
+.blind-copy__headline--countdown {
+  font-size: clamp(1.4rem, 7vw, 5rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ------------------------------------------------- reduced-motion fallback */
 
 .blind-hero__stage--reduced .blind-copy {
@@ -263,6 +271,10 @@
   .blind-copy__headline {
     font-size: clamp(2.1rem, 15.5vw, 5.4rem);
     letter-spacing: -0.045em;
+  }
+
+  .blind-copy__headline--countdown {
+    font-size: clamp(0.95rem, 6.4vw, 2rem);
   }
 }
 

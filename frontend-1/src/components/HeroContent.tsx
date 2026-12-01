@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useSyncExternalStore, type CSSProperties } from "react";
 
 export type HeroVariant = "dark" | "orange";
 
@@ -9,31 +9,91 @@ interface HeroContentProps {
   ariaHidden?: boolean;
 }
 
-const COPY: Record<
-  HeroVariant,
-  {
-    topLeft: string;
-    topRight: string;
-    lines: [string, string];
-    bottomLeft: string;
-    bottomRight: string;
-  }
-> = {
+interface HeroCopy {
+  topLeft: string;
+  topRight: string;
+  bottomLeft: string;
+  bottomRight: string;
+}
+
+const COPY: Record<HeroVariant, HeroCopy> = {
   dark: {
     topLeft: "The Blindside",
     topRight: "Listening room · W1",
-    lines: ["AFTER", "HOURS"],
     bottomLeft: "Thu – Sat · dusk till 3am",
     bottomRight: "Vinyl only ↗",
   },
   orange: {
     topLeft: "The Blindside",
     topRight: "Listening room · W1",
-    lines: ["LIGHT", "GETS IN."],
     bottomLeft: "Late bar · Low lights · Loud Magnets",
     bottomRight: "Vinyl only ↗",
   },
 };
+
+const ORANGE_LINES: [string, string] = ["REGISTER", "NOW"];
+
+// 4 December 2026, 09:00 in the visitor's local time.
+const COUNTDOWN_TARGET = new Date(2026, 11, 4, 9, 0, 0).getTime();
+
+/*
+ * BlindHero renders many copies of this component (one per slat face), so the
+ * countdown uses a single shared interval instead of one timer per copy.
+ */
+let countdownSnapshot = Math.max(0, COUNTDOWN_TARGET - Date.now());
+const countdownListeners = new Set<() => void>();
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function refreshCountdown() {
+  const next = Math.max(0, COUNTDOWN_TARGET - Date.now());
+  if (next === countdownSnapshot) return;
+
+  countdownSnapshot = next;
+  countdownListeners.forEach((listener) => listener());
+
+  if (next === 0 && countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+}
+
+function subscribeCountdown(listener: () => void) {
+  countdownListeners.add(listener);
+
+  if (!countdownTimer && countdownSnapshot > 0) {
+    countdownTimer = setInterval(refreshCountdown, 1000);
+  }
+
+  return () => {
+    countdownListeners.delete(listener);
+    if (countdownListeners.size === 0 && countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  };
+}
+
+function getCountdownSnapshot() {
+  return countdownSnapshot;
+}
+
+function getServerCountdownSnapshot() {
+  return Math.max(0, COUNTDOWN_TARGET - Date.now());
+}
+
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function formatCountdown(remainingMs: number) {
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${pad(days)} D :${pad(hours)} H: ${pad(minutes)} M : ${pad(seconds)} S`;
+}
 
 /**
  * One full-size face of the venetian blind. It always renders at the size of
@@ -47,6 +107,13 @@ export function HeroContent({
   ariaHidden,
 }: HeroContentProps) {
   const copy = COPY[variant];
+  const isCountdown = variant === "dark";
+  const remainingMs = useSyncExternalStore(
+    subscribeCountdown,
+    getCountdownSnapshot,
+    getServerCountdownSnapshot
+  );
+  const countdownText = formatCountdown(remainingMs);
 
   return (
     <div
@@ -68,12 +135,28 @@ export function HeroContent({
       </div>
 
       <div
-        className="blind-copy__headline"
+        className={[
+          "blind-copy__headline",
+          variant === "dark" ? "blind-copy__headline--countdown" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         role="heading"
         aria-level={2}
+        aria-label={
+          isCountdown
+            ? `Countdown to 4 December, 9:00 AM: ${countdownText}`
+            : undefined
+        }
       >
-        <span>{copy.lines[0]}</span>
-        <span>{copy.lines[1]}</span>
+        {isCountdown ? (
+          <span>{countdownText}</span>
+        ) : (
+          <>
+            <span>{ORANGE_LINES[0]}</span>{" "}
+            <span>{ORANGE_LINES[1]}</span>
+          </>
+        )}
       </div>
 
       <div className="blind-copy__bottom">
