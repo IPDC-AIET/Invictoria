@@ -1,19 +1,21 @@
-import fs from "fs";
-import path from "path";
+import type { Metadata } from "next";
+import LeaderboardView from "@/components/leaderboard/LeaderboardView";
 
-export const metadata = {
-  title: "Leaderboard | Shortscut",
-  description: "Leaderboard coming soon.",
+export const metadata: Metadata = {
+  title: "Leaderboard | Invictoria \u2014 IPDC",
+  description:
+    "Live public leaderboard for Invictoria at IPDC. Team rank and status, refreshed every two seconds.",
 };
 
 export default function LeaderboardPage() {
-  const filePath = path.join(process.cwd(), "public", "leaderboard-content.html");
-  const htmlContent = fs.readFileSync(filePath, "utf-8");
-
   return (
-    <div
-      dangerouslySetInnerHTML={{ __html: htmlContent }}
-      style={{ display: "contents" }}
-    />
+    <main
+      className="min-h-screen w-full"
+      style={{ backgroundColor: "#fefcf6", color: "#161716" }}
+    >
+      <div className="mx-auto w-full max-w-[1380px] px-4 py-12 sm:px-6 sm:py-16">
+        <LeaderboardView />
+      </div>
+    </main>
   );
 }
