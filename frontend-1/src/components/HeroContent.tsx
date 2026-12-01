@@ -95,6 +95,23 @@ function formatCountdown(remainingMs: number) {
   return `${pad(days)} D :${pad(hours)} H: ${pad(minutes)} M : ${pad(seconds)} S`;
 }
 
+/** Keeps the exact countdown string while giving the numeric digits more weight. */
+function CountdownText({ value }: { value: string }) {
+  return (
+    <>
+      {value.split(/(\d{2})/).map((part, index) =>
+        /^\d{2}$/.test(part) ? (
+          <span className="blind-copy__countdown-value" key={index}>
+            {part}
+          </span>
+        ) : (
+          <span key={index}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
+
 /**
  * One full-size face of the venetian blind. It always renders at the size of
  * the whole hero; `BlindHero` offsets a copy of it inside every slat so the
@@ -150,7 +167,9 @@ export function HeroContent({
         }
       >
         {isCountdown ? (
-          <span>{countdownText}</span>
+          <span className="blind-copy__countdown">
+            <CountdownText value={countdownText} />
+          </span>
         ) : (
           <>
             <span>{ORANGE_LINES[0]}</span>{" "}
