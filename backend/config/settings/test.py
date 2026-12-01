@@ -32,3 +32,7 @@ CACHES = {
 }
 
 MEDIA_ROOT = Path(tempfile.gettempdir()) / "invictoria-test-media"
+
+# WhiteNoise warns when STATIC_ROOT does not exist; keep isolated tests quiet.
+STATIC_ROOT = Path(tempfile.gettempdir()) / "invictoria-test-staticfiles"
+STATIC_ROOT.mkdir(parents=True, exist_ok=True)

@@ -129,6 +129,18 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Django REST API for the 48-hour MVP. Contract: docs/03-api-contract-v1.md",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "UserRoleEnum": "apps.users.models.User.Role",
+        "AdminRoleEnum": "apps.users.admin_models.Admin.Role",
+        "TeamApprovalStatusEnum": "apps.teams.models.Team.ApprovalStatus",
+        "JoinRequestStatusEnum": "apps.teams.models.TeamJoinRequest.Status",
+        "PaymentTypeEnum": "apps.payments.models.PaymentConfig.PaymentType",
+        "PaymentStatusEnum": "apps.payments.models.MemberPayment.Status",
+        "PublicationStatusEnum": "apps.announcements.models.Announcement.Status",
+        "MatchStatusEnum": "apps.competition.models.Match.Status",
+        "AnnouncementAudienceEnum": "apps.announcements.models.Announcement.Audience",
+        "NotificationTypeEnum": "apps.common.models.Notification.Type",
+    },
 }
 
 LANGUAGE_CODE = "en-us"

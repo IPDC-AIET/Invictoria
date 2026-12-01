@@ -1,5 +1,7 @@
 """Auth and identity serializers for the canonical role model."""
 
+from typing import Optional
+
 from django.apps import apps
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
@@ -72,7 +74,7 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_team_id(self, obj):
+    def get_team_id(self, obj) -> Optional[str]:
         from apps.teams.services import get_team_for_user
 
         team = get_team_for_user(obj)
@@ -129,6 +131,12 @@ class AdminLoginSerializer(TokenObtainPairSerializer):
         token["actor_type"] = "admin"
         token["role"] = admin.role
         return token
+
+
+class LogoutSerializer(serializers.Serializer):
+    """Request body for revoking a refresh token."""
+
+    refresh = serializers.CharField(write_only=True)
 
 
 class InvictoriaTokenRefreshSerializer(TokenRefreshSerializer):

@@ -21,6 +21,7 @@ from .services import create_score, update_score
 
 class AdminScoreCreateView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = ScoreWriteSerializer
 
     @extend_schema(
         summary="Enter a score",
@@ -37,13 +38,8 @@ class AdminScoreCreateView(APIView):
 
 class AdminScoreUpdateView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = ScoreWriteSerializer
 
-    @extend_schema(
-        summary="Update a score",
-        tags=["Scores"],
-        request=ScoreWriteSerializer,
-        responses={200: ScoreReadSerializer},
-    )
     def _update(self, request, pk, partial):
         score = get_object_or_404(Score, pk=pk)
         serializer = ScoreWriteSerializer(
@@ -53,9 +49,21 @@ class AdminScoreUpdateView(APIView):
         score = update_score(score, serializer.validated_data, request.user)
         return Response(ScoreReadSerializer(score).data)
 
+    @extend_schema(
+        summary="Replace a score",
+        tags=["Scores"],
+        request=ScoreWriteSerializer,
+        responses={200: ScoreReadSerializer},
+    )
     def put(self, request, pk):
         return self._update(request, pk, partial=False)
 
+    @extend_schema(
+        summary="Update a score",
+        tags=["Scores"],
+        request=ScoreWriteSerializer,
+        responses={200: ScoreReadSerializer},
+    )
     def patch(self, request, pk):
         return self._update(request, pk, partial=True)
 
@@ -64,6 +72,7 @@ class LeaderboardView(APIView):
     """Public rank-only feed; no exact scores leave the backend."""
 
     permission_classes = [AllowAny]
+    serializer_class = LeaderboardSerializer
 
     @extend_schema(
         summary="Public leaderboard",
@@ -83,6 +92,7 @@ class ExactScoreView(APIView):
     """Exact scores with mandatory backend-side actor filtering."""
 
     permission_classes = [IsAuthenticated]
+    serializer_class = ExactScoreSerializer
 
     @extend_schema(
         summary="Get exact scores visible to the caller",

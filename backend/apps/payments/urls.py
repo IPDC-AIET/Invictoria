@@ -4,7 +4,8 @@ from django.urls import path
 
 from .views import (
     AdminPaymentApproveView,
-    AdminPaymentConfigView,
+    AdminPaymentConfigDetailView,
+    AdminPaymentConfigListView,
     AdminPaymentDetailView,
     AdminPaymentListView,
     AdminPaymentProofView,
@@ -22,8 +23,12 @@ urlpatterns = [
     path("payments/submit-proof", SubmitProofView.as_view(), name="payment-submit-proof"),
     path("payments/me", MyPaymentStatusView.as_view(), name="payment-me"),
     path("payments/me/ticket", MyTicketView.as_view(), name="payment-me-ticket"),
-    path("admin/payment-config", AdminPaymentConfigView.as_view(), name="admin-payment-config"),
-    path("admin/payment-config/<uuid:pk>", AdminPaymentConfigView.as_view(), name="admin-payment-config-detail"),
+    path("admin/payment-config", AdminPaymentConfigListView.as_view(), name="admin-payment-config"),
+    path(
+        "admin/payment-config/<uuid:pk>",
+        AdminPaymentConfigDetailView.as_view(),
+        name="admin-payment-config-detail",
+    ),
     path("admin/payments", AdminPaymentListView.as_view(), name="admin-payment-list"),
     path("admin/payments/<uuid:pk>", AdminPaymentDetailView.as_view(), name="admin-payment-detail"),
     path(

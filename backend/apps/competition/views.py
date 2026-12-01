@@ -2,7 +2,8 @@
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -48,6 +49,7 @@ def models_current_now(now):
 
 class CurrentCompetitionView(APIView):
     permission_classes = [IsAuthenticated, IsEligibleTeamOrAdmin]
+    serializer_class = EventSerializer
 
     @extend_schema(
         summary="Get current competition",
@@ -77,17 +79,18 @@ class CurrentCompetitionView(APIView):
 
 class RoundListView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = RoundPublicSerializer
 
     @extend_schema(
         summary="List rounds",
         tags=["Competition"],
         parameters=[
-            {
-                "name": "event_id",
-                "in": "query",
-                "required": False,
-                "schema": {"type": "string", "format": "uuid"},
-            }
+            OpenApiParameter(
+                name="event_id",
+                location=OpenApiParameter.QUERY,
+                required=False,
+                type=OpenApiTypes.UUID,
+            )
         ],
         responses={
             200: RoundPublicSerializer(many=True),
@@ -110,6 +113,7 @@ class RoundListView(APIView):
 
 class AdminRoundCreateView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = RoundWriteSerializer
 
     @extend_schema(
         summary="Create round",
@@ -139,6 +143,7 @@ class AdminRoundCreateView(APIView):
 
 class AdminRoundUpdateView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = RoundWriteSerializer
 
     @extend_schema(
         summary="Update round",
