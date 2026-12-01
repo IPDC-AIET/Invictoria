@@ -1,6 +1,13 @@
 """Local development settings — owner D1."""
 from .base import *  # noqa: F401,F403
 
+# The canonical PostgreSQL schema has no token_blacklist tables, and admin
+# tokens cannot satisfy OutstandingToken's FK to the canonical users table.
+# Logout still works; it simply skips revocation in local development.
+INSTALLED_APPS = [
+    app for app in INSTALLED_APPS if app != "rest_framework_simplejwt.token_blacklist"
+]
+
 DEBUG = True
 ALLOWED_HOSTS = list(ALLOWED_HOSTS) + ["testserver"]
 CORS_ALLOWED_ORIGINS = list(CORS_ALLOWED_ORIGINS) + [
