@@ -1,0 +1,274 @@
+/* Venetian-blind hero for The Blindside (timeline page). */
+
+.blind-hero {
+  --blind-display: "Archivo Black", "Arial Black", "Helvetica Neue", Arial,
+    sans-serif;
+  --blind-body: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --blind-ink: #111111;
+  --blind-paper: #efeeea;
+  --blind-dark: #161616;
+  --blind-orange: #f04008;
+  --blind-muted: rgba(239, 238, 234, 0.56);
+  --blind-muted-ink: rgba(17, 17, 17, 0.62);
+
+  width: 100%;
+  margin: clamp(22px, 3vw, 38px) 0 clamp(38px, 4.5vw, 64px);
+  font-family: var(--blind-body);
+}
+
+/* ---------------------------------------------------------------- stage */
+
+.blind-hero__stage {
+  position: relative;
+  width: 100%;
+  height: clamp(420px, 68vh, 680px);
+  border-radius: clamp(14px, 1.4vw, 22px);
+  overflow: hidden;
+  background: var(--blind-dark);
+  perspective: 1200px;
+  perspective-origin: 50% 50%;
+  isolation: isolate;
+  cursor: crosshair;
+  outline: none;
+  box-shadow: 0 34px 90px -48px rgba(22, 22, 22, 0.65);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.blind-hero__stage:focus-visible {
+  outline: 2px solid #ff4500;
+  outline-offset: 4px;
+}
+
+/* ---------------------------------------------------------------- slats */
+
+.blind-slat {
+  position: absolute;
+  left: 0;
+  top: calc(var(--slat-index) * (100% / var(--blind-slats)));
+  width: 100%;
+  height: calc(100% / var(--blind-slats));
+  transform-style: preserve-3d;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.blind-slat__face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Pre-rotate the back so it reads upright once its slat has turned 180deg. */
+.blind-slat__face--back {
+  transform: rotateX(180deg);
+}
+
+/*
+ * Each face holds a stage-sized copy of the hero, shifted up by its slat
+ * index. `top` and `height` are relative to the face, so the copy always
+ * resolves to the full stage height and the slats reconstruct one image.
+ */
+.blind-slat__content {
+  position: absolute;
+  left: 0;
+  top: calc(var(--slat-index) * -100%);
+  width: 100%;
+  height: calc(var(--blind-slats) * 100%);
+  will-change: transform;
+}
+
+/* Fixed hairlines that flash orange at the slat seams while turning. */
+.blind-hero__seams {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.blind-hero__seam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--seam-index) * (100% / var(--blind-slats)));
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 120, 60, 0.55) 18%,
+    rgba(255, 69, 0, 0.95) 50%,
+    rgba(255, 120, 60, 0.55) 82%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px rgba(255, 69, 0, 0.55);
+}
+
+/* Soft spill of light that follows the cursor while a slat is turning. */
+.blind-hero__glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(46vw, 560px);
+  height: min(46vw, 560px);
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  mix-blend-mode: screen;
+  will-change: left, top, opacity;
+  background: radial-gradient(
+    circle at 62% 42%,
+    rgba(255, 158, 92, 0.95) 0%,
+    rgba(240, 64, 8, 0.55) 38%,
+    rgba(240, 64, 8, 0.18) 58%,
+    transparent 74%
+  );
+  filter: blur(30px);
+}
+
+/* --------------------------------------------------------------- content */
+
+.blind-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: clamp(18px, 2.2vw, 34px) clamp(20px, 2.6vw, 40px);
+  overflow: hidden;
+  border-radius: clamp(14px, 1.4vw, 22px);
+  font-family: var(--blind-body);
+  font-size: 16px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.blind-copy--dark {
+  background: var(--blind-dark);
+  color: var(--blind-paper);
+  border: 1px solid rgba(239, 238, 234, 0.14);
+}
+
+.blind-copy--orange {
+  background: var(--blind-orange);
+  color: var(--blind-ink);
+  border: 1px solid rgba(17, 17, 17, 0.18);
+}
+
+.blind-copy__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.blind-copy--dark .blind-copy__vignette {
+  background: radial-gradient(
+      118% 92% at 50% 38%,
+      rgba(255, 255, 255, 0.07) 0%,
+      rgba(255, 255, 255, 0.015) 42%,
+      transparent 68%
+    ),
+    radial-gradient(
+      140% 120% at 50% 50%,
+      transparent 44%,
+      rgba(0, 0, 0, 0.55) 100%
+    );
+}
+
+.blind-copy--orange .blind-copy__vignette {
+  background: radial-gradient(
+    130% 110% at 50% 40%,
+    rgba(255, 255, 255, 0.1) 0%,
+    transparent 58%
+  );
+}
+
+.blind-copy__top,
+.blind-copy__bottom {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+
+.blind-copy__label {
+  font-family: var(--blind-body);
+  font-size: clamp(0.66rem, 0.78vw, 0.78rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.blind-copy--dark .blind-copy__label {
+  color: var(--blind-muted);
+}
+
+.blind-copy--orange .blind-copy__label {
+  color: var(--blind-muted-ink);
+}
+
+.blind-copy__headline {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0;
+  font-family: var(--blind-display);
+  font-size: clamp(2.4rem, 17vw, 13.5rem);
+  font-weight: 900;
+  line-height: 0.8;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.blind-copy--dark .blind-copy__headline {
+  color: var(--blind-paper);
+}
+
+.blind-copy--orange .blind-copy__headline {
+  color: var(--blind-ink);
+}
+
+/* ------------------------------------------------- reduced-motion fallback */
+
+.blind-hero__stage--reduced .blind-copy {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.42s ease;
+}
+
+/* ------------------------------------------------------------ responsive */
+
+@media (max-width: 640px) {
+  .blind-hero__stage {
+    height: clamp(380px, 62vh, 520px);
+  }
+
+  .blind-copy {
+    padding: 18px 18px 20px;
+  }
+
+  .blind-copy__headline {
+    font-size: clamp(2.1rem, 15.5vw, 5.4rem);
+    letter-spacing: -0.045em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blind-hero__glow,
+  .blind-hero__seams {
+    display: none;
+  }
+}

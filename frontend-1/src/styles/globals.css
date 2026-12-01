@@ -17,10 +17,91 @@
   --site--column-count: 12;
   --site--max-width: 940px;
 
+  /* Webflow-style column sizing used by the imported Shortscut footer. */
+  --column-width--1: calc((100% - ((var(--site--column-count) - 1) * var(--site--gutter))) / var(--site--column-count));
+  --column-width--2: calc(var(--column-width--1) * 2 + (var(--site--gutter) * 1));
+  --column-width--3: calc(var(--column-width--1) * 3 + (var(--site--gutter) * 2));
+  --column-width--4: calc(var(--column-width--1) * 4 + (var(--site--gutter) * 3));
+  --column-width--5: calc(var(--column-width--1) * 5 + (var(--site--gutter) * 4));
+  --column-width--6: calc(var(--column-width--1) * 6 + (var(--site--gutter) * 5));
+  --column-width--7: calc(var(--column-width--1) * 7 + (var(--site--gutter) * 6));
+  --column-width--8: calc(var(--column-width--1) * 8 + (var(--site--gutter) * 7));
+  --column-width--9: calc(var(--column-width--1) * 9 + (var(--site--gutter) * 8));
+  --column-width--10: calc(var(--column-width--1) * 10 + (var(--site--gutter) * 9));
+  --column-width--11: calc(var(--column-width--1) * 11 + (var(--site--gutter) * 10));
+  --column-width--12: calc(var(--column-width--1) * 12 + (var(--site--gutter) * 11));
+  --column-margin--1: calc(var(--column-width--1) + var(--site--gutter));
+  --column-margin--2: calc(var(--column-width--2) + var(--site--gutter));
+  --column-margin--3: calc(var(--column-width--3) + var(--site--gutter));
+  --column-margin--4: calc(var(--column-width--4) + var(--site--gutter));
+  --column-margin--5: calc(var(--column-width--5) + var(--site--gutter));
+  --column-margin--6: calc(var(--column-width--6) + var(--site--gutter));
+  --column-margin--7: calc(var(--column-width--7) + var(--site--gutter));
+  --column-margin--8: calc(var(--column-width--8) + var(--site--gutter));
+  --column-margin--9: calc(var(--column-width--9) + var(--site--gutter));
+  --column-margin--10: calc(var(--column-width--10) + var(--site--gutter));
+  --column-margin--11: calc(var(--column-width--11) + var(--site--gutter));
+  --column-margin--12: calc(var(--column-width--12) + var(--site--gutter));
+
   --easing--default: cubic-bezier(0.16, 1, 0.3, 1);
   --easing--bounce: cubic-bezier(0.625, 0.05, 0, 1);
   --easing--menu: cubic-bezier(0.76, 0, 0.24, 1);
   --easing--transition: cubic-bezier(0.22, 1, 0.298, 0.955);
+}
+
+/* Shortscut-style footer alignment. */
+.g_footer_top {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.g_footer_left {
+  min-width: 0;
+}
+
+.g_footer_aside {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.g_footer_aside .footer_aside_details {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.g_footer_aside .footer_aside_details.is-clock {
+  flex: 1.35 1 0;
+}
+
+.g_footer_bottom {
+  align-items: center;
+}
+
+.g_footer_details {
+  width: 100%;
+  justify-content: space-between;
+}
+
+@media (max-width: 991px) {
+  .g_footer_aside {
+    flex-wrap: wrap;
+  }
+
+  .g_footer_aside .footer_aside_details {
+    flex: 1 1 200px;
+  }
+
+  .g_footer_aside .footer_aside_details.is-clock {
+    flex: 1 1 260px;
+  }
+}
+
+@media (max-width: 767px) {
+  .g_footer_details {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
 }
 
 * {

@@ -60,13 +60,27 @@ function normalizeJsx(jsx) {
 for (const [sourceName, outputName, componentName] of pages) {
   const sourcePath = path.join(sourceDir, sourceName);
   const html = prepareHtml(fs.readFileSync(sourcePath, "utf8"));
-  const jsx = normalizeJsx(converter.convert(html));
+  let jsx = normalizeJsx(converter.convert(html));
+
+  // The Blindside venetian-blind hero is a React component, so it cannot live
+  // in the generated markup. Keep it anchored directly after the page title.
+  if (componentName === "TimelinePage") {
+    jsx = jsx.replace(
+      /(InVictoria<span style=\{\{color: '#ff4500'\}\}>\.<\/span>\s*<\/h1>)/,
+      "$1\n      <BlindHero />"
+    );
+  }
+
+  const importLine =
+    componentName === "TimelinePage"
+      ? 'import { BlindHero } from "@/components/BlindHero";\n\n'
+      : "";
 
   const contents = `/* eslint-disable */
 // Generated from frontend-2/public/${sourceName} by scripts/generate-pages.mjs.
 // Edit the source HTML, run npm run generate:pages, then review the diff.
 
-export default function ${componentName}() {
+${importLine}export default function ${componentName}() {
   return (
     <div className="static-page-root">
       ${jsx}

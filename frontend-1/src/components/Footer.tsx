@@ -1,9 +1,43 @@
-
-
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ArrowUp } from "lucide-react";
-import { SITE_METADATA } from "@/data/content";
+import { ArrowUp, ArrowUpRight } from "lucide-react";
+import { NAV_LINKS, SITE_METADATA } from "@/data/content";
+
+type FooterColumnProps = {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+};
+
+function FooterColumn({ title, children, className = "" }: FooterColumnProps) {
+  return (
+    <div className={`flex min-w-0 flex-col items-start gap-4 ${className}`}>
+      <span className="rounded-full border border-[#161716] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em]">
+        {title}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function FooterLink({ href, children, external = false }: { href: string; children: React.ReactNode; external?: boolean }) {
+  const content = (
+    <span className="group inline-flex items-center gap-1 text-lg font-semibold tracking-[-0.02em] transition-colors hover:text-[#ff4500]">
+      {children}
+      <ArrowUpRight className="h-3.5 w-3.5 text-[#817f79] transition-colors group-hover:text-[#ff4500]" />
+    </span>
+  );
+
+  if (external) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer">
+        {content}
+      </a>
+    );
+  }
+
+  return <Link to={href}>{content}</Link>;
+}
 
 export default function Footer() {
   const [localTime, setLocalTime] = useState("");
@@ -11,20 +45,24 @@ export default function Footer() {
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      const options: Intl.DateTimeFormatOptions = {
+      const time = new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Kolkata",
         hour: "2-digit",
         minute: "2-digit",
-        second: "2-digit",
         hour12: true,
-      };
-      const timeStr = new Intl.DateTimeFormat("en-US", options).format(now);
-      const dateStr = now.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
-      setLocalTime(`${timeStr} ${dateStr} (UTC+05:30)`);
+      }).format(now);
+      const date = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Kolkata",
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      }).format(now);
+      setLocalTime(`${time} ${date} (GMT+05:30)`);
     };
+
     updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+    const interval = window.setInterval(updateTime, 30_000);
+    return () => window.clearInterval(interval);
   }, []);
 
   const scrollToTop = () => {
@@ -32,132 +70,92 @@ export default function Footer() {
   };
 
   return (
-    <footer className="w-full bg-[#161716] text-[#fefcf6] pt-20 pb-12 transition-colors">
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6">
-        {/* Big CTA Section in Footer */}
-        <div className="border-b border-[#fefcf6]/15 pb-16 mb-16">
-          <div className="max-w-4xl">
-            <span className="text-xs font-mono uppercase tracking-widest text-[#817f79] mb-4 block">
-              // Ready to build
-            </span>
-            <h2 className="text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-[#fefcf6] leading-[1.05] mb-8">
-              Create content people <br className="hidden sm:inline" />
-              <span className="text-[#ff4500]">want to watch</span>
+    <footer className="w-full bg-[#fefcf6] px-4 pb-4 pt-12 text-[#161716] sm:px-6 sm:pt-16">
+      <div className="mx-auto max-w-[1600px]">
+        {/* Shortscut-style split: big CTA left, link columns right. */}
+        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-between lg:gap-16">
+          <div className="min-w-0 lg:w-1/2">
+            <h2 className="max-w-[11ch] text-[clamp(3.25rem,6vw,5.65rem)] font-bold leading-[0.95] tracking-[-0.04em]">
+              Create content people want to&nbsp;
+              <span className="inline-flex flex-wrap items-center gap-3 align-middle">
+                <span>watch</span>
+                <Link
+                  to="/register"
+                  className="inline-flex items-center gap-2 rounded bg-[#eae9e5] px-4 py-2 text-[clamp(1rem,1.6vw,1.5rem)] font-semibold tracking-[-0.02em] transition-colors hover:bg-[#ff4500] hover:text-white"
+                >
+                  Register NOW
+                  <ArrowUpRight className="h-5 w-5" />
+                </Link>
+              </span>
             </h2>
 
-            <div className="flex flex-wrap items-center gap-6">
-              <Link
-                to="/register"
-                className="inline-flex items-center gap-2 bg-[#ff4500] text-white px-7 py-4 rounded font-bold text-lg hover:bg-white hover:text-[#161716] transition-all"
+            <div className="mt-12 flex flex-col items-start gap-2">
+              <span className="text-sm font-semibold text-[#817f79]">Prefer email instead?</span>
+              <a
+                href={`mailto:${SITE_METADATA.email}?subject=Invictus%20Inquiry`}
+                className="text-lg font-semibold tracking-[-0.02em] underline decoration-[#ff4500] underline-offset-4 hover:text-[#ff4500]"
               >
-                <span>Register NOW</span>
-                <ArrowUpRight className="w-5 h-5" />
-              </Link>
+                {SITE_METADATA.email}
+              </a>
+            </div>
+          </div>
 
-              <div className="text-sm font-semibold text-[#817f79]">
-                Prefer email instead?{" "}
-                <a
-                  href={`mailto:${SITE_METADATA.email}?subject=Shortscut%20Project%20Inquiry`}
-                  className="text-[#fefcf6] underline hover:text-[#ff4500] transition-colors ml-1 font-mono"
-                >
-                  {SITE_METADATA.email}
-                </a>
+          <div className="flex min-w-0 flex-wrap gap-10 lg:w-1/2 lg:flex-nowrap lg:justify-between lg:gap-6">
+            <FooterColumn title="Navigation" className="flex-1">
+              {[...NAV_LINKS, { label: "Work with us", href: "/register" }].map((link) => (
+                <FooterLink key={link.href} href={link.href}>
+                  {link.label}
+                </FooterLink>
+              ))}
+            </FooterColumn>
+
+            <FooterColumn title="Socials" className="flex-1">
+              <FooterLink external href="https://chat.whatsapp.com/DWEYSzeokZKJo38NPuIcCx?s=cl&p=a&iam=2">
+                WhatsApp
+              </FooterLink>
+              <FooterLink external href={SITE_METADATA.socials.instagram}>
+                Instagram
+              </FooterLink>
+              <FooterLink external href={SITE_METADATA.socials.linkedin}>
+                Linkedin
+              </FooterLink>
+            </FooterColumn>
+
+            <FooterColumn title="Headquarters" className="flex-[1.35]">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#eae9e5] font-mono text-xs font-bold text-[#ff4500]">
+                  IST
+                </span>
+                <div className="flex flex-col">
+                  <span className="text-lg font-semibold leading-tight tracking-[-0.02em]">{SITE_METADATA.location}</span>
+                  <span className="font-mono text-xs text-[#817f79]">{localTime}</span>
+                </div>
               </div>
-            </div>
+            </FooterColumn>
           </div>
         </div>
 
-        {/* Middle Footer Columns */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-12 pb-16 border-b border-[#fefcf6]/10">
-          {/* Col 1: Brand Info */}
-          <div className="md:col-span-1">
-            <div className="flex items-center gap-2 text-2xl font-bold text-white mb-4">
-              <img src="/logo.png" alt="Logo" className="h-10 w-auto object-contain brightness-0 invert" />
-            </div>
-            <p className="text-sm text-[#817f79] leading-relaxed max-w-xs">
-              Launch videos and social content for fast-growing tech startups and established brands.
-            </p>
-          </div>
+        {/* Shortscut-style rounded bottom bar. */}
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded bg-[#eae9e5] px-6 py-4 text-xs font-semibold">
+          <img src="/logo.png" alt="Logo" className="h-10 w-auto object-contain" />
 
-          {/* Col 2 & 3: Socials */}
-          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-8">
-            {/* Socials */}
-            <div>
-              <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">
-                Socials
-              </div>
-              <ul className="space-y-2.5">
-                <li>
-                  <a
-                    href="https://chat.whatsapp.com/DWEYSzeokZKJo38NPuIcCx?s=cl&p=a&iam=2"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                  >
-                    <span>WhatsApp</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={SITE_METADATA.socials.instagram}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                  >
-                    <span>Instagram</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={SITE_METADATA.socials.linkedin}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                  >
-                    <span>LinkedIn</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* Headquarters in the next line */}
-        <div className="py-12 border-b border-[#fefcf6]/10">
-          <div className="max-w-2xl">
-            <div className="inline-block px-3 py-1 rounded-full border border-white/20 text-[11px] font-mono uppercase tracking-wider text-[#817f79] mb-4">
-              Headquarters
-            </div>
-            <div className="text-base sm:text-lg font-semibold text-white mb-4">
-              {SITE_METADATA.location}
-            </div>
-            <div className="inline-flex items-center gap-3 text-xs font-mono text-[#817f79] bg-[#fefcf6]/5 px-4 py-2.5 rounded-full border border-white/10">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-              <span>{localTime || "IST Local Time (GMT+05:30)"}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Bar */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-[#817f79]">
-          <div className="flex items-center gap-4">
-            <span>Website version 3.0</span>
-            <span>•</span>
+          <div className="flex items-center gap-2 text-[#817f79]">
+            <span>Website version 3.0&nbsp;&nbsp;/</span>
             <button
+              type="button"
               onClick={scrollToTop}
-              className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 transition-colors hover:text-[#ff4500]"
             >
-              <span>Back to top</span>
-              <ArrowUp className="w-3.5 h-3.5 text-[#ff4500]" />
+              Back to top ↑
+              <ArrowUp className="h-3.5 w-3.5 text-[#ff4500]" />
             </button>
           </div>
 
-          <div>
-            © {new Date().getFullYear()} All rights reserved, Shortscut Inc.
-          </div>
+          <span>© {new Date().getFullYear()} All rights reserved, Invictoria Debate Championship.</span>
+
+          <Link to="/about" className="underline decoration-[#817f79] underline-offset-2 hover:text-[#ff4500]">
+            Site Credits
+          </Link>
         </div>
       </div>
     </footer>
