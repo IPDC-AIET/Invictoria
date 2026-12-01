@@ -1144,26 +1144,47 @@ html.wf-design-mode .guide_wrap {
   inset: 0% !important;
   display: flex !important;
   flex-direction: column !important;
-  justify-content: space-between !important;
-  padding-top: 25svh !important;
-  padding-bottom: 8svh !important;
+  justify-content: center !important;
+  gap: clamp(2.5rem, 5svh, 3.75rem) !important;
+  padding-top: 4rem !important;
+  padding-bottom: 4rem !important;
   overflow: visible !important;
+}
+
+.projects_home_project.is-mobile {
+  position: relative !important;
+  inset: auto !important;
+  justify-content: flex-start !important;
+  gap: 2rem !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.projects_home_top {
+  gap: 0.75rem !important;
 }
 
 .projects_home_title {
   font-family: var(--_typography---font--primary-family, "Gt Standard", sans-serif) !important;
-  font-size: clamp(2.5rem, 4vw, 4.25rem) !important;
+  font-size: clamp(2.75rem, 4.5vw, 4.75rem) !important;
   font-weight: 700 !important;
   line-height: 0.95 !important;
   letter-spacing: -0.04em !important;
-  margin-top: 1rem !important;
-  margin-bottom: 1rem !important;
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.85rem !important;
   color: var(--swatch--black, #161716) !important;
+}
+
+.projects_home_description,
+.projects_home_description p {
+  font-size: clamp(1.125rem, 1.35vw, 1.4rem) !important;
+  line-height: 1.45 !important;
+  max-width: 38ch !important;
 }
 
 .projects_home_value {
   font-family: var(--_typography---font--primary-family, "Gt Standard", sans-serif) !important;
-  font-size: clamp(2rem, 3.2vw, 3.5rem) !important;
+  font-size: clamp(2.5rem, 3.8vw, 4.25rem) !important;
   font-weight: 700 !important;
   line-height: 1 !important;
   letter-spacing: -0.03em !important;
@@ -1171,18 +1192,23 @@ html.wf-design-mode .guide_wrap {
 }
 
 .projects_home_label {
-  font-size: 0.95rem !important;
-  font-weight: 600 !important;
+  font-size: clamp(1rem, 1.1vw, 1.2rem) !important;
+  font-weight: 500 !important;
   color: #161716 !important;
-  line-height: 1.25 !important;
+  line-height: 1.3 !important;
+  margin-top: 0.25rem !important;
 }
 
 .projects_home_results {
   display: flex !important;
-  gap: 2.5rem !important;
+  gap: clamp(3.5rem, 6vw, 6.5rem) !important;
   list-style: none !important;
   padding: 0 !important;
   margin: 0 !important;
+}
+
+.projects_home_results-contain:has(.w-dyn-bind-empty) {
+  display: none !important;
 }
 
 /* 7. Responsive Breakpoints */
@@ -1197,11 +1223,12 @@ html.wf-design-mode .guide_wrap {
 
 @media (max-width: 991px) and (min-width: 768px) {
   .projects_home_project {
-    padding-top: 20svh !important;
-    padding-bottom: 6svh !important;
+    padding-top: 3rem !important;
+    padding-bottom: 3rem !important;
+    gap: 2rem !important;
   }
   .projects_home_results {
-    gap: 1.5rem !important;
+    gap: 2.5rem !important;
   }
 }
 
