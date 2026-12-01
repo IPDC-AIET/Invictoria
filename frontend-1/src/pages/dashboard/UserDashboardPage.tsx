@@ -155,6 +155,7 @@ export default function UserDashboardPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync local registration snapshot when session user changes
     setRegisteredTeam(getSavedTeamRegistration(user?.email));
   }, [user?.email]);
 

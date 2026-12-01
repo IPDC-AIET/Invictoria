@@ -10,7 +10,7 @@ interface ProjectCardProps {
   layout?: "grid" | "featured" | "compact";
 }
 
-export default function ProjectCard({ project, layout = "grid" }: ProjectCardProps) {
+export default function ProjectCard({ project, layout: _layout = "grid" }: ProjectCardProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 

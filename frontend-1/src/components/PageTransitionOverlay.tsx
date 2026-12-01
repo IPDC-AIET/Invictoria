@@ -26,6 +26,7 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
   isTransitioning: false,
 });
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const usePageTransition = () => useContext(PageTransitionContext);
 
 /**
