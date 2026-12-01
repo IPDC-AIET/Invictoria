@@ -186,7 +186,7 @@ export function useCursorBubble() {
         currentHoverTarget = hoverItem;
 
         if (hoverItem) {
-          const text = hoverItem.dataset.cursorText || "View project";
+          const text = hoverItem.dataset.cursorText || "Watch round";
           if (textTarget) textTarget.textContent = text;
 
           const iconKey = hoverItem.dataset.cursorIcon || "arrow";

@@ -18,8 +18,8 @@ export const LAUNCHES: Launch[] = [
   },
   {
     "slug": "weave-series-a",
-    "client": "Weave",
-    "title": "Weave series A",
+    "client": "IFDC",
+    "title": "Semi-Finals",
     "videoUrl": "https://shortscut-website.b-cdn.net/Launch%20Videos/Weave/Weave%20Launch.mp4",
     "posterUrl": "https://cdn.prod.website-files.com/6a851e0c94ec29996feca326/6aae993f1d11dfe0e562c397_image.avif"
   },
@@ -32,22 +32,22 @@ export const LAUNCHES: Launch[] = [
   },
   {
     "slug": "replit-slide",
-    "client": "Replit",
-    "title": "Replit Slide",
+    "client": "IFDC",
+    "title": "Preparation Round",
     "videoUrl": "https://shortscut-website.b-cdn.net/Launch%20Videos/Replit%20Launches%20(Optimized)/Replit_Main_Assembly_V2.mp4",
     "posterUrl": "https://cdn.prod.website-files.com/6a851e0c94ec29996feca326/6aae9e5ffdfd853b3d8a461e_Screenshot%202026-09-19%20at%2010.38.12%E2%80%AFAM.avif"
   },
   {
     "slug": "replit-space-launch",
-    "client": "Replit",
-    "title": "Space Launch",
+    "client": "IFDC",
+    "title": "Preparation Round",
     "videoUrl": "https://shortscut-website.b-cdn.net/Launch%20Videos/Replit%20Launches%20(Optimized)/Space%20Launch%20-%20V6%20(yafw%20best_quality).mp4",
     "posterUrl": "https://cdn.prod.website-files.com/6a851e0c94ec29996feca326/6a9fd949f1fe4318067b6be7_Space%20Launch.avif"
   },
   {
     "slug": "replit-edu-hub",
-    "client": "Replit",
-    "title": "EDU Hub",
+    "client": "IFDC",
+    "title": "Preparation Round",
     "videoUrl": "https://shortscut-website.b-cdn.net/Launch%20Videos/Replit%20Launches%20(Optimized)/EDU%20Hub%20-%20V2%20(yafw%20best_quality).mp4",
     "posterUrl": "https://cdn.prod.website-files.com/6a851e0c94ec29996feca326/6a9fd957977b5a1fc7f3b4c1_EDU%20Hub.avif"
   },
@@ -67,15 +67,15 @@ export const LAUNCHES: Launch[] = [
   },
   {
     "slug": "cognition-windsurf",
-    "client": "Cognition",
-    "title": "Windsurf",
+    "client": "IFDC",
+    "title": "Preliminary Debates",
     "videoUrl": "https://shortscut-website.b-cdn.net/Launch%20Videos/Cognition%20(Compressed)/Cognition_Windsurf_Master_16x9_3840_H264_24_V7%20(yafw%20best_quality).mp4",
     "posterUrl": "https://cdn.prod.website-files.com/6a851e0c94ec29996feca326/6a9fda8f8fc86088ef8db80f_Cognition%20Windsurf.avif"
   },
   {
     "slug": "castform",
-    "client": "Castform",
-    "title": "Castform",
+    "client": "IFDC",
+    "title": "Motion Release",
     "videoUrl": "https://shortscut-website.b-cdn.net/Launch%20Videos/Castform%20(Optimized)/Castform%20Launch%20V3%20(yafw%20best_quality).mp4",
     "posterUrl": "https://cdn.prod.website-files.com/6a851e0c94ec29996feca326/6a9fdaa21f0686cbaa8252bf_Castform%20Launch.avif"
   },
