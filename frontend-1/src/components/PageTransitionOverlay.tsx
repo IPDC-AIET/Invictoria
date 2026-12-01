@@ -7,10 +7,9 @@ import React, {
   useState,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 
-import "./PageTransitionOverlay.css";
-
-type Phase = "idle" | "covering" | "covered" | "uncovering";
+type Phase = "idle" | "orange-in" | "black-in" | "covered" | "black-out";
 
 type TransitionOptions = {
   replace?: boolean;
@@ -30,134 +29,41 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
 export const usePageTransition = () => useContext(PageTransitionContext);
 
 /**
- * Both curtains start at the left edge and travel right together. They stay on
- * screen until the wave face has passed the far corner, hold as a full-page
- * cover while the route changes, then peel away from the left to white.
+ * Two-layer cinematic wipe:
+ * orange enters from the left; when its leading edge hits 50vw the black layer
+ * starts from the same left edge and overtakes it. Once black fills the screen
+ * the route changes underneath, then black exits right to reveal the new page.
  */
-const COVER_DURATION_MS = 700;
-const HOLD_DURATION_MS = 450;
-const UNCOVER_DURATION_MS = 700;
-const NAVIGATE_INTO_HOLD_MS = 60;
+const EASE: [number, number, number, number] = [0.76, 0, 0.24, 1];
 
-const VIEWBOX_WIDTH = 300;
-const VIEWBOX_HEIGHT = 100;
-const WAVE_SAMPLES = 120;
+const OFFSCREEN_LEFT = -100;
+const HALF_VIEWPORT = -50;
+const COVERING = 0;
+const OFFSCREEN_RIGHT = 100;
 
-type WaveShape = {
-  /** Horizontal position of the wave face in viewBox units (1 unit = 1vw). */
-  front: number;
-  amplitude: number;
-  phaseShift: number;
-};
+const ORANGE_DURATION_S = 0.95;
+const BLACK_DURATION_S = 0.95;
+const BLACK_EXIT_DURATION_S = 0.75;
+const HOLD_MS = 90;
 
-function buildWavePaths({ front, amplitude, phaseShift }: WaveShape) {
-  const points: string[] = [];
-
-  for (let index = 0; index <= WAVE_SAMPLES; index += 1) {
-    const progress = index / WAVE_SAMPLES;
-    const y = progress * VIEWBOX_HEIGHT;
-    const x =
-      front + Math.sin(progress * Math.PI * 6 + phaseShift) * amplitude;
-    points.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
-  }
-
-  return {
-    fill: `M 0 0 L ${points.join(" L ")} L 0 ${VIEWBOX_HEIGHT} Z`,
-    edge: `M ${points.join(" L ")}`,
-  };
-}
-
-const ORANGE_WAVE = buildWavePaths({
-  front: 166,
-  amplitude: 6,
-  phaseShift: 0,
-});
-
-const CHARCOAL_WAVE = buildWavePaths({
-  front: 162,
-  amplitude: 2,
-  phaseShift: 1.1,
-});
-
-type WaveCurtainProps = {
-  phase: Phase;
-  paths: { fill: string; edge: string };
-  color: string;
-  edgeColor: string;
-  zIndex: number;
-  interactive: boolean;
-};
-
-function WaveCurtain({
-  phase,
-  paths,
-  color,
-  edgeColor,
-  zIndex,
-  interactive,
-}: WaveCurtainProps) {
-  const animation =
-    phase === "covering"
-      ? `page-wave-cover ${COVER_DURATION_MS}ms cubic-bezier(0.76, 0, 0.24, 1) forwards`
-      : phase === "uncovering"
-      ? `page-wave-uncover ${UNCOVER_DURATION_MS}ms cubic-bezier(0.76, 0, 0.24, 1) forwards`
-      : "none";
-
-  const transform =
-    phase === "idle"
-      ? "translate3d(-60%, 0, 0)"
-      : phase === "covered"
-      ? "translate3d(0, 0, 0)"
-      : undefined;
-
-  return (
-    <svg
-      data-page-wave
-      aria-hidden="true"
-      viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
-      preserveAspectRatio="none"
-      shapeRendering="geometricPrecision"
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        width: "300vw",
-        height: "100vh",
-        zIndex,
-        pointerEvents: interactive ? "all" : "none",
-        transform,
-        animation,
-        willChange: "transform",
-      }}
-    >
-      <path d={paths.fill} fill={color} />
-      <path
-        d={paths.edge}
-        fill="none"
-        stroke={edgeColor}
-        strokeWidth={0.5}
-        opacity={0.95}
-      />
-      <path
-        d={paths.edge}
-        fill="none"
-        stroke={edgeColor}
-        strokeWidth={1.6}
-        opacity={0.25}
-        transform="translate(-2 0)"
-      />
-    </svg>
-  );
-}
+type AnimationHandle = { stop: () => void };
 
 export function PageTransitionOverlay({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
 
   const [phase, setPhase] = useState<Phase>("idle");
-  const [showWordmark, setShowWordmark] = useState(false);
 
-  const busyRef = useRef(false);
+  const orangeX = useMotionValue(OFFSCREEN_LEFT);
+  const blackX = useMotionValue(OFFSCREEN_LEFT);
+  const orangeXPercent = useTransform(orangeX, (value) => `${value}%`);
+  const blackXPercent = useTransform(blackX, (value) => `${value}%`);
+
+  const orangeAnimationRef = useRef<AnimationHandle | null>(null);
+  const blackAnimationRef = useRef<AnimationHandle | null>(null);
   const timersRef = useRef<number[]>([]);
+  const frameRef = useRef<number | null>(null);
+  const busyRef = useRef(false);
+  const blackStartedRef = useRef(false);
 
   const addTimer = useCallback((callback: () => void, delay: number) => {
     const id = window.setTimeout(callback, delay);
@@ -168,6 +74,13 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
+  }, []);
+
+  const stopAnimations = useCallback(() => {
+    orangeAnimationRef.current?.stop();
+    blackAnimationRef.current?.stop();
+    orangeAnimationRef.current = null;
+    blackAnimationRef.current = null;
   }, []);
 
   const transitionTo = useCallback(
@@ -204,38 +117,83 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
         return;
       }
 
+      clearTimers();
+      stopAnimations();
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+
       busyRef.current = true;
-      setPhase("covering");
-      setShowWordmark(false);
+      blackStartedRef.current = false;
+      orangeX.set(OFFSCREEN_LEFT);
+      blackX.set(OFFSCREEN_LEFT);
+      setPhase("orange-in");
 
-      // 1. Both curtains sweep in from the left and stay visible until the
-      //    wave face has gone past the right corner.
-      // 2. Hold the full-page cover, swap the route, then peel from the left
-      //    back to white/new page.
-      addTimer(() => {
-        setPhase("covered");
-        setShowWordmark(true);
-      }, COVER_DURATION_MS);
+      const startBlackLayer = () => {
+        if (blackStartedRef.current) return;
+        blackStartedRef.current = true;
+        setPhase("black-in");
 
-      addTimer(() => {
-        navigate(nextPath, options);
-        window.scrollTo(0, 0);
-      }, COVER_DURATION_MS + NAVIGATE_INTO_HOLD_MS);
+        blackAnimationRef.current = animate(blackX, COVERING, {
+          duration: BLACK_DURATION_S,
+          ease: EASE,
+          onComplete: () => {
+            // Black now fully covers the viewport. Swap the page while hidden,
+            // then park orange off-screen right before black peels away.
+            setPhase("covered");
+            navigate(nextPath, options);
+            window.scrollTo(0, 0);
+            orangeX.set(OFFSCREEN_RIGHT);
 
-      addTimer(() => {
-        setShowWordmark(false);
-        setPhase("uncovering");
-      }, COVER_DURATION_MS + HOLD_DURATION_MS);
+            // Wait one paint so the new route is committed underneath.
+            frameRef.current = window.requestAnimationFrame(() => {
+              frameRef.current = null;
+              addTimer(() => {
+                setPhase("black-out");
+                blackAnimationRef.current = animate(blackX, OFFSCREEN_RIGHT, {
+                  duration: BLACK_EXIT_DURATION_S,
+                  ease: EASE,
+                  onComplete: () => {
+                    // Both layers are off-screen right; reset invisibly left.
+                    orangeX.set(OFFSCREEN_LEFT);
+                    blackX.set(OFFSCREEN_LEFT);
+                    setPhase("idle");
+                    busyRef.current = false;
+                    blackStartedRef.current = false;
+                    clearTimers();
+                  },
+                });
+              }, HOLD_MS);
+            });
+          },
+        });
+      };
 
-      addTimer(() => {
-        setPhase("idle");
-        busyRef.current = false;
-      }, COVER_DURATION_MS + HOLD_DURATION_MS + UNCOVER_DURATION_MS + 80);
+      orangeAnimationRef.current = animate(orangeX, COVERING, {
+        duration: ORANGE_DURATION_S,
+        ease: EASE,
+        onUpdate: (latest) => {
+          if (!blackStartedRef.current && latest >= HALF_VIEWPORT) {
+            startBlackLayer();
+          }
+        },
+      });
     },
-    [addTimer, navigate]
+    [addTimer, blackX, clearTimers, navigate, orangeX, stopAnimations]
   );
 
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  useEffect(
+    () => () => {
+      stopAnimations();
+      clearTimers();
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    },
+    [clearTimers, stopAnimations]
+  );
 
   const isBusy = phase !== "idle";
 
@@ -245,49 +203,31 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     >
       {children}
 
-      {/* Leading orange crest. */}
-      <WaveCurtain
-        phase={phase}
-        paths={ORANGE_WAVE}
-        color="#ff4500"
-        edgeColor="#ffb59b"
-        zIndex={99998}
-        interactive={isBusy}
-      />
-
-      {/* Charcoal body of the water, offset slightly behind the orange crest. */}
-      <WaveCurtain
-        phase={phase}
-        paths={CHARCOAL_WAVE}
-        color="#161716"
-        edgeColor="#ff4500"
-        zIndex={99999}
-        interactive={isBusy}
-      />
-
-      {/* Brand wordmark shown while the wave holds the full-page cover. */}
-      <div
+      <motion.div
         aria-hidden="true"
+        data-page-transition-layer="orange"
+        className="fixed inset-0 will-change-transform"
         style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 100000,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: showWordmark ? 1 : 0,
-          transition: "opacity 0.2s ease",
-          pointerEvents: "none",
-          color: "#ffffff",
-          fontFamily: "sans-serif",
-          fontWeight: 800,
-          fontSize: "clamp(2rem, 5vw, 4rem)",
-          letterSpacing: "-0.04em",
-          userSelect: "none",
+          x: orangeXPercent,
+          zIndex: 99998,
+          backgroundColor: "#FF4500",
+          pointerEvents: isBusy ? "auto" : "none",
+          touchAction: "none",
         }}
-      >
-        INVICTORIA
-      </div>
+      />
+
+      <motion.div
+        aria-hidden="true"
+        data-page-transition-layer="black"
+        className="fixed inset-0 will-change-transform"
+        style={{
+          x: blackXPercent,
+          zIndex: 99999,
+          backgroundColor: "#161716",
+          pointerEvents: isBusy ? "auto" : "none",
+          touchAction: "none",
+        }}
+      />
     </PageTransitionContext.Provider>
   );
 }
