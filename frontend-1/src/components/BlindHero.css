@@ -243,14 +243,14 @@
 
 /* Countdown needs a little more room than the original two-word headline. */
 .blind-copy__headline--countdown {
-  font-size: clamp(1.4rem, 5.8vw, 5.25rem);
-  letter-spacing: -0.045em;
+  font-size: clamp(1.4rem, 5.55vw, 5rem);
+  letter-spacing: -0.09em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .blind-copy__countdown-value {
-  font-size: 1.5em;
+  font-size: 1.8em;
   font-weight: 900;
 }
 
@@ -283,8 +283,8 @@
   }
 
   .blind-copy__headline--countdown {
-    font-size: clamp(0.95rem, 5.6vw, 2rem);
-    letter-spacing: -0.09em;
+    font-size: clamp(0.95rem, 5.25vw, 2rem);
+    letter-spacing: -0.12em;
   }
 }
 
