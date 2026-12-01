@@ -46,7 +46,7 @@ function normalizeJsx(jsx) {
 
   // htmltojsx emits valueless HTML attributes as JSX booleans. React treats
   // these as `true`, which is invalid for string attributes such as alt/id/src.
-  for (const attribute of ["alt", "id", "src", "target"]) {
+  for (const attribute of ["alt", "id", "src", "target", "webkit-playsinline"]) {
     normalized = normalized.replace(
       new RegExp(`\\b${attribute}(?=\\s*\\/?>|\\s+[A-Za-z][A-Za-z0-9-]*(?:=|\\s))`, "g"),
       `${attribute}=""`
