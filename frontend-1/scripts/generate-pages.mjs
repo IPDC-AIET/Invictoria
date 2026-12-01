@@ -37,6 +37,12 @@ function prepareHtml(html) {
         /href="\/social-content\/replit"/g,
         'href="#" aria-disabled="true" tabindex="-1" style="pointer-events:none;"'
       )
+      // The exported Webflow copy still carries the old November dates even
+      // though its weekday labels are for 4–5 December. Keep the canonical
+      // event dates here so regeneration cannot reintroduce the typo.
+      .replace(/Nov 4 &amp; 5, 2026/g, "Dec 4 &amp; 5, 2026")
+      .replace(/4th November 2026/g, "4th December 2026")
+      .replace(/5th November 2026/g, "5th December 2026")
       .trim()
   );
 }
