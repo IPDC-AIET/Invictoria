@@ -144,54 +144,20 @@ function useHeroCycle() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    const inner =
-      document.querySelector<HTMLElement>(".hero_home_contain_video [data-image-inner]") ??
-      document.querySelector<HTMLElement>(".hero_home_contain_video");
-    const images = Array.from(inner?.querySelectorAll<HTMLElement>(".u-hero-cycle") ?? []);
-    if (images.length < 2) return;
+    const video = document.querySelector<HTMLVideoElement>("[data-hero-reel] video");
+    if (!video) return;
 
-    images.forEach((image, index) => {
-      Object.assign(image.style, {
-        position: "absolute",
-        inset: "0",
-        width: "100%",
-        height: "100%",
-        aspectRatio: "16 / 9",
-        objectFit: "cover",
-        objectPosition: "center",
-        borderRadius: "inherit",
-        transition: "opacity 0.85s ease-in-out",
-        willChange: "opacity",
-        transform: "none",
-        opacity: index === 0 ? "1" : "0",
-        zIndex: index === 0 ? "2" : "1",
-      });
-      image.parentElement?.style.setProperty("position", "relative");
-    });
-
-    let active = 0;
-    let timer = window.setInterval(step, 2500);
-
-    function step() {
-      const previous = active;
-      active = (active + 1) % images.length;
-      const nextImage = images[active];
-      const previousImage = images[previous];
-      if (!nextImage || !previousImage) return;
-      nextImage.style.zIndex = "2";
-      nextImage.style.opacity = "1";
-      previousImage.style.zIndex = "1";
-      previousImage.style.opacity = "0";
-    }
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    void video.play().catch(() => undefined);
 
     const onVisibilityChange = () => {
-      window.clearInterval(timer);
-      if (!document.hidden) timer = window.setInterval(step, 2500);
+      if (!document.hidden) void video.play().catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [pathname]);
@@ -226,8 +192,8 @@ function useHomeProjectSync() {
         const isCurrent = videoIndex === index;
         video.classList.toggle("is-active", isCurrent);
         video.style.opacity = isCurrent ? "1" : "0.55";
-        video.style.transform = isCurrent ? "scale(1)" : "scale(0.985)";
-        video.style.transition = "opacity 350ms ease, transform 350ms ease";
+        video.style.transform = "none";
+        video.style.transition = "opacity 350ms ease";
         const media = video.querySelector("video");
         if (media) {
           if (isCurrent) void media.play().catch(() => undefined);
