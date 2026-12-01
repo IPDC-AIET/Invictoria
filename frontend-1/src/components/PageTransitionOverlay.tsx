@@ -10,7 +10,7 @@ import { useNavigate } from "react-router-dom";
 
 import "./PageTransitionOverlay.css";
 
-type Phase = "idle" | "sweeping";
+type Phase = "idle" | "covering" | "covered" | "uncovering";
 
 type TransitionOptions = {
   replace?: boolean;
@@ -30,16 +30,14 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
 export const usePageTransition = () => useContext(PageTransitionContext);
 
 /**
- * A single uninterrupted left → right sweep. The SVG is wider than the
- * viewport and its wave face sits far to the right inside it. That gives a
- * genuine full-screen coverage window (40%–60% of the animation) instead of a
- * single instant where the face and the SVG edge line up at x=100vw. The route
- * changes in the middle of that window, so no half-covered white frame shows.
+ * Both curtains start at the left edge and travel right together. They stay on
+ * screen until the wave face has passed the far corner, hold as a full-page
+ * cover while the route changes, then peel away from the left to white.
  */
-const SWEEP_DURATION_MS = 1500;
-const COVER_AT_MS = 750;
-const WORDMARK_IN_MS = 620;
-const WORDMARK_OUT_MS = 1020;
+const COVER_DURATION_MS = 700;
+const HOLD_DURATION_MS = 450;
+const UNCOVER_DURATION_MS = 700;
+const NAVIGATE_INTO_HOLD_MS = 60;
 
 const VIEWBOX_WIDTH = 300;
 const VIEWBOX_HEIGHT = 100;
@@ -59,8 +57,7 @@ function buildWavePaths({ front, amplitude, phaseShift }: WaveShape) {
     const progress = index / WAVE_SAMPLES;
     const y = progress * VIEWBOX_HEIGHT;
     const x =
-      front +
-      Math.sin(progress * Math.PI * 6 + phaseShift) * amplitude;
+      front + Math.sin(progress * Math.PI * 6 + phaseShift) * amplitude;
     points.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
   }
 
@@ -99,6 +96,20 @@ function WaveCurtain({
   zIndex,
   interactive,
 }: WaveCurtainProps) {
+  const animation =
+    phase === "covering"
+      ? `page-wave-cover ${COVER_DURATION_MS}ms cubic-bezier(0.76, 0, 0.24, 1) forwards`
+      : phase === "uncovering"
+      ? `page-wave-uncover ${UNCOVER_DURATION_MS}ms cubic-bezier(0.76, 0, 0.24, 1) forwards`
+      : "none";
+
+  const transform =
+    phase === "idle"
+      ? "translate3d(-60%, 0, 0)"
+      : phase === "covered"
+      ? "translate3d(0, 0, 0)"
+      : undefined;
+
   return (
     <svg
       data-page-wave
@@ -114,11 +125,8 @@ function WaveCurtain({
         height: "100vh",
         zIndex,
         pointerEvents: interactive ? "all" : "none",
-        transform: phase === "idle" ? "translate3d(-60%, 0, 0)" : undefined,
-        animation:
-          phase === "sweeping"
-            ? `page-wave-sweep ${SWEEP_DURATION_MS}ms cubic-bezier(0.65, 0, 0.35, 1) forwards`
-            : "none",
+        transform,
+        animation,
         willChange: "transform",
       }}
     >
@@ -162,12 +170,6 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     timersRef.current = [];
   }, []);
 
-  const finishSweep = useCallback(() => {
-    setPhase("idle");
-    setShowWordmark(false);
-    busyRef.current = false;
-  }, []);
-
   const transitionTo = useCallback(
     (to: string, options?: TransitionOptions) => {
       if (busyRef.current) return;
@@ -203,22 +205,34 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
       }
 
       busyRef.current = true;
-      setPhase("sweeping");
+      setPhase("covering");
       setShowWordmark(false);
 
-      // Both wave layers start together and keep travelling right in parallel.
-      addTimer(() => setShowWordmark(true), WORDMARK_IN_MS);
+      // 1. Both curtains sweep in from the left and stay visible until the
+      //    wave face has gone past the right corner.
+      // 2. Hold the full-page cover, swap the route, then peel from the left
+      //    back to white/new page.
+      addTimer(() => {
+        setPhase("covered");
+        setShowWordmark(true);
+      }, COVER_DURATION_MS);
 
-      // Swap the page at the midpoint, while the wave fully covers the screen.
       addTimer(() => {
         navigate(nextPath, options);
         window.scrollTo(0, 0);
-      }, COVER_AT_MS);
+      }, COVER_DURATION_MS + NAVIGATE_INTO_HOLD_MS);
 
-      addTimer(() => setShowWordmark(false), WORDMARK_OUT_MS);
-      addTimer(finishSweep, SWEEP_DURATION_MS + 80);
+      addTimer(() => {
+        setShowWordmark(false);
+        setPhase("uncovering");
+      }, COVER_DURATION_MS + HOLD_DURATION_MS);
+
+      addTimer(() => {
+        setPhase("idle");
+        busyRef.current = false;
+      }, COVER_DURATION_MS + HOLD_DURATION_MS + UNCOVER_DURATION_MS + 80);
     },
-    [addTimer, finishSweep, navigate]
+    [addTimer, navigate]
   );
 
   useEffect(() => () => clearTimers(), [clearTimers]);
@@ -251,7 +265,7 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
         interactive={isBusy}
       />
 
-      {/* Brand wordmark shown while the wave covers the viewport. */}
+      {/* Brand wordmark shown while the wave holds the full-page cover. */}
       <div
         aria-hidden="true"
         style={{

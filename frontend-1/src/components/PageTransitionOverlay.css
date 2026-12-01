@@ -1,7 +1,17 @@
-/* One continuous wave sweep: off-screen left → full cover → off-screen right. */
-@keyframes page-wave-sweep {
+/* Curtains enter from the left and stay visible until they pass the right corner. */
+@keyframes page-wave-cover {
   from {
     transform: translate3d(-60%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Once fully covered, peel away from the left back to white. */
+@keyframes page-wave-uncover {
+  from {
+    transform: translate3d(0, 0, 0);
   }
   to {
     transform: translate3d(40%, 0, 0);
