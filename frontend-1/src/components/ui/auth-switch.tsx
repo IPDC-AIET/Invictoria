@@ -67,6 +67,7 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
   const [isSignUp, setIsSignUp] = useState(initialMode === "signup");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync controlled mode from route
     setIsSignUp(initialMode === "signup");
   }, [initialMode]);
 
