@@ -18,6 +18,7 @@ from apps.competition.models import Event
 
 from .models import MemberPayment, PaymentConfig
 from .serializers import (
+    AdminMemberPaymentSerializer,
     MemberPaymentSerializer,
     MyPaymentStatusSerializer,
     PaymentConfigSerializer,
@@ -221,7 +222,7 @@ class MyTicketView(APIView):
 
 class AdminPaymentListView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
-    serializer_class = MemberPaymentSerializer
+    serializer_class = AdminMemberPaymentSerializer
 
     @extend_schema(
         summary="List payment submissions",
@@ -229,29 +230,44 @@ class AdminPaymentListView(APIView):
         operation_id="v1_admin_payments_list",
         responses={
             200: OpenApiResponse(
-                response=MemberPaymentSerializer(many=True),
+                response=AdminMemberPaymentSerializer(many=True),
                 description="Paginated payment submissions.",
             )
         },
     )
     def get(self, request):
-        payments = MemberPayment.objects.select_related("team", "user", "reviewed_by_admin")
+        payments = MemberPayment.objects.select_related(
+            "team", "user", "reviewed_by_admin", "proof_owner"
+        )
         status_filter = request.query_params.get("status")
         if status_filter:
             payments = payments.filter(status=status_filter)
         event_id = request.query_params.get("event_id")
         if event_id:
             payments = payments.filter(event_id=event_id)
+        payment_type = request.query_params.get("payment_type")
+        if payment_type:
+            payments = payments.filter(payment_type=payment_type)
+        search = request.query_params.get("search")
+        if search:
+            from django.db.models import Q
+
+            payments = payments.filter(
+                Q(payment_reference__icontains=search)
+                | Q(user__full_name__icontains=search)
+                | Q(user__email__icontains=search)
+                | Q(team__name__icontains=search)
+            )
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(payments, request, view=self)
         return paginator.get_paginated_response(
-            MemberPaymentSerializer(page, many=True, context={"request": request}).data
+            AdminMemberPaymentSerializer(page, many=True, context={"request": request}).data
         )
 
 
 class AdminPaymentDetailView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
-    serializer_class = MemberPaymentSerializer
+    serializer_class = AdminMemberPaymentSerializer
 
     @extend_schema(
         summary="Get payment submission detail",
@@ -262,7 +278,7 @@ class AdminPaymentDetailView(APIView):
     def get(self, request, pk):
         payment = get_object_or_404(MemberPayment, pk=pk)
         return Response(
-            MemberPaymentSerializer(payment, context={"request": request}).data
+            AdminMemberPaymentSerializer(payment, context={"request": request}).data
         )
 
 

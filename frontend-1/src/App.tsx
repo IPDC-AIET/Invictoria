@@ -20,6 +20,7 @@ import DashboardIndexPage from "@/pages/dashboard/DashboardIndexPage";
 import SuperAdminDashboardPage from "@/pages/dashboard/SuperAdminDashboardPage";
 import UserDashboardPage from "@/pages/dashboard/UserDashboardPage";
 import VolunteerDashboardPage from "@/pages/dashboard/VolunteerDashboardPage";
+import AdminPanel from "@/components/admin-pannel/AdminPanel";
 
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
 
@@ -60,6 +61,9 @@ export default function App() {
           <Route path="/social-content" element={<SocialContentRoute />} />
           <Route path="/timeline" element={<TimelinePage />} />
           <Route path="/register" element={<Navigate to="/signup" replace />} />
+
+            {/* Frontend-only admin preview: /admin + /admin/* open without credentials in this phase. */}
+            <Route path="/admin/*" element={<AdminPanel />} />
 
             <Route path="/dashboard" element={<DashboardIndexPage />} />
             <Route path="/dashboard/user" element={<UserDashboardPage />} />

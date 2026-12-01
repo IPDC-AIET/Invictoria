@@ -70,6 +70,63 @@ class MemberPaymentSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(path) if request else path
 
 
+class AdminMemberPaymentSerializer(MemberPaymentSerializer):
+    """Admin-only payment output.
+
+    Adds SAFE participant/team identity required for admin review while
+    preserving every `MemberPaymentSerializer` field. Never exposes
+    `password`/`password_hash`, proof `proof_path`, proof-owner private data,
+    or any unnecessary user field. Participant `id`/`full_name`/`email`/`usn`
+    and team `id`/`name`/`institution` are non-sensitive admin-review data.
+    """
+
+    participant_id = serializers.SerializerMethodField()
+    participant_name = serializers.SerializerMethodField()
+    participant_email = serializers.SerializerMethodField()
+    participant_usn = serializers.SerializerMethodField()
+    proof_owner_name = serializers.SerializerMethodField()
+    team_id = serializers.SerializerMethodField()
+    team_name = serializers.SerializerMethodField()
+    team_institution = serializers.SerializerMethodField()
+
+    class Meta(MemberPaymentSerializer.Meta):
+        fields = MemberPaymentSerializer.Meta.fields + (
+            "participant_id",
+            "participant_name",
+            "participant_email",
+            "participant_usn",
+            "proof_owner_name",
+            "team_id",
+            "team_name",
+            "team_institution",
+        )
+        read_only_fields = fields
+
+    def get_participant_id(self, obj) -> Optional[str]:
+        return str(obj.user_id) if obj.user_id else None
+
+    def get_participant_name(self, obj) -> Optional[str]:
+        return obj.user.full_name if obj.user_id else None
+
+    def get_participant_email(self, obj) -> Optional[str]:
+        return obj.user.email if obj.user_id else None
+
+    def get_participant_usn(self, obj) -> Optional[str]:
+        return obj.user.usn if obj.user_id else None
+
+    def get_proof_owner_name(self, obj) -> Optional[str]:
+        return obj.proof_owner.full_name if obj.proof_owner_id else None
+
+    def get_team_id(self, obj) -> Optional[str]:
+        return str(obj.team_id) if obj.team_id else None
+
+    def get_team_name(self, obj) -> Optional[str]:
+        return obj.team.name if obj.team_id else None
+
+    def get_team_institution(self, obj) -> Optional[str]:
+        return obj.team.institution if obj.team_id else None
+
+
 class SubmitProofSerializer(serializers.Serializer):
     proof_image = serializers.ImageField(required=True)
     payment_reference = serializers.CharField(

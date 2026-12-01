@@ -239,3 +239,51 @@ def test_payment_proof_download_is_admin_only():
     allowed = as_user(make_admin()).get(f"/api/v1/admin/payments/{payment.pk}/proof")
     assert allowed.status_code == 200
     assert b"".join(allowed.streaming_content) == b"private-image"
+
+
+def test_admin_payment_list_exposes_safe_participant_and_team_fields():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user(full_name="Aarav Sharma", email="aarav@example.com", usn="4AL25CS001")
+    team = make_team(event, leader=leader, name="Logic Warriors", institution="AIET")
+    make_payment(event, team, leader, status=MemberPayment.Status.SUBMITTED, payment_reference="UPI-XYZ")
+
+    response = as_user(make_admin()).get("/api/v1/admin/payments")
+
+    assert response.status_code == 200
+    body = data(response)
+    assert body["count"] == 1
+    row = body["results"][0]
+    # safe admin-review identity fields are exposed
+    assert row["participant_name"] == "Aarav Sharma"
+    assert row["participant_email"] == "aarav@example.com"
+    assert row["participant_usn"] == "4AL25CS001"
+    assert row["team_name"] == "Logic Warriors"
+    assert row["team_institution"] == "AIET"
+    assert row["payment_reference"] == "UPI-XYZ"
+    assert row["status"] == MemberPayment.Status.SUBMITTED
+    # no secrets / internal file paths / unnecessary fields
+    assert "password" not in row
+    assert "password_hash" not in row
+    assert "proof_path" not in row
+
+
+def test_admin_payment_list_filters_by_payment_type_and_search():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user(full_name="Aarav Sharma")
+    team = make_team(event, leader=leader, name="Logic Warriors")
+    make_payment(event, team, leader, payment_type=PaymentConfig.PaymentType.SOLO, payment_reference="AAA")
+    make_payment(event, team, leader, payment_type=PaymentConfig.PaymentType.PAIR_TOTAL, payment_reference="BBB")
+    admin = as_user(make_admin())
+
+    by_type = admin.get("/api/v1/admin/payments", {"payment_type": "SOLO"})
+    assert by_type.json()["data"]["count"] == 1
+    assert by_type.json()["data"]["results"][0]["payment_type"] == "SOLO"
+
+    by_search = admin.get("/api/v1/admin/payments", {"search": "Logic"})
+    assert by_search.json()["data"]["count"] >= 1
+    assert any(r["team_name"] == "Logic Warriors" for r in by_search.json()["data"]["results"])
+
+    by_status = admin.get("/api/v1/admin/payments", {"status": MemberPayment.Status.SUBMITTED})
+    assert by_status.status_code == 200
