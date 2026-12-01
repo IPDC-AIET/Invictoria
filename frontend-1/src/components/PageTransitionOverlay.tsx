@@ -27,6 +27,88 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
 
 export const usePageTransition = () => useContext(PageTransitionContext);
 
+/**
+ * Wave geometry for the curtain. The SVG is 200vw wide and uses a viewBox of
+ * 200 × 100, so one viewBox unit maps to one viewport pixel on either axis.
+ * The filled shape ends in a sine-wave edge that travels left → right as the
+ * whole SVG slides from -55% to 55%. Keeping the front between x=100 and x=110
+ * means the viewport is fully covered at 0% and completely clear at 55%.
+ */
+const WAVE_VIEWBOX_WIDTH = 200;
+const WAVE_VIEWBOX_HEIGHT = 100;
+const WAVE_FRONT = 105;
+const WAVE_AMPLITUDE = 5;
+const WAVE_SAMPLES = 120;
+
+function buildWavePoints() {
+  const points: string[] = [];
+  for (let index = 0; index <= WAVE_SAMPLES; index += 1) {
+    const progress = index / WAVE_SAMPLES;
+    const y = progress * WAVE_VIEWBOX_HEIGHT;
+    const x = WAVE_FRONT + Math.sin(progress * Math.PI * 6) * WAVE_AMPLITUDE;
+    points.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  return points;
+}
+
+const WAVE_POINTS = buildWavePoints();
+const WAVE_FILL_PATH = `M 0 0 L ${WAVE_POINTS.join(" L ")} L 0 ${WAVE_VIEWBOX_HEIGHT} Z`;
+const WAVE_EDGE_PATH = `M ${WAVE_POINTS.join(" L ")}`;
+
+function phaseTransform(phase: Phase) {
+  if (phase === "covering") return "translateX(0%)";
+  if (phase === "uncovering") return "translateX(55%)";
+  return "translateX(-55%)";
+}
+
+type WaveCurtainProps = {
+  phase: Phase;
+  color: string;
+  edgeColor: string;
+  zIndex: number;
+  interactive: boolean;
+};
+
+function WaveCurtain({ phase, color, edgeColor, zIndex, interactive }: WaveCurtainProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={`0 0 ${WAVE_VIEWBOX_WIDTH} ${WAVE_VIEWBOX_HEIGHT}`}
+      preserveAspectRatio="none"
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        width: "200vw",
+        height: "100vh",
+        zIndex,
+        pointerEvents: interactive ? "all" : "none",
+        transform: phaseTransform(phase),
+        transition:
+          phase === "idle" ? "none" : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
+        willChange: "transform",
+      }}
+    >
+      <path d={WAVE_FILL_PATH} fill={color} />
+      <path
+        d={WAVE_EDGE_PATH}
+        fill="none"
+        stroke={edgeColor}
+        strokeWidth={0.45}
+        opacity={0.95}
+      />
+      <path
+        d={WAVE_EDGE_PATH}
+        fill="none"
+        stroke={edgeColor}
+        strokeWidth={1.4}
+        opacity={0.28}
+        transform="translate(-2 0)"
+      />
+    </svg>
+  );
+}
+
 export function PageTransitionOverlay({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -51,7 +133,7 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     timersRef.current = [];
   }, []);
 
-  // Reveal the new page: orange slides out first, then the black layer follows.
+  // Reveal the new page: both waves keep travelling right, orange first.
   const beginReveal = useCallback(() => {
     if (!busyRef.current || revealStartedRef.current) return;
 
@@ -107,10 +189,10 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
       revealStartedRef.current = false;
       pendingPathRef.current = `${url.pathname}${url.search}`;
 
-      // 1. Orange curtain slides in from the left.
+      // 1. Orange wave sweeps in from the left.
       setOrangePhase("covering");
 
-      // 2. Black curtain follows over the orange once it has mostly covered.
+      // 2. Charcoal wave follows over the orange once it has mostly covered.
       addTimer(() => setBlackPhase("covering"), 400);
 
       // 3. Navigate while the screen is fully covered.
@@ -149,78 +231,46 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     >
       {children}
 
-      {/* Layer 1: Orange Curtain */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          width: "100vw",
-          height: "100vh",
-          backgroundColor: "#FF4500", // Invictoria Orange
-          zIndex: 99998,
-          pointerEvents: isBusy ? "all" : "none",
-          transform:
-            orangePhase === "idle"
-              ? "translateX(-101%)"
-              : orangePhase === "covering"
-              ? "translateX(0%)"
-              : "translateX(101%)",
-          transition:
-            orangePhase === "idle"
-              ? "none"
-              : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
-          willChange: "transform",
-        }}
+      {/* Layer 1: orange water wave, always travelling left → right. */}
+      <WaveCurtain
+        phase={orangePhase}
+        color="#ff4500"
+        edgeColor="#ffb59b"
+        zIndex={99998}
+        interactive={isBusy}
       />
 
-      {/* Layer 2: Black Curtain (slides over the orange layer) */}
+      {/* Layer 2: charcoal wave follows the orange one. */}
+      <WaveCurtain
+        phase={blackPhase}
+        color="#161716"
+        edgeColor="#ff4500"
+        zIndex={99999}
+        interactive={isBusy}
+      />
+
+      {/* Brand wordmark shown while the charcoal wave covers the screen. */}
       <div
         aria-hidden="true"
         style={{
           position: "fixed",
-          top: 0,
-          left: 0,
-          width: "100vw",
-          height: "100vh",
-          backgroundColor: "#161716", // Deep Black/Dark Charcoal
-          zIndex: 99999,
-          pointerEvents: isBusy ? "all" : "none",
-          transform:
-            blackPhase === "idle"
-              ? "translateX(-101%)"
-              : blackPhase === "covering"
-              ? "translateX(0%)"
-              : "translateX(101%)",
-          transition:
-            blackPhase === "idle"
-              ? "none"
-              : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
-          willChange: "transform",
-          boxShadow: "0 0 50px rgba(0,0,0,0.5)",
+          inset: 0,
+          zIndex: 100000,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          opacity: blackPhase === "covering" ? 1 : 0,
+          transition: "opacity 0.25s ease",
+          pointerEvents: "none",
+          color: "#ffffff",
+          fontFamily: "sans-serif",
+          fontWeight: 800,
+          fontSize: "clamp(2rem, 5vw, 4rem)",
+          letterSpacing: "-0.04em",
+          userSelect: "none",
         }}
       >
-        {/* Brand wordmark shown while the black layer covers the screen */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: blackPhase === "covering" ? 1 : 0,
-            transition: "opacity 0.25s ease",
-            color: "#ffffff",
-            fontFamily: "sans-serif",
-            fontWeight: 800,
-            fontSize: "clamp(2rem, 5vw, 4rem)",
-            letterSpacing: "-0.04em",
-            userSelect: "none",
-          }}
-        >
-          INVICTORIA
-        </div>
+        INVICTORIA
       </div>
     </PageTransitionContext.Provider>
   );
