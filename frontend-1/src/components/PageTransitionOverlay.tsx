@@ -6,9 +6,11 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
-type Phase = "idle" | "covering" | "uncovering";
+import "./PageTransitionOverlay.css";
+
+type Phase = "idle" | "sweeping";
 
 type TransitionOptions = {
   replace?: boolean;
@@ -28,53 +30,80 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
 export const usePageTransition = () => useContext(PageTransitionContext);
 
 /**
- * Wave geometry for the curtain. The SVG is 200vw wide and uses a viewBox of
- * 200 × 100, so one viewBox unit maps to one viewport pixel on either axis.
- * The filled shape ends in a sine-wave edge that travels left → right as the
- * whole SVG slides from -55% to 55%. Keeping the front between x=100 and x=110
- * means the viewport is fully covered at 0% and completely clear at 55%.
+ * A single uninterrupted left → right sweep. The route changes at the midpoint
+ * while the wave covers the viewport, so navigation happens in parallel with
+ * the water rather than after one curtain has stopped and another has started.
  */
-const WAVE_VIEWBOX_WIDTH = 200;
-const WAVE_VIEWBOX_HEIGHT = 100;
-const WAVE_FRONT = 105;
-const WAVE_AMPLITUDE = 5;
+const SWEEP_DURATION_MS = 1400;
+const COVER_AT_MS = 700;
+const WORDMARK_IN_MS = 560;
+const WORDMARK_OUT_MS = 980;
+
+const VIEWBOX_WIDTH = 200;
+const VIEWBOX_HEIGHT = 100;
 const WAVE_SAMPLES = 120;
 
-function buildWavePoints() {
+type WaveShape = {
+  /** Horizontal position of the wave face in viewBox units (1 unit = 1vw). */
+  front: number;
+  amplitude: number;
+  phaseShift: number;
+};
+
+function buildWavePaths({ front, amplitude, phaseShift }: WaveShape) {
   const points: string[] = [];
+
   for (let index = 0; index <= WAVE_SAMPLES; index += 1) {
     const progress = index / WAVE_SAMPLES;
-    const y = progress * WAVE_VIEWBOX_HEIGHT;
-    const x = WAVE_FRONT + Math.sin(progress * Math.PI * 6) * WAVE_AMPLITUDE;
+    const y = progress * VIEWBOX_HEIGHT;
+    const x =
+      front +
+      Math.sin(progress * Math.PI * 6 + phaseShift) * amplitude;
     points.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
   }
-  return points;
+
+  return {
+    fill: `M 0 0 L ${points.join(" L ")} L 0 ${VIEWBOX_HEIGHT} Z`,
+    edge: `M ${points.join(" L ")}`,
+  };
 }
 
-const WAVE_POINTS = buildWavePoints();
-const WAVE_FILL_PATH = `M 0 0 L ${WAVE_POINTS.join(" L ")} L 0 ${WAVE_VIEWBOX_HEIGHT} Z`;
-const WAVE_EDGE_PATH = `M ${WAVE_POINTS.join(" L ")}`;
+const ORANGE_WAVE = buildWavePaths({
+  front: 112,
+  amplitude: 6,
+  phaseShift: 0,
+});
 
-function phaseTransform(phase: Phase) {
-  if (phase === "covering") return "translateX(0%)";
-  if (phase === "uncovering") return "translateX(55%)";
-  return "translateX(-55%)";
-}
+const CHARCOAL_WAVE = buildWavePaths({
+  front: 102,
+  amplitude: 2,
+  phaseShift: 1.1,
+});
 
 type WaveCurtainProps = {
   phase: Phase;
+  paths: { fill: string; edge: string };
   color: string;
   edgeColor: string;
   zIndex: number;
   interactive: boolean;
 };
 
-function WaveCurtain({ phase, color, edgeColor, zIndex, interactive }: WaveCurtainProps) {
+function WaveCurtain({
+  phase,
+  paths,
+  color,
+  edgeColor,
+  zIndex,
+  interactive,
+}: WaveCurtainProps) {
   return (
     <svg
+      data-page-wave
       aria-hidden="true"
-      viewBox={`0 0 ${WAVE_VIEWBOX_WIDTH} ${WAVE_VIEWBOX_HEIGHT}`}
+      viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
       preserveAspectRatio="none"
+      shapeRendering="geometricPrecision"
       style={{
         position: "fixed",
         top: 0,
@@ -83,26 +112,28 @@ function WaveCurtain({ phase, color, edgeColor, zIndex, interactive }: WaveCurta
         height: "100vh",
         zIndex,
         pointerEvents: interactive ? "all" : "none",
-        transform: phaseTransform(phase),
-        transition:
-          phase === "idle" ? "none" : "transform 0.65s cubic-bezier(0.76, 0, 0.24, 1)",
+        transform: phase === "idle" ? "translate3d(-55%, 0, 0)" : undefined,
+        animation:
+          phase === "sweeping"
+            ? `page-wave-sweep ${SWEEP_DURATION_MS}ms cubic-bezier(0.65, 0, 0.35, 1) forwards`
+            : "none",
         willChange: "transform",
       }}
     >
-      <path d={WAVE_FILL_PATH} fill={color} />
+      <path d={paths.fill} fill={color} />
       <path
-        d={WAVE_EDGE_PATH}
+        d={paths.edge}
         fill="none"
         stroke={edgeColor}
-        strokeWidth={0.45}
+        strokeWidth={0.5}
         opacity={0.95}
       />
       <path
-        d={WAVE_EDGE_PATH}
+        d={paths.edge}
         fill="none"
         stroke={edgeColor}
-        strokeWidth={1.4}
-        opacity={0.28}
+        strokeWidth={1.6}
+        opacity={0.25}
         transform="translate(-2 0)"
       />
     </svg>
@@ -111,15 +142,11 @@ function WaveCurtain({ phase, color, edgeColor, zIndex, interactive }: WaveCurta
 
 export function PageTransitionOverlay({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
-  const location = useLocation();
 
-  // Phase states for Orange (Layer 1) and Black (Layer 2)
-  const [orangePhase, setOrangePhase] = useState<Phase>("idle");
-  const [blackPhase, setBlackPhase] = useState<Phase>("idle");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [showWordmark, setShowWordmark] = useState(false);
 
   const busyRef = useRef(false);
-  const revealStartedRef = useRef(false);
-  const pendingPathRef = useRef<string | null>(null);
   const timersRef = useRef<number[]>([]);
 
   const addTimer = useCallback((callback: () => void, delay: number) => {
@@ -133,23 +160,11 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     timersRef.current = [];
   }, []);
 
-  // Reveal the new page: both waves keep travelling right, orange first.
-  const beginReveal = useCallback(() => {
-    if (!busyRef.current || revealStartedRef.current) return;
-
-    revealStartedRef.current = true;
-    pendingPathRef.current = null;
-
-    setOrangePhase("uncovering");
-    addTimer(() => setBlackPhase("uncovering"), 150);
-
-    addTimer(() => {
-      setOrangePhase("idle");
-      setBlackPhase("idle");
-      busyRef.current = false;
-      revealStartedRef.current = false;
-    }, 820);
-  }, [addTimer]);
+  const finishSweep = useCallback(() => {
+    setPhase("idle");
+    setShowWordmark(false);
+    busyRef.current = false;
+  }, []);
 
   const transitionTo = useCallback(
     (to: string, options?: TransitionOptions) => {
@@ -186,44 +201,27 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
       }
 
       busyRef.current = true;
-      revealStartedRef.current = false;
-      pendingPathRef.current = `${url.pathname}${url.search}`;
+      setPhase("sweeping");
+      setShowWordmark(false);
 
-      // 1. Orange wave sweeps in from the left.
-      setOrangePhase("covering");
+      // Both wave layers start together and keep travelling right in parallel.
+      addTimer(() => setShowWordmark(true), WORDMARK_IN_MS);
 
-      // 2. Charcoal wave follows over the orange once it has mostly covered.
-      addTimer(() => setBlackPhase("covering"), 400);
-
-      // 3. Navigate while the screen is fully covered.
+      // Swap the page at the midpoint, while the wave fully covers the screen.
       addTimer(() => {
         navigate(nextPath, options);
         window.scrollTo(0, 0);
+      }, COVER_AT_MS);
 
-        // 4. Reveal once the new route has committed (the location effect
-        // below normally wins; this is a fallback).
-        addTimer(() => beginReveal(), 120);
-
-        // Safety net: never trap the page behind the curtain.
-        addTimer(() => beginReveal(), 2500);
-      }, 1050);
+      addTimer(() => setShowWordmark(false), WORDMARK_OUT_MS);
+      addTimer(finishSweep, SWEEP_DURATION_MS + 80);
     },
-    [addTimer, beginReveal, navigate]
+    [addTimer, finishSweep, navigate]
   );
-
-  // Reveal as soon as the destination route is on screen.
-  useEffect(() => {
-    if (pendingPathRef.current === null) return;
-    const current = `${location.pathname}${location.search}`;
-    if (current !== pendingPathRef.current) return;
-
-    const frame = window.requestAnimationFrame(() => beginReveal());
-    return () => window.cancelAnimationFrame(frame);
-  }, [beginReveal, location.pathname, location.search]);
 
   useEffect(() => () => clearTimers(), [clearTimers]);
 
-  const isBusy = orangePhase !== "idle" || blackPhase !== "idle";
+  const isBusy = phase !== "idle";
 
   return (
     <PageTransitionContext.Provider
@@ -231,25 +229,27 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
     >
       {children}
 
-      {/* Layer 1: orange water wave, always travelling left → right. */}
+      {/* Leading orange crest. */}
       <WaveCurtain
-        phase={orangePhase}
+        phase={phase}
+        paths={ORANGE_WAVE}
         color="#ff4500"
         edgeColor="#ffb59b"
         zIndex={99998}
         interactive={isBusy}
       />
 
-      {/* Layer 2: charcoal wave follows the orange one. */}
+      {/* Charcoal body of the water, offset slightly behind the orange crest. */}
       <WaveCurtain
-        phase={blackPhase}
+        phase={phase}
+        paths={CHARCOAL_WAVE}
         color="#161716"
         edgeColor="#ff4500"
         zIndex={99999}
         interactive={isBusy}
       />
 
-      {/* Brand wordmark shown while the charcoal wave covers the screen. */}
+      {/* Brand wordmark shown while the wave covers the viewport. */}
       <div
         aria-hidden="true"
         style={{
@@ -259,8 +259,8 @@ export function PageTransitionOverlay({ children }: { children: React.ReactNode 
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          opacity: blackPhase === "covering" ? 1 : 0,
-          transition: "opacity 0.25s ease",
+          opacity: showWordmark ? 1 : 0,
+          transition: "opacity 0.2s ease",
           pointerEvents: "none",
           color: "#ffffff",
           fontFamily: "sans-serif",
