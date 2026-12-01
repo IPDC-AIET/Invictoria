@@ -36,7 +36,7 @@ export default function TimelinePage() {
         </div>
         <div>
           <div style={{fontFamily: 'monospace', fontSize: 12, color: '#76746e', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6}}>Duration</div>
-          <div style={{fontSize: '1.2rem', fontWeight: 750, color: '#ff4500'}}>2 Days (Nov 4 &amp; 5, 2026)</div>
+          <div style={{fontSize: '1.2rem', fontWeight: 750, color: '#ff4500'}}>2 Days (Dec 4 &amp; 5, 2026)</div>
         </div>
       </div>
     </section>
@@ -49,7 +49,7 @@ export default function TimelinePage() {
             Day 1
           </h2>
           <span style={{fontFamily: 'monospace', fontSize: 'clamp(1.05rem, 1.35vw, 1.3rem)', color: '#ff4500', fontWeight: 700}}>
-            — 4th November 2026 (Friday)
+            — 4th December 2026 (Friday)
           </span>
         </div>
         {/* Schedule Items: Sticky Stacking Layer Cards Deck */}
@@ -165,7 +165,7 @@ export default function TimelinePage() {
             Day 2
           </h2>
           <span style={{fontFamily: 'monospace', fontSize: 'clamp(1.05rem, 1.35vw, 1.3rem)', color: '#ff4500', fontWeight: 700}}>
-            — 5th November 2026 (Saturday)
+            — 5th December 2026 (Saturday)
           </span>
         </div>
         {/* Day 2 Cards: Sticky Stacking Layer Cards Deck */}
