@@ -12,8 +12,7 @@ import LeaderboardPage from "@/pages/generated/LeaderboardPage";
 import NotFoundPage from "@/pages/generated/NotFoundPage";
 import SocialContentPage from "@/pages/generated/SocialContentPage";
 import TimelinePage from "@/pages/generated/TimelinePage";
-import SignUpPage from "@/pages/SignUpPage";
-import SignInPage from "@/pages/SignInPage";
+import AuthSwitch from "@/components/ui/auth-switch";
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
 import AdminDashboardPage from "@/pages/dashboard/AdminDashboardPage";
 import DashboardIndexPage from "@/pages/dashboard/DashboardIndexPage";
@@ -73,9 +72,9 @@ export default function App() {
 
             <Route path="/404" element={<NotFoundPage />} />
             <Route path="/work-with-us" element={<NotFoundPage />} />
-            <Route path="/signin" element={<SignInPage />} />
-            <Route path="/login" element={<SignInPage />} />
-            <Route path="/signup" element={<SignUpPage />} />
+            <Route path="/signin" element={<AuthSwitch initialMode="signin" />} />
+            <Route path="/login" element={<AuthSwitch initialMode="signin" />} />
+            <Route path="/signup" element={<AuthSwitch initialMode="signup" />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </PageTransitionOverlay>
