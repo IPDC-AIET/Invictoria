@@ -21,6 +21,7 @@ const pages = [
   ["bts-content.html", "BtsPage.tsx", "BtsPage"],
   ["launches-content.html", "LaunchesPage.tsx", "LaunchesPage"],
   ["leaderboard-content.html", "LeaderboardPage.tsx", "LeaderboardPage"],
+  ["not-found-content.html", "NotFoundPage.tsx", "NotFoundPage"],
   ["social-content-content.html", "SocialContentPage.tsx", "SocialContentPage"],
   ["timeline-content.html", "TimelinePage.tsx", "TimelinePage"],
 ];

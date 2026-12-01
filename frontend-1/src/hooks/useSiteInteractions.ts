@@ -75,8 +75,19 @@ function useActiveNav() {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    const links = document.querySelectorAll<HTMLAnchorElement>(".navbar_links_li a.button-032, .menu_links_li a.button-032");
+    const isNotFoundPage = Boolean(document.querySelector('.page_wrap[data-barba-namespace="not-found"]'));
+
+    if (isNotFoundPage) {
+      links.forEach((link) => {
+        link.classList.remove("w--current");
+        link.removeAttribute("aria-current");
+      });
+      return;
+    }
+
     const current = pathname.replace(/\/$/, "") || "/";
-    document.querySelectorAll<HTMLAnchorElement>(".navbar_links_li a.button-032, .menu_links_li a.button-032").forEach((link) => {
+    links.forEach((link) => {
       const href = link.getAttribute("href");
       const linkPath = (href ?? "/").replace(/\/$/, "") || "/";
       const isActive = linkPath === current || (linkPath !== "/" && current.startsWith(linkPath));
@@ -531,6 +542,63 @@ function useAuthNavSync() {
   }, [pathname, transitionTo]);
 }
 
+function useTestimonialsSlider() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const track = document.querySelector<HTMLElement>(".testimonials_home_list");
+    const viewport = document.querySelector<HTMLElement>(".testimonials_home_collection");
+    const prevBtn = document.querySelector<HTMLButtonElement>("[data-testimonial-prev]");
+    const nextBtn = document.querySelector<HTMLButtonElement>("[data-testimonial-next]");
+    const progress = document.querySelector<HTMLElement>("[data-testimonial-progress]");
+    const items = Array.from(track?.querySelectorAll<HTMLElement>(".testimonials_home_item") ?? []);
+    if (!track || !viewport || !items.length) return;
+
+    let currentIndex = 0;
+
+    const update = () => {
+      const firstItem = items[0];
+      const gap = parseFloat(window.getComputedStyle(track).columnGap || window.getComputedStyle(track).gap || "20") || 20;
+      const step = (firstItem?.offsetWidth ?? 360) + gap;
+      const maxOffset = Math.max(0, track.scrollWidth - viewport.clientWidth);
+      const maxIndex = Math.max(0, Math.min(items.length - 1, Math.ceil(maxOffset / step)));
+
+      currentIndex = Math.max(0, Math.min(currentIndex, maxIndex));
+      const offset = currentIndex >= maxIndex ? maxOffset : Math.min(maxOffset, currentIndex * step);
+      track.style.transform = `translate3d(-${offset}px, 0, 0)`;
+
+      if (progress) {
+        const ratio = maxIndex > 0 ? (currentIndex + 1) / (maxIndex + 1) : 1;
+        progress.style.width = `${Math.round(ratio * 100)}%`;
+        progress.style.transition = "width 0.4s cubic-bezier(0.16, 1, 0.3, 1)";
+      }
+      if (prevBtn) prevBtn.disabled = currentIndex <= 0;
+      if (nextBtn) nextBtn.disabled = currentIndex >= maxIndex;
+    };
+
+    const onPrev = () => {
+      currentIndex = Math.max(0, currentIndex - 1);
+      update();
+    };
+    const onNext = () => {
+      currentIndex += 1;
+      update();
+    };
+
+    prevBtn?.addEventListener("click", onPrev);
+    nextBtn?.addEventListener("click", onNext);
+    window.addEventListener("resize", update, { passive: true });
+    update();
+
+    return () => {
+      prevBtn?.removeEventListener("click", onPrev);
+      nextBtn?.removeEventListener("click", onNext);
+      window.removeEventListener("resize", update);
+      track.style.transform = "";
+    };
+  }, [pathname]);
+}
+
 export function useSiteInteractions() {
   useLiveClock();
   useActiveNav();
@@ -539,6 +607,7 @@ export function useSiteInteractions() {
   useNavAnimations();
   useHeroCycle();
   useHomeProjectSync();
+  useTestimonialsSlider();
   useCursorBubble();
   useSocialModal();
   useFilters();

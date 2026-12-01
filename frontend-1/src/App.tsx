@@ -3,15 +3,14 @@ import { BrowserRouter, Route, Routes, useLocation, useSearchParams } from "reac
 
 import Preloader from "@/components/Preloader";
 import { useSiteInteractions } from "@/hooks/useSiteInteractions";
-import AboutPage from "@/pages/generated/AboutPage";
 import BtsPage from "@/pages/generated/BtsPage";
 import HomePage from "@/pages/generated/HomePage";
 import LaunchesPage from "@/pages/generated/LaunchesPage";
 import LeaderboardPage from "@/pages/generated/LeaderboardPage";
+import NotFoundPage from "@/pages/generated/NotFoundPage";
 import SocialContentPage from "@/pages/generated/SocialContentPage";
 import TimelinePage from "@/pages/generated/TimelinePage";
 import LaunchDetailPage from "@/pages/LaunchDetailPage";
-import NotFoundPage from "@/pages/NotFoundPage";
 import RegisterPage from "@/pages/RegisterPage";
 import SignInPage from "@/pages/SignInPage";
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
@@ -53,7 +52,7 @@ export default function App() {
         <AppEffects />
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/about" element={<AboutPage />} />
+          <Route path="/about" element={<NotFoundPage />} />
           <Route path="/bts" element={<BtsPage />} />
           <Route path="/launches" element={<LaunchesPage />} />
           <Route path="/launches/:slug" element={<LaunchDetailPage />} />
