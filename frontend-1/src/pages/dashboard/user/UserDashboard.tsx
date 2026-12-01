@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -8,8 +8,10 @@ import {
   Check,
   CheckCircle2,
   CreditCard,
+  Lock,
   LogOut,
   Megaphone,
+  Pencil,
   ShieldCheck,
   Ticket,
   Trophy,
@@ -21,7 +23,13 @@ import {
 import { HomeFooter } from "@/components/HomeFooter";
 import { HomeNavbar } from "@/components/HomeNavbar";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
-import { clearAuthSession, getAuthSession } from "@/utils/auth";
+import {
+  clearAuthSession,
+  getAuthSession,
+  syncAuthSessionUser,
+  updateAccountProfile,
+  type AuthUser,
+} from "@/utils/auth";
 import {
   fetchTeamJoinRequests,
   getSavedTeamRegistration,
@@ -189,11 +197,23 @@ function getFirstName(fullName?: string): string {
 export default function UserDashboard() {
   const { transitionTo } = usePageTransition();
   const session = getAuthSession();
-  const user = session?.user;
+  const [userState, setUserState] = useState<AuthUser | undefined>(() => session?.user);
+  const user = userState ?? session?.user;
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
   const [roundFilter, setRoundFilter] = useState<RoundFilter>("all");
   const [selectedRound, setSelectedRound] = useState<RoundItem | null>(null);
+
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [editFullName, setEditFullName] = useState(() => user?.full_name ?? "");
+  const [editUsn, setEditUsn] = useState(() => user?.usn ?? "");
+  const [editDepartment, setEditDepartment] = useState(() => user?.department ?? "");
+  const [editContactNumber, setEditContactNumber] = useState(
+    () => user?.contact_number ?? ""
+  );
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   const [localTeam, setLocalTeam] = useState<TeamPaymentRecord | null>(() =>
     user ? getSavedTeamRegistration(user.email) : null
@@ -236,6 +256,7 @@ export default function UserDashboard() {
     }
 
     Promise.all([
+      fetchApiJson<AuthUser>("/api/v1/auth/me", access),
       fetchApiJson<LiveTeamData>("/api/v1/teams/me", access),
       fetchApiJson<LivePaymentData>("/api/v1/payments/me", access),
       fetchApiJson<LiveTicketData>("/api/v1/payments/me/ticket", access),
@@ -248,8 +269,13 @@ export default function UserDashboard() {
         access
       ),
       fetchApiJson<Array<Record<string, unknown>>>("/api/v1/scores/own", access),
-    ]).then(([teamRes, payRes, ticketRes, eventRes, annRes, scoresRes]) => {
+    ]).then(([meRes, teamRes, payRes, ticketRes, eventRes, annRes, scoresRes]) => {
       if (!active) return;
+
+      if (meRes?.email) {
+        const synced = syncAuthSessionUser(meRes);
+        if (synced) setUserState(synced);
+      }
 
       if (teamRes?.name) {
         setLiveTeam(teamRes);
@@ -431,6 +457,51 @@ export default function UserDashboard() {
       );
     } finally {
       setReviewingRequestId(null);
+    }
+  };
+
+  const openProfileEdit = () => {
+    if (user.profile_edited) return;
+    setEditFullName(user.full_name ?? "");
+    setEditUsn(user.usn ?? "");
+    setEditDepartment(user.department ?? "");
+    setEditContactNumber(user.contact_number ?? "");
+    setProfileFeedback(null);
+    setProfileError(null);
+    setIsEditingProfile(true);
+  };
+
+  const handleSaveProfile = async (event: FormEvent) => {
+    event.preventDefault();
+    setSavingProfile(true);
+    setProfileError(null);
+    setProfileFeedback(null);
+
+    try {
+      const updated = await updateAccountProfile({
+        fullName: editFullName,
+        usn: editUsn,
+        department: editDepartment,
+        contactNumber: editContactNumber,
+      });
+      setUserState(updated);
+      setIsEditingProfile(false);
+      setProfileFeedback(
+        "Details updated. Your one-time edit has been used and profile details are now locked."
+      );
+      if (session?.access) {
+        const refreshedTeam = await fetchApiJson<LiveTeamData>(
+          "/api/v1/teams/me",
+          session.access
+        );
+        if (refreshedTeam?.name) setLiveTeam(refreshedTeam);
+      }
+    } catch (err) {
+      setProfileError(
+        err instanceof Error ? err.message : "Could not update profile details."
+      );
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -1173,54 +1244,215 @@ export default function UserDashboard() {
                 <span className="ud-mono ud-mono--upper">Account Dossier</span>
                 <h2 className="ud-card__title">{user.full_name}</h2>
               </div>
-              <UserIcon className="h-5 w-5 text-[#ff4500]" />
+              <div className="flex items-center gap-2">
+                {user.profile_edited ? (
+                  <span className="ud-pill">
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>Edited Once · Locked</span>
+                  </span>
+                ) : !isEditingProfile ? (
+                  <button
+                    type="button"
+                    onClick={openProfileEdit}
+                    className="ud-btn-secondary"
+                    style={{ height: 34, padding: "0 12px", fontSize: 13 }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span>Edit Details (Once)</span>
+                  </button>
+                ) : null}
+                <UserIcon className="h-5 w-5 text-[#ff4500]" />
+              </div>
             </div>
 
-            <dl className="ud-dl">
-              <div className="ud-dl__item">
-                <dt>Full Name</dt>
-                <dd>{user.full_name}</dd>
-              </div>
-              <div className="ud-dl__item">
-                <dt>Email</dt>
-                <dd>{user.email}</dd>
-              </div>
-              <div className="ud-dl__item">
-                <dt>USN</dt>
-                <dd>{user.usn ?? "—"}</dd>
-              </div>
-              <div className="ud-dl__item">
-                <dt>Department</dt>
-                <dd>{user.department ?? "—"}</dd>
-              </div>
-              <div className="ud-dl__item">
-                <dt>Contact Number</dt>
-                <dd>{user.contact_number ?? "—"}</dd>
-              </div>
-              <div className="ud-dl__item">
-                <dt>Role &amp; Session</dt>
-                <dd>
-                  {user.role} · {session?.mode.toUpperCase()}
-                </dd>
-              </div>
-            </dl>
+            {profileFeedback ? (
+              <p style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 600, color: "#15803d" }}>
+                {profileFeedback}
+              </p>
+            ) : null}
+            {profileError ? (
+              <p style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 600, color: "#dc2626" }}>
+                {profileError}
+              </p>
+            ) : null}
 
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Link to="/event-register" className="ud-btn-primary">
-                <Trophy className="h-4 w-4" />
-                <span>
-                  {hasRegisteredTeam ? "View Registration" : "Register Team"}
-                </span>
-              </Link>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="ud-btn-secondary ud-btn-danger"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Sign Out</span>
-              </button>
-            </div>
+            {isEditingProfile && !user.profile_edited ? (
+              <form onSubmit={handleSaveProfile} className="ud-stack">
+                <p
+                  style={{
+                    margin: 0,
+                    padding: "10px 12px",
+                    borderRadius: 4,
+                    backgroundColor: "#fff4ed",
+                    border: "1px solid rgba(255, 69, 0, 0.35)",
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    color: "#7c2d12",
+                  }}
+                >
+                  One-time edit: You can update your name, USN, department, and contact
+                  number only once. After saving, these details will be permanently locked.
+                </p>
+
+                <dl className="ud-dl">
+                  <div className="ud-dl__item">
+                    <dt>
+                      <label htmlFor="ud-edit-full-name">Full Name</label>
+                    </dt>
+                    <dd style={{ margin: 0 }}>
+                      <input
+                        id="ud-edit-full-name"
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={editFullName}
+                        onChange={(e) => setEditFullName(e.target.value)}
+                        className="ud-input"
+                      />
+                    </dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>Email (Locked)</dt>
+                    <dd>{user.email}</dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>
+                      <label htmlFor="ud-edit-usn">USN</label>
+                    </dt>
+                    <dd style={{ margin: 0 }}>
+                      <input
+                        id="ud-edit-usn"
+                        type="text"
+                        required
+                        maxLength={20}
+                        value={editUsn}
+                        onChange={(e) => setEditUsn(e.target.value.toUpperCase())}
+                        className="ud-input"
+                      />
+                    </dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>
+                      <label htmlFor="ud-edit-department">Department</label>
+                    </dt>
+                    <dd style={{ margin: 0 }}>
+                      <input
+                        id="ud-edit-department"
+                        type="text"
+                        required
+                        maxLength={80}
+                        value={editDepartment}
+                        onChange={(e) => setEditDepartment(e.target.value)}
+                        className="ud-input"
+                      />
+                    </dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>
+                      <label htmlFor="ud-edit-contact">Contact Number</label>
+                    </dt>
+                    <dd style={{ margin: 0 }}>
+                      <input
+                        id="ud-edit-contact"
+                        type="text"
+                        required
+                        maxLength={15}
+                        value={editContactNumber}
+                        onChange={(e) => setEditContactNumber(e.target.value)}
+                        className="ud-input"
+                      />
+                    </dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>Role &amp; Session</dt>
+                    <dd>
+                      {user.role} · {session?.mode.toUpperCase()}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="ud-btn-primary"
+                  >
+                    <Check className="h-4 w-4" />
+                    <span>{savingProfile ? "Saving..." : "Save Details (Final)"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={() => {
+                      setIsEditingProfile(false);
+                      setProfileError(null);
+                    }}
+                    className="ud-btn-secondary"
+                  >
+                    <X className="h-4 w-4" />
+                    <span>Cancel</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <dl className="ud-dl">
+                  <div className="ud-dl__item">
+                    <dt>Full Name</dt>
+                    <dd>{user.full_name}</dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>Email</dt>
+                    <dd>{user.email}</dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>USN</dt>
+                    <dd>{user.usn ?? "—"}</dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>Department</dt>
+                    <dd>{user.department ?? "—"}</dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>Contact Number</dt>
+                    <dd>{user.contact_number ?? "—"}</dd>
+                  </div>
+                  <div className="ud-dl__item">
+                    <dt>Role &amp; Session</dt>
+                    <dd>
+                      {user.role} · {session?.mode.toUpperCase()}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Link to="/event-register" className="ud-btn-primary">
+                    <Trophy className="h-4 w-4" />
+                    <span>
+                      {hasRegisteredTeam ? "View Registration" : "Register Team"}
+                    </span>
+                  </Link>
+                  {!user.profile_edited ? (
+                    <button
+                      type="button"
+                      onClick={openProfileEdit}
+                      className="ud-btn-secondary"
+                    >
+                      <Pencil className="h-4 w-4" />
+                      <span>Edit Details (Once)</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="ud-btn-secondary ud-btn-danger"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         )}
       </main>

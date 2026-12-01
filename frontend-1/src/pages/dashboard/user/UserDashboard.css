@@ -378,6 +378,25 @@
   color: #817f79;
 }
 
+.ud-input {
+  width: 100%;
+  margin-top: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid #cccccc;
+  background-color: #ffffff;
+  color: #131313;
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 180ms ease;
+}
+
+.ud-input:focus {
+  border-color: #ff4500;
+}
+
 .ud-dl__item dd {
   margin: 4px 0 0;
   font-size: 15px;
