@@ -1,7 +1,10 @@
-import { BrowserRouter, Route, Routes, useSearchParams } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
 import Preloader from "@/components/Preloader";
 import { useSiteInteractions } from "@/hooks/useSiteInteractions";
+import { SmoothScrollProvider } from "@/smoothScroll";
+import { scrollToTop } from "@/utils/scroll";
 import BtsPage from "@/pages/generated/BtsPage";
 import HomePage from "@/pages/generated/HomePage";
 import LeaderboardPage from "@/pages/generated/LeaderboardPage";
@@ -31,7 +34,12 @@ function SocialContentRoute() {
 }
 
 function AppEffects() {
+  const { pathname } = useLocation();
   useSiteInteractions();
+
+  useEffect(() => {
+    scrollToTop();
+  }, [pathname]);
 
   return null;
 }
@@ -39,7 +47,8 @@ function AppEffects() {
 export default function App() {
   return (
     <BrowserRouter>
-      <PageTransitionOverlay>
+      <SmoothScrollProvider>
+        <PageTransitionOverlay>
         <Preloader />
         <AppEffects />
         <Routes>
@@ -65,6 +74,7 @@ export default function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </PageTransitionOverlay>
+      </SmoothScrollProvider>
     </BrowserRouter>
   );
 }

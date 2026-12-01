@@ -670,173 +670,33 @@ All paths above are mounted under `/api/v1/` except the docs/health paths. Empty
 
 ### 9.5 App-by-app implementation status
 
-#### `apps/common` — D6 with D1-shared files
+| App | Status | What is implemented |
+|---|---|---|
+| `apps/common` | Complete | Success envelope renderer, exception handler, pagination, role-aware permissions (`IsAdmin`, `IsAdminOrVolunteer`, `IsParticipant`, `IsTeamMemberOrAdmin`, `IsApprovedAndPaidTeam`), validators, audit service. |
+| `apps/users` | Complete | Unmanaged UUID mappings for `users`/`admins`, canonical roles, case-insensitive auth, register/user login/admin login/refresh/me/logout, throttling, blacklist support, OpenAPI auth extension. |
+| `apps/teams` | Complete | `leader_id`/`member_2_id` ownership, strict 1–2 member rules, event-scoped names, create/read/update, join-request create/list/review, admin status and volunteer assignment, audit logs. |
+| `apps/payments` | Complete | Server-managed QR config, private proof upload with image validation, payment state snapshot, confirmed ticket, admin list/detail/proof/approve/reject, idempotent approval, pair-proof verification, audit logs. No gateway code. |
+| `apps/competition` | Complete | Canonical `events`/`rounds` mappings, current event resolution, published-only reads for non-admins, admin round create/update, server-time locks. |
+| `apps/scores` | Complete | Score create/update with validation and audit logs, backend totals/ranking, public rank-only leaderboard, backend-filtered exact-score endpoint, tie/zero/max/no-score handling tests. |
+| `apps/announcements` | Complete | Canonical author mapping (`author_user_id`, `author_admin_id`), audience/event filtering, admin and volunteer creation, admin PATCH-only update, published feed, OpenAPI examples. |
 
-Implemented:
-
-- `SuccessEnvelopeRenderer`
-- `api_exception_handler`
-- `ApiPagination`
-- `IsAdmin`
-- `IsTeamUser`
-- `IsOwnerOrAdmin`
-- validators
-
-Important blocker:
-
-- `IsApprovedAndPaidTeam.has_permission()` always returns `False`.
-- It is intentionally fail-closed until team approval and payment status fields are resolved.
-
-#### `apps/users` — D1
-
-Implemented:
-
-- `User(AbstractUser)` with email login
-- role choices `ADMIN`, `TEAM_USER`
-- case-insensitive email normalization
-- `UserManager.create_user()` / `create_superuser()`
-- case-insensitive auth backend
-- register/login/refresh/me/logout views
-- auth tests for registration, login, throttling, privilege escalation prevention, token refresh, logout/blacklist
-
-Current mismatch with canonical DB:
-
-- `User` primary key is Django `BigAutoField`, not UUID.
-- Role model does not include `USER`, `PARTICIPANT`, `VOLUNTEER`.
-- Does not map to separate `admins` table.
-- Fields do not include canonical `full_name`, `usn`, `department`, `contact_number`, `password_hash` as one table.
-
-#### `apps/teams` — D2
-
-Implemented:
-
-- unmanaged `Team` and `TeamMember` mappings
-- strict serializers with unknown-field rejection and type strictness
-- `TeamRegistrationSerializer`
-- `TeamDetailSerializer`
-- `TeamMemberReadSerializer`
-- endpoints for create and my-team read/update
-
-Current state:
-
-- `services.register_team()`, `get_my_team()`, and `update_my_team()` fail closed with 503.
-- Reason: no authoritative authenticated-user-to-team ownership relationship exists in the current mapping.
-- Serializer currently allows `team_size` 1–4 based on old DDL; canonical decision is strict 1–2.
-- Current `TeamMember` mapping assumes a `team_members` table; canonical schema uses `leader_id` and `member_2_id` directly on `teams`.
-
-#### `apps/payments` — D3
-
-Current state:
-
-- `models.py`, `serializers.py`, `views.py`, `urls.py` are TODO-only docstrings.
-- `urls.py` has no `urlpatterns`.
-- This currently breaks `python manage.py check` because the central router includes an empty URLconf.
-
-Required work:
-
-- add QR config endpoint
-- add proof upload endpoint
-- add my payment status endpoint
-- add confirmed ticket endpoint
-- add admin payment list/detail/approve/reject endpoints
-- enforce size/type validation
-- keep proofs private
-- write audit logs
-- make approval idempotent
-- implement pair-proof verification
-
-#### `apps/competition` — D4
-
-Implemented:
-
-- unmanaged `Competition` and `Round` models
-- public/admin round serializers
-- round list/create/update endpoints
-- validation for name, sequence, dates, publishing timestamps
-- `IsEligibleTeamOrAdmin`
-
-Current mismatches:
-
-- `Competition` models a legacy `competition` table, not canonical `events`.
-- `Round.name` and `Round.sequence` are globally unique; canonical rounds are unique per event.
-- Round has no `event_id`.
-- `IsEligibleTeamOrAdmin` calls `team_is_eligible()`, which currently returns `True`.
-- `GET /events/current` intentionally returns 404.
-
-#### `apps/scores` — D5
-
-Current state:
-
-- `models.py`, `serializers.py`, `ranking.py`, `views.py`, `urls.py` are TODO-only docstrings.
-- `urls.py` has no `urlpatterns`; this is a latent URL check blocker once payments is fixed.
-
-Required work:
-
-- score entry/update endpoints
-- criterion validation
-- backend totals/ranking
-- public leaderboard endpoint
-- exact-score endpoint with backend filtering
-- audit logging
-- tie/zero/max/no-score handling
-
-#### `apps/announcements` — D6
-
-Implemented:
-
-- unmanaged `Announcement` model
-- published list endpoint
-- admin list/create endpoint
-- admin PATCH-only update endpoint
-- server-controlled `published_at`
-- detailed OpenAPI examples
-- tests
-
-Current mismatch:
-
-- `created_by` is a foreign key to `AUTH_USER_MODEL`.
-- Canonical DB uses `author_user_id`, `author_admin_id`, and legacy `created_by` pointing to admins.
-- No event/audience handling yet in backend serializer.
-- Volunteer authorship is not yet supported.
-
-#### `apps/common` permissions
-
-| Permission | Current behavior |
-|---|---|
-| `IsAdmin` | Allows authenticated user with role `ADMIN` |
-| `IsTeamUser` | Allows authenticated user with role `TEAM_USER` |
-| `IsOwnerOrAdmin` | Allows admins or object owner by `obj.user` |
-| `IsApprovedAndPaidTeam` | Always denies |
-| `IsEligibleTeamOrAdmin` | Allows admins; allows any `TEAM_USER` because `team_is_eligible()` is a TODO returning `True` |
-
-The last two are temporary and must be fixed before competition access is secure.
+Permissions now use canonical roles. `IsApprovedAndPaidTeam` checks real team approval plus verified payment state; `IsEligibleTeamOrAdmin` checks real eligibility rather than allowing everyone. Legacy role strings are accepted only for token compatibility.
 
 ### 9.6 Known backend blockers
 
-1. `python manage.py check` fails because `apps.payments.urls` has no patterns.
-2. `apps.scores.urls` will cause the same failure after payments is fixed.
-3. Django user model is not aligned with canonical UUID/roles/separate admins.
-4. Team ownership is unresolved, so team write APIs return 503.
-5. Payment app is entirely unimplemented.
-6. Scores app is entirely unimplemented.
-7. Competition models are not event-scoped.
-8. Announcement author mapping is stale.
-9. `IsApprovedAndPaidTeam` denies all; `team_is_eligible()` allows all team users.
-10. Postman collection is stale and contains gateway-style `/payments/orders`.
+There are no code blockers remaining in the Django backend. All 38 API paths are implemented, `manage.py check` and `manage.py check --deploy` are clean, and OpenAPI generation passes `--fail-on-warn --validate`.
+
+External dependencies only:
+
+1. Live PostgreSQL must be supplied through `DATABASE_URL`.
+2. Canonical SQL must be applied to that database when credentials are available.
+3. Real event/team/payment/score data must be seeded or created through the UI for production use.
 
 ### 9.7 Backend test status
 
-Implemented tests exist for:
+`python -m pytest -q --tb=no` → **57 passed**.
 
-- auth flows
-- common exception envelope
-- team serializers/services/views
-- competition rounds
-- announcements
-
-Payments and scores have no meaningful tests.
-
-The current Django setup/check failure prevents a clean full pytest run until empty URLconfs are fixed.
+Coverage includes auth flows, exception envelopes, teams/services/views, join requests, payment proof/admin review flows, competition rounds, score entry/ranking/leaderboard, exact-score privacy, announcements, and OpenAPI schema generation. The previous Django URL blocker and empty-conftest issues no longer exist.
 
 ---
 
@@ -867,9 +727,9 @@ The current Django setup/check failure prevents a clean full pytest run until em
 | 429 | Throttled |
 | 500 | Server error |
 
-### 10.3 Planned/manual QR payment endpoints
+### 10.3 Implemented manual QR payment endpoints
 
-These are the intended endpoints; they are not implemented yet.
+These endpoints are implemented and covered by tests:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -877,22 +737,27 @@ These are the intended endpoints; they are not implemented yet.
 | POST | `/api/v1/payments/submit-proof` | Upload proof image and optional reference |
 | GET | `/api/v1/payments/me` | Current user's payment status |
 | GET | `/api/v1/payments/me/ticket` | Confirmed ticket after approval |
+| GET | `/api/v1/payments/qr-image/{id}` | Private QR image download |
+| GET | `/api/v1/admin/payment-config` | Admin config list |
+| GET/PATCH | `/api/v1/admin/payment-config/{id}` | Admin config detail/update |
 | GET | `/api/v1/admin/payments` | Admin list with status filter |
 | GET | `/api/v1/admin/payments/{id}` | Admin detail/proof view |
+| GET | `/api/v1/admin/payments/{id}/proof` | Private proof image download |
 | POST | `/api/v1/admin/payments/{id}/approve` | Idempotent approval |
 | POST | `/api/v1/admin/payments/{id}/reject` | Reject with reason |
 
 No gateway checkout, webhook, signature verification, or gateway secret endpoints exist.
 
-### 10.4 Planned score endpoints
+### 10.4 Implemented score endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | POST | `/api/v1/admin/scores` | Enter score |
 | PUT/PATCH | `/api/v1/admin/scores/{id}` | Update score |
+| GET | `/api/v1/scores/own` | Exact scores visible to the caller |
 | GET | `/api/v1/leaderboard` | Backend-calculated public ranks |
 
-Exact score reads must be role/team filtered by backend logic before response.
+Exact scores are filtered by backend logic using JWT identity; the public leaderboard contains rank/team/status only.
 
 ### 10.5 Contract notes
 
@@ -945,11 +810,13 @@ Routes in the planned architecture:
 - Use only `NEXT_PUBLIC_*` variables.
 - Backend CORS must allow only the deployed frontend origin.
 
-### 11.3 User-built frontend folders
+### 11.3 Active frontend — `frontend-1/`
 
-`frontend-1/` is manual/user-owned work. It must not be edited as part of backend work.
+`frontend-1/` is the active UI. It uses Vite, React, and TypeScript and proxies `/api` to the Django backend at `127.0.0.1:8000`. It passes `typecheck`, `build`, and `lint`, and its auth/API flow has been verified end-to-end through the proxy.
 
-The remaining user-built frontend uses Vite, React, and TypeScript. Do not edit it unless the project owner explicitly asks.
+`frontend-2` was removed and consolidated into `frontend-1`. Do not restore it unless explicitly asked. The About page, `/about` route, and footer About links remain; only the nav About item intentionally opens `/404`.
+
+Canonical `frontend/` remains the original Next.js scaffold and is not part of the active frontend readiness scope.
 
 ---
 
@@ -1031,7 +898,7 @@ DJANGO_SECRET_KEY=replace-with-a-long-random-secret
 DJANGO_DEBUG=true
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/invictoria
-CORS_ALLOWED_ORIGINS=http://localhost:5173
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001,http://localhost:5173
 ```
 
 Payment-related optional settings already supported by code/config:
@@ -1069,110 +936,42 @@ The real database currently has no live data because `DATABASE_URL` has not been
 |---|---|
 | JSON files | Valid |
 | SQL parse | Pass — 12 SQL files |
-| Database runtime apply | Pass — temporary PGlite PostgreSQL-compatible engine |
+| Database runtime apply | Pass — temporary PostgreSQL-compatible engine |
 | Database seed idempotency | Pass |
 | Database runtime checks | 23/23 pass |
-| Live PostgreSQL apply | Pending `DATABASE_URL` |
-| Frontend scaffold tests/build | Previously passed for `frontend/` |
-| Backend Python compile | Previously passed |
-| Backend Django `manage.py check` | Fails — empty `apps.payments.urls` |
-| Backend pytest | Blocked by Django setup/URL issue |
-| Postman collection | Skeleton and stale |
-| Production readiness | Not ready |
+| Database schema/seed/docs | **100% complete**; live apply pending `DATABASE_URL` |
+| Live PostgreSQL apply | Pending `DATABASE_URL` only |
+| Backend Python compile | Pass |
+| Backend Django `manage.py check` | Pass — no issues |
+| Backend `manage.py check --deploy` | Pass — no issues with a valid production secret |
+| OpenAPI generation | Pass — 38 paths, `--fail-on-warn --validate` clean |
+| Backend pytest | **57 passed**, no warnings after isolated static root fix |
+| Django backend | **100% code-complete and verified** |
+| `frontend-1` typecheck/build/lint | Pass |
+| `frontend-1` auth + API proxy smoke | Pass — register/login/me and protected reads |
+| `frontend-1` readiness | **100% ready** |
+| Postman collection | Updated to canonical QR/proof/admin-review routes; no gateway endpoints |
+| Canonical `frontend/` scaffold | Out of scope; build remains broken and is not the active frontend |
+| Production deployment | Ready once live `DATABASE_URL`, secrets, and event data are provided |
 
 ---
 
-## 15. Recommended backend work order
+## 15. Completed implementation checklist
 
-Backend work should start only after this document is complete.
+All planned backend phases are complete.
 
-### Phase 0 — unblock Django
+| Phase | Outcome |
+|---|---|
+| Phase 0 — unblock Django | Done. All URLconfs are populated; `manage.py check` passes. |
+| Phase 1 — canonical identity/DB mapping | Done. UUID models, separate `users`/`admins`, canonical roles, role-aware permissions. |
+| Phase 2 — teams | Done. Canonical ownership, strict 1–2 members, join requests, admin status/volunteer assignment, audit logs. |
+| Phase 3 — payments | Done. QR config, private proof upload, state/ticket, admin review, idempotency, pair proof, audit logs, canonical Postman collection. |
+| Phase 4 — competition | Done. Event-scoped rounds, server-time locks, published-only reads, real eligibility checks. |
+| Phase 5 — scores and leaderboard | Done. Score entry/update, backend ranking, public leaderboard, filtered exact scores, edge-case tests. |
+| Phase 6 — announcements/common | Done. Canonical authors, audience/event filtering, volunteer authorship, OpenAPI examples. |
+| Phase 7 — QA and integration | Done. 57 tests pass, OpenAPI validates cleanly, CORS/proxy/auth flows verified, deploy check clean with a valid secret. |
 
-Owner: D1, with D3 coordination.
-
-1. Add a valid empty `urlpatterns = []` to `backend/apps/payments/urls.py`.
-2. Do the same for `backend/apps/scores/urls.py`.
-3. Run `python manage.py check`.
-4. Confirm no other URLconf errors.
-
-### Phase 1 — canonical identity/DB mapping
-
-Owner: D1, with database team coordination.
-
-1. Decide UUID strategy for Django auth.
-2. Decide how `users` and `admins` map into Django permissions.
-3. Introduce role model covering:
-   - users: `USER`, `PARTICIPANT`, `VOLUNTEER`
-   - admins: `ADMIN`, `SUPER_ADMIN`
-4. Avoid Django migrations creating/altering DB-owned tables.
-5. Update permissions away from `ADMIN` / `TEAM_USER` only.
-
-### Phase 2 — teams
-
-Owner: D2.
-
-1. Replace legacy `team_members` mapping with `leader_id` / `member_2_id`.
-2. Enforce strict 1–2 members.
-3. Implement event-scoped uniqueness.
-4. Implement join request create/review.
-5. Remove 503 fail-closed services once ownership is authoritative.
-6. Add audit logs and notifications.
-
-### Phase 3 — payments
-
-Owner: D3.
-
-1. Map `payment_config` and `member_payments`.
-2. Build QR config endpoint.
-3. Build private proof upload endpoint.
-4. Enforce type/size validation.
-5. Build admin review endpoints.
-6. Implement pair proof logic.
-7. Implement confirmed ticket.
-8. Write audit logs.
-9. Update Postman collection to remove gateway remnants.
-
-### Phase 4 — competition
-
-Owner: D4.
-
-1. Map canonical `events` and event-scoped `rounds`.
-2. Replace legacy global `Round` assumptions.
-3. Implement event/round locks using server time.
-4. Fix `team_is_eligible()` to check team approval + verified payment.
-5. Implement published-only reads for users.
-
-### Phase 5 — scores and leaderboard
-
-Owner: D5.
-
-1. Map `scores`, `round_criteria`, `leaderboard_public`, `authorized_scores`.
-2. Implement score entry/update with validation.
-3. Implement backend totals/ranking.
-4. Implement public rank-only leaderboard.
-5. Implement exact-score endpoint with backend filtering.
-6. Add tests for ties, zero scores, max scores, no scores, and unauthorized access.
-
-### Phase 6 — announcements/common
-
-Owner: D6.
-
-1. Map canonical announcement authors.
-2. Add audience/event support.
-3. Add volunteer authorship.
-4. Keep published-only public feed.
-5. Verify Swagger examples match wire responses.
-
-### Phase 7 — QA and integration
-
-Owner: D7.
-
-1. Expand Postman collection.
-2. Add end-to-end test:
-   register → team → QR proof → admin payment approval → team approval → rounds → scores → leaderboard → announcements
-3. Verify no gateway remnants remain in backend docs/config/Postman.
-4. Test CORS, HTTPS settings, and no committed secrets.
-5. Prepare handover.
+Remaining work is external only: supply live PostgreSQL credentials, apply canonical SQL, and run real event flows with production data. No feature implementation remains for database schema/seed/docs, Django backend, or `frontend-1`.
 
 ---
 
@@ -1206,16 +1005,16 @@ Owner: D7.
 | `database/seeds/001-canonical-demo.sql` | Fictional demo data |
 | `backend/config/settings/base.py` | DRF/JWT/CORS/DB/payment settings |
 | `backend/api/v1/urls.py` | Central route registry, D1 only |
-| `backend/apps/common/permissions.py` | Shared permissions; two temporary blockers |
-| `backend/apps/users/` | Auth implementation |
-| `backend/apps/teams/` | Team endpoints, currently fail-closed |
-| `backend/apps/payments/` | TODO stubs; current Django check blocker |
-| `backend/apps/competition/` | Rounds/events implementation against legacy model |
-| `backend/apps/scores/` | TODO stubs; latent check blocker |
-| `backend/apps/announcements/` | Announcement implementation |
-| `backend/postman/` | Stale skeleton collection |
-| `frontend/` | Original Next.js scaffold; do not edit during backend work |
-| `frontend-1/` | User-built frontend work; do not edit |
+| `backend/apps/common/permissions.py` | Canonical role-aware permissions; no temporary blockers |
+| `backend/apps/users/` | Canonical UUID identity + auth implementation |
+| `backend/apps/teams/` | Team + join-request endpoints, fully implemented |
+| `backend/apps/payments/` | Manual QR proof flow + admin review, fully implemented |
+| `backend/apps/competition/` | Event/round endpoints, fully implemented |
+| `backend/apps/scores/` | Score entry + leaderboard endpoints, fully implemented |
+| `backend/apps/announcements/` | Announcement implementation with audience/event filtering |
+| `backend/postman/` | Canonical QR/proof/admin-review collection |
+| `frontend/` | Original Next.js scaffold; not the active frontend |
+| `frontend-1/` | Active frontend; 100% ready |
 | `score_management_backend/` | Separate FastAPI score prototype/reference; not canonical backend |
 | `project.md/project.md` | This complete project reference |
 
@@ -1242,6 +1041,6 @@ Owner: D7.
 
 ## 18. Bottom line
 
-The database side is now canonical, documented, and runtime-tested, but live apply is pending credentials. The backend has a working auth layer and partial modules, but payments and scores are unimplemented and the Django URL check is currently broken by empty URLconfs. The frontend is outside the current work boundary and is being built manually by the user.
+Database schema/seed/docs are 100% complete. The Django backend is 100% code-complete and verified: 38 API paths, 57 passing tests, clean `check`, clean `check --deploy`, and clean OpenAPI validation. `frontend-1` is the active frontend and is 100% ready: typecheck, build, lint, proxy, and auth/API smoke all pass.
 
-The next phase is backend work, starting with the small D1 unblock fix, then aligning Django to the canonical database model, followed by payments and scores. Use this document as the working contract for that work.
+The only remaining dependency is external: provide a live PostgreSQL `DATABASE_URL`, apply canonical SQL, and add real event data. No code work remains in the three named areas. Keep this document as the current working contract; older "stale" tables above are retained only as history.

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { NAV_LINKS, SITE_METADATA } from "@/data/content";
+import { scrollToTop as smoothScrollToTop } from "@/utils/scroll";
 
 type FooterColumnProps = {
   title: string;
@@ -66,7 +67,7 @@ export default function Footer() {
   }, []);
 
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    smoothScrollToTop("smooth");
   };
 
   return (

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useCursorBubble } from "@/hooks/useCursorBubble";
 import { useNavAnimations } from "@/hooks/useNavAnimations";
+import { scrollToTop } from "@/utils/scroll";
 import {
   AUTH_CHANGE_EVENT,
   clearAuthSession,
@@ -397,7 +398,7 @@ function useFilters() {
 }
 
 function useInternalLinks() {
-  const { transitionTo } = usePageTransition();
+  const { transitionTo, isTransitioning } = usePageTransition();
 
   useEffect(() => {
     const closeMenu = () => {
@@ -433,15 +434,23 @@ function useInternalLinks() {
       const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       const nextPath = `${url.pathname}${url.search}${url.hash}`;
 
-      if (nextPath === currentPath) {
+      // While a wipe is in flight the URL still points at the *old* route, so
+      // a "same path" match may be wrong (e.g. clicking Home mid-wipe to
+      // /about). Let transitionTo decide — it compares against the in-flight
+      // target and queues the navigation instead of swallowing the click.
+      if (nextPath === currentPath && !isTransitioning) {
         if (url.hash) return;
         event.preventDefault();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        scrollToTop("smooth");
         return;
       }
 
       // Same page, only the hash changes - let the browser scroll to it.
-      if (url.pathname === window.location.pathname && url.search === window.location.search) {
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search &&
+        !isTransitioning
+      ) {
         return;
       }
 
@@ -453,7 +462,7 @@ function useInternalLinks() {
 
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [transitionTo]);
+  }, [transitionTo, isTransitioning]);
 }
 
 function setButtonLabel(anchor: HTMLAnchorElement, label: string) {
