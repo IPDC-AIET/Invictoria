@@ -1,5 +1,5 @@
 /* eslint-disable */
-// Generated from frontend-2/public/social-content-content.html by scripts/generate-pages.mjs.
+// Generated from scripts/html/social-content-content.html by scripts/generate-pages.mjs.
 // Edit the source HTML, run npm run generate:pages, then review the diff.
 
 export default function SocialContentPage() {

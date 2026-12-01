@@ -1,5 +1,5 @@
 /* eslint-disable */
-// Generated from frontend-2/public/homepage-content.html by scripts/generate-pages.mjs.
+// Generated from scripts/html/homepage-content.html by scripts/generate-pages.mjs.
 // Edit the source HTML, run npm run generate:pages, then review the diff.
 
 export default function HomePage() {

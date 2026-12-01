@@ -1,5 +1,5 @@
 /* eslint-disable */
-// Generated from frontend-2/public/launches-content.html.
+// Generated from scripts/html/launches-content.html.
 export interface Launch {
   slug: string;
   client: string;

@@ -18,7 +18,7 @@ When files disagree, use this order:
 
 1. **Explicit decisions from the project owner** — no payment gateway, manual QR payment proof, free-only deployment, 2-second polling, strict 2-member teams, separate admin/user identities, UUID everywhere, user-controlled frontend folders.
 2. **Canonical database files** — `database/README.md`, `database/change-requests/database.md`, `database/migrations/006-canonical-platform.sql`, and the canonical schema files listed in the apply order.
-3. **Current implementation state** — the code that actually exists under `backend/`, `frontend/`, `frontend-1/`, `frontend-2/`, and `score_management_backend/`.
+3. **Current implementation state** — the code that actually exists under `backend/`, `frontend/`, `frontend-1/`, and `score_management_backend/`.
 4. **API contract** — `docs/03-api-contract-v1.md`, but only where it does not contradict newer decisions.
 5. **Older planning docs and the broad platform specification** — useful background, but many statements are stale.
 
@@ -76,7 +76,6 @@ D:\COde\Invictoria\
 ├── backend/                         Django REST API
 ├── frontend/                        Original Next.js scaffold owned by F1–F4
 ├── frontend-1/                      User-built/manual frontend work — do not edit
-├── frontend-2/                      User-built/manual frontend work — do not edit
 ├── database/                        Canonical PostgreSQL schema, seed, queries, docs
 ├── docs/                            Planning and handover documentation
 ├── project.md/                      Folder containing this document
@@ -126,12 +125,11 @@ These folders exist in the working repository but are not part of the original `
 
 | Folder | Status | Rule |
 |---|---|---|
-| `frontend-1/` | User-built/manual frontend work | Do not edit unless explicitly asked. It has a local `AGENTS.md` from Next.js and must be handled with Next 16-specific docs if ever edited. |
-| `frontend-2/` | User-built/manual frontend work, committed by the project owner | Do not edit unless explicitly asked. It also has a local `AGENTS.md` from Next.js. |
+| `frontend-1/` | User-built/manual frontend work | Do not edit unless explicitly asked. It uses Vite, React, and TypeScript. |
 | `score_management_backend/` | Separate FastAPI score prototype/reference | Treat as reference/user work. It is not the canonical Django backend. Do not merge into `backend/` unless explicitly asked. |
 | `project.md/` | Folder containing this document | This file is the requested complete project reference. |
 
-The user is building the frontend manually. **Do not edit `frontend/`, `frontend-1/`, or `frontend-2/` during backend work unless the user explicitly asks.**
+The user is building the frontend manually. **Do not edit `frontend/` or `frontend-1/` during backend work unless the user explicitly asks.**
 
 ---
 
@@ -143,7 +141,7 @@ At the time this document was written:
 |---|---|
 | Current branch | `main` |
 | Remote | `origin` → `https://github.com/IPDC-AIET/Invictoria.git` |
-| Latest commit | `cdbb622 feat(frontend-2): add Shortscut Next.js site` |
+| Latest commit | See `git log -1 --format='%h %s'` for the current branch tip. |
 | Canonical database commit | `8639ce4 Add canonical Invictoria database schema, seed, and documentation` |
 | Database folder corrections | Applied in working tree but not committed/pushed |
 | `frontend-1/preloader/Preloader.module.css` | Modified by user; must remain untouched |
@@ -970,9 +968,9 @@ Routes in the planned architecture:
 
 ### 11.3 User-built frontend folders
 
-`frontend-1/` and `frontend-2/` are manual/user-owned work. They must not be edited as part of backend work.
+`frontend-1/` is manual/user-owned work. It must not be edited as part of backend work.
 
-Both contain local Next.js `AGENTS.md` instructions saying this Next.js version has breaking changes and relevant docs under `node_modules/next/dist/docs/` must be read before writing code there. That instruction applies only if the user explicitly asks for changes in those folders.
+The remaining user-built frontend uses Vite, React, and TypeScript. Do not edit it unless the project owner explicitly asks.
 
 ---
 
@@ -1239,7 +1237,6 @@ Owner: D7.
 | `backend/postman/` | Stale skeleton collection |
 | `frontend/` | Original Next.js scaffold; do not edit during backend work |
 | `frontend-1/` | User-built frontend work; do not edit |
-| `frontend-2/` | User-built frontend work; do not edit |
 | `score_management_backend/` | Separate FastAPI score prototype/reference; not canonical backend |
 | `project.md/project.md` | This complete project reference |
 
@@ -1249,7 +1246,7 @@ Owner: D7.
 
 1. Read `contributors.json` before touching files.
 2. Edit only owned paths unless the project owner explicitly assigns broader work.
-3. Do not edit `frontend/`, `frontend-1/`, or `frontend-2/` during backend work unless explicitly asked.
+3. Do not edit `frontend/` or `frontend-1/` during backend work unless explicitly asked.
 4. Do not implement new features unless explicitly asked.
 5. Do not alter database-owned tables from Django migrations.
 6. Use `database/change-requests/` for schema changes.
