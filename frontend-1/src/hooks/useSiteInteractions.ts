@@ -75,8 +75,19 @@ function useActiveNav() {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    const links = document.querySelectorAll<HTMLAnchorElement>(".navbar_links_li a.button-032, .menu_links_li a.button-032");
+    const isNotFoundPage = Boolean(document.querySelector('.page_wrap[data-barba-namespace="not-found"]'));
+
+    if (isNotFoundPage) {
+      links.forEach((link) => {
+        link.classList.remove("w--current");
+        link.removeAttribute("aria-current");
+      });
+      return;
+    }
+
     const current = pathname.replace(/\/$/, "") || "/";
-    document.querySelectorAll<HTMLAnchorElement>(".navbar_links_li a.button-032, .menu_links_li a.button-032").forEach((link) => {
+    links.forEach((link) => {
       const href = link.getAttribute("href");
       const linkPath = (href ?? "/").replace(/\/$/, "") || "/";
       const isActive = linkPath === current || (linkPath !== "/" && current.startsWith(linkPath));
