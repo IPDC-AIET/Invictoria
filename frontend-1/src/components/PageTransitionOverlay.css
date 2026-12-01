@@ -1,16 +1,16 @@
-/* One continuous wave sweep: off-screen left → fully covering → off-screen right. */
+/* One continuous wave sweep: off-screen left → full cover → off-screen right. */
 @keyframes page-wave-sweep {
   from {
-    transform: translate3d(-55%, 0, 0);
+    transform: translate3d(-60%, 0, 0);
   }
   to {
-    transform: translate3d(55%, 0, 0);
+    transform: translate3d(40%, 0, 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-page-wave] {
     animation: none !important;
-    transform: translate3d(-55%, 0, 0) !important;
+    transform: translate3d(-60%, 0, 0) !important;
   }
 }

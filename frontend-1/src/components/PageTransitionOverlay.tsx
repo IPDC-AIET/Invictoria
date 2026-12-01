@@ -30,16 +30,18 @@ const PageTransitionContext = createContext<PageTransitionContextType>({
 export const usePageTransition = () => useContext(PageTransitionContext);
 
 /**
- * A single uninterrupted left → right sweep. The route changes at the midpoint
- * while the wave covers the viewport, so navigation happens in parallel with
- * the water rather than after one curtain has stopped and another has started.
+ * A single uninterrupted left → right sweep. The SVG is wider than the
+ * viewport and its wave face sits far to the right inside it. That gives a
+ * genuine full-screen coverage window (40%–60% of the animation) instead of a
+ * single instant where the face and the SVG edge line up at x=100vw. The route
+ * changes in the middle of that window, so no half-covered white frame shows.
  */
-const SWEEP_DURATION_MS = 1400;
-const COVER_AT_MS = 700;
-const WORDMARK_IN_MS = 560;
-const WORDMARK_OUT_MS = 980;
+const SWEEP_DURATION_MS = 1500;
+const COVER_AT_MS = 750;
+const WORDMARK_IN_MS = 620;
+const WORDMARK_OUT_MS = 1020;
 
-const VIEWBOX_WIDTH = 200;
+const VIEWBOX_WIDTH = 300;
 const VIEWBOX_HEIGHT = 100;
 const WAVE_SAMPLES = 120;
 
@@ -69,13 +71,13 @@ function buildWavePaths({ front, amplitude, phaseShift }: WaveShape) {
 }
 
 const ORANGE_WAVE = buildWavePaths({
-  front: 112,
+  front: 166,
   amplitude: 6,
   phaseShift: 0,
 });
 
 const CHARCOAL_WAVE = buildWavePaths({
-  front: 102,
+  front: 162,
   amplitude: 2,
   phaseShift: 1.1,
 });
@@ -108,11 +110,11 @@ function WaveCurtain({
         position: "fixed",
         top: 0,
         left: 0,
-        width: "200vw",
+        width: "300vw",
         height: "100vh",
         zIndex,
         pointerEvents: interactive ? "all" : "none",
-        transform: phase === "idle" ? "translate3d(-55%, 0, 0)" : undefined,
+        transform: phase === "idle" ? "translate3d(-60%, 0, 0)" : undefined,
         animation:
           phase === "sweeping"
             ? `page-wave-sweep ${SWEEP_DURATION_MS}ms cubic-bezier(0.65, 0, 0.35, 1) forwards`
