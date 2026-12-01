@@ -9,28 +9,6 @@ interface HeroContentProps {
   ariaHidden?: boolean;
 }
 
-interface HeroCopy {
-  topLeft: string;
-  topRight: string;
-  bottomLeft: string;
-  bottomRight: string;
-}
-
-const COPY: Record<HeroVariant, HeroCopy> = {
-  dark: {
-    topLeft: "The Blindside",
-    topRight: "Listening room · W1",
-    bottomLeft: "Thu – Sat · dusk till 3am",
-    bottomRight: "Vinyl only ↗",
-  },
-  orange: {
-    topLeft: "The Blindside",
-    topRight: "Listening room · W1",
-    bottomLeft: "Late bar · Low lights · Loud Magnets",
-    bottomRight: "Vinyl only ↗",
-  },
-};
-
 const ORANGE_LINES: [string, string] = ["REGISTER", "NOW"];
 
 // 4 December 2026, 09:00 in the visitor's local time.
@@ -85,14 +63,17 @@ function pad(value: number) {
   return String(value).padStart(2, "0");
 }
 
-function formatCountdown(remainingMs: number) {
+function formatCountdownLines(remainingMs: number): [string, string] {
   const totalSeconds = Math.ceil(remainingMs / 1000);
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
-  return `${pad(days)} D :${pad(hours)} H: ${pad(minutes)} M : ${pad(seconds)} S`;
+  return [
+    `${pad(days)} D : ${pad(hours)} H`,
+    `${pad(minutes)} M : ${pad(seconds)} S`,
+  ];
 }
 
 /** Keeps the exact countdown string while giving the numeric digits more weight. */
@@ -123,14 +104,14 @@ export function HeroContent({
   className,
   ariaHidden,
 }: HeroContentProps) {
-  const copy = COPY[variant];
   const isCountdown = variant === "dark";
   const remainingMs = useSyncExternalStore(
     subscribeCountdown,
     getCountdownSnapshot,
     getServerCountdownSnapshot
   );
-  const countdownText = formatCountdown(remainingMs);
+  const countdownLines = formatCountdownLines(remainingMs);
+  const countdownText = `${countdownLines[0]} ${countdownLines[1]}`;
 
   return (
     <div
@@ -145,11 +126,6 @@ export function HeroContent({
       aria-hidden={ariaHidden ? true : undefined}
     >
       <div className="blind-copy__vignette" aria-hidden="true" />
-
-      <div className="blind-copy__top">
-        <span className="blind-copy__label">{copy.topLeft}</span>
-        <span className="blind-copy__label">{copy.topRight}</span>
-      </div>
 
       <div
         className={[
@@ -168,7 +144,12 @@ export function HeroContent({
       >
         {isCountdown ? (
           <span className="blind-copy__countdown">
-            <CountdownText value={countdownText} />
+            <span className="blind-copy__countdown-line">
+              <CountdownText value={countdownLines[0]} />
+            </span>
+            <span className="blind-copy__countdown-line">
+              <CountdownText value={countdownLines[1]} />
+            </span>
           </span>
         ) : (
           <>
@@ -176,11 +157,6 @@ export function HeroContent({
             <span>{ORANGE_LINES[1]}</span>
           </>
         )}
-      </div>
-
-      <div className="blind-copy__bottom">
-        <span className="blind-copy__label">{copy.bottomLeft}</span>
-        <span className="blind-copy__label">{copy.bottomRight}</span>
       </div>
     </div>
   );

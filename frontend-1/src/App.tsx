@@ -1,17 +1,18 @@
 import { useEffect } from "react";
-import { BrowserRouter, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
 import Preloader from "@/components/Preloader";
 import { useSiteInteractions } from "@/hooks/useSiteInteractions";
 import { SmoothScrollProvider } from "@/smoothScroll";
 import { scrollToTop } from "@/utils/scroll";
+import AboutPage from "@/pages/generated/AboutPage";
 import BtsPage from "@/pages/generated/BtsPage";
 import HomePage from "@/pages/generated/HomePage";
 import LeaderboardPage from "@/pages/generated/LeaderboardPage";
 import NotFoundPage from "@/pages/generated/NotFoundPage";
 import SocialContentPage from "@/pages/generated/SocialContentPage";
 import TimelinePage from "@/pages/generated/TimelinePage";
-import RegisterPage from "@/pages/RegisterPage";
+import SignUpPage from "@/pages/SignUpPage";
 import SignInPage from "@/pages/SignInPage";
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
 import AdminDashboardPage from "@/pages/dashboard/AdminDashboardPage";
@@ -53,12 +54,12 @@ export default function App() {
         <AppEffects />
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/about" element={<NotFoundPage />} />
+          <Route path="/about" element={<AboutPage />} />
           <Route path="/bts" element={<BtsPage />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/social-content" element={<SocialContentRoute />} />
           <Route path="/timeline" element={<TimelinePage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register" element={<Navigate to="/signup" replace />} />
 
             <Route path="/dashboard" element={<DashboardIndexPage />} />
             <Route path="/dashboard/user" element={<UserDashboardPage />} />
@@ -70,7 +71,7 @@ export default function App() {
             <Route path="/work-with-us" element={<NotFoundPage />} />
             <Route path="/signin" element={<SignInPage />} />
             <Route path="/login" element={<SignInPage />} />
-            <Route path="/signup" element={<SignInPage />} />
+            <Route path="/signup" element={<SignUpPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </PageTransitionOverlay>

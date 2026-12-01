@@ -76,10 +76,10 @@ export default function Header() {
         {/* Right: CTA & Mobile Toggle */}
         <div className="flex items-center gap-3">
           <Link
-            to="/register"
+            to="/signup"
             className="btn-primary text-sm font-bold px-4 py-2 h-10 shadow-none hover:bg-[#ff4500] hover:text-white"
           >
-            Register NOW
+            Sign Up
           </Link>
 
           {/* Mobile hamburger button */}

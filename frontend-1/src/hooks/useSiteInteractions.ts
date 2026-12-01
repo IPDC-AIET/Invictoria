@@ -505,7 +505,7 @@ function syncAuthLinks() {
     });
 
   document
-    .querySelectorAll<HTMLAnchorElement>('a[href="/register"], a[data-auth-link="register"]')
+    .querySelectorAll<HTMLAnchorElement>('a[href="/register"], a[href="/signup"], a[data-auth-link="register"]')
     .forEach((anchor) => {
       if (!anchor.dataset.authLink) {
         anchor.dataset.authLink = "register";
@@ -515,8 +515,8 @@ function syncAuthLinks() {
         anchor.setAttribute("href", inNavbar ? "#signout" : dashboardPath);
         setButtonLabel(anchor, inNavbar ? "Sign Out" : "Dashboard");
       } else {
-        anchor.setAttribute("href", "/register");
-        setButtonLabel(anchor, "Register NOW");
+        anchor.setAttribute("href", "/signup");
+        setButtonLabel(anchor, inNavbar ? "Sign Up" : "Register NOW");
       }
     });
 }
@@ -608,6 +608,205 @@ function useTestimonialsSlider() {
   }, [pathname]);
 }
 
+function useBackToTop() {
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      const button = target.closest("#to-top, .g_footer_to-top");
+      if (!button) return;
+
+      event.preventDefault();
+      scrollToTop("smooth");
+    };
+
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+}
+
+const PROMO_AUDIO_SRC = "/audio/InVictoria_Promo_audio.mp3.mp3";
+const PROMO_AUDIO_START_SEC = 10;
+
+let isNavbarWaveActive = false;
+let promoAudio: HTMLAudioElement | null = null;
+let hasSeekedInitialStart = false;
+
+function seekToPromoStart(audio: HTMLAudioElement) {
+  const target =
+    Number.isFinite(audio.duration) && audio.duration <= PROMO_AUDIO_START_SEC
+      ? 0
+      : PROMO_AUDIO_START_SEC;
+  audio.currentTime = target;
+}
+
+function getPromoAudio(): HTMLAudioElement {
+  if (!promoAudio) {
+    const audio = new Audio(PROMO_AUDIO_SRC);
+    audio.preload = "auto";
+    audio.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (!hasSeekedInitialStart) {
+          seekToPromoStart(audio);
+          hasSeekedInitialStart = true;
+        }
+      },
+      { once: true }
+    );
+    promoAudio = audio;
+  }
+  return promoAudio;
+}
+
+function buildWavePath(phase: number, amplitude: number): string {
+  if (amplitude < 0.02) {
+    return "M 1 8 L 27 8";
+  }
+
+  const startX = 1;
+  const endX = 27;
+  const span = endX - startX;
+  const parts: string[] = [];
+
+  for (let x = startX; x <= endX; x += 1) {
+    const t = (x - startX) / span;
+    const envelope = Math.sin(t * Math.PI);
+    const y = 8 + Math.sin(t * Math.PI * 3 - phase) * amplitude * envelope;
+    parts.push(`${x === startX ? "M" : "L"} ${x} ${y.toFixed(2)}`);
+  }
+
+  return parts.join(" ");
+}
+
+function useNavbarWaveButton() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-wave-btn]"));
+    if (!buttons.length) {
+      if (promoAudio && !promoAudio.paused) {
+        promoAudio.pause();
+      }
+      isNavbarWaveActive = false;
+      return;
+    }
+
+    const audio = getPromoAudio();
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let amplitude = isNavbarWaveActive ? 4.5 : 0;
+    let phase = 0;
+    let rafId: number | null = null;
+    let lastTime = performance.now();
+
+    const syncButtons = () => {
+      buttons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(isNavbarWaveActive));
+        button.setAttribute(
+          "aria-label",
+          isNavbarWaveActive ? "Pause promo audio" : "Play promo audio"
+        );
+        button.classList.toggle("is-waving", isNavbarWaveActive);
+      });
+    };
+
+    const renderPaths = (d: string) => {
+      buttons.forEach((button) => {
+        const path = button.querySelector<SVGPathElement>("[data-wave-path]");
+        if (path) path.setAttribute("d", d);
+      });
+    };
+
+    const step = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const targetAmplitude = isNavbarWaveActive ? 4.5 : 0;
+      amplitude += (targetAmplitude - amplitude) * Math.min(1, dt * 10);
+      phase += dt * 8;
+
+      if (!isNavbarWaveActive && amplitude < 0.02) {
+        amplitude = 0;
+        renderPaths("M 1 8 L 27 8");
+        rafId = null;
+        return;
+      }
+
+      renderPaths(buildWavePath(phase, amplitude));
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const startLoop = () => {
+      if (prefersReducedMotion) {
+        renderPaths(isNavbarWaveActive ? buildWavePath(0, 3.8) : "M 1 8 L 27 8");
+        return;
+      }
+      if (rafId === null) {
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+
+    const onClick = () => {
+      const nextActive = !isNavbarWaveActive;
+      isNavbarWaveActive = nextActive;
+      syncButtons();
+      startLoop();
+
+      if (nextActive) {
+        if (!hasSeekedInitialStart && audio.readyState >= 1) {
+          seekToPromoStart(audio);
+          hasSeekedInitialStart = true;
+        }
+        void audio
+          .play()
+          .then(() => {
+            if (!hasSeekedInitialStart && audio.readyState >= 1) {
+              seekToPromoStart(audio);
+              hasSeekedInitialStart = true;
+            }
+          })
+          .catch(() => {
+            isNavbarWaveActive = false;
+            syncButtons();
+            startLoop();
+          });
+      } else {
+        audio.pause();
+      }
+    };
+
+    const onAudioEnded = () => {
+      if (!isNavbarWaveActive) return;
+      seekToPromoStart(audio);
+      void audio.play().catch(() => {
+        isNavbarWaveActive = false;
+        syncButtons();
+        startLoop();
+      });
+    };
+
+    syncButtons();
+    if (isNavbarWaveActive) {
+      startLoop();
+    } else {
+      renderPaths("M 1 8 L 27 8");
+    }
+
+    audio.addEventListener("ended", onAudioEnded);
+    buttons.forEach((button) => button.addEventListener("click", onClick));
+
+    return () => {
+      audio.removeEventListener("ended", onAudioEnded);
+      buttons.forEach((button) => button.removeEventListener("click", onClick));
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [pathname]);
+}
+
 export function useSiteInteractions() {
   useLiveClock();
   useActiveNav();
@@ -620,5 +819,7 @@ export function useSiteInteractions() {
   useCursorBubble();
   useSocialModal();
   useFilters();
+  useBackToTop();
+  useNavbarWaveButton();
   useInternalLinks();
 }

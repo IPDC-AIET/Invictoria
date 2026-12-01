@@ -81,7 +81,7 @@ export default function Footer() {
               <span className="inline-flex flex-wrap items-center gap-3 align-middle">
                 <span>watch</span>
                 <Link
-                  to="/register"
+                  to="/signup"
                   className="inline-flex items-center gap-2 rounded bg-[#eae9e5] px-4 py-2 text-[clamp(1rem,1.6vw,1.5rem)] font-semibold tracking-[-0.02em] transition-colors hover:bg-[#ff4500] hover:text-white"
                 >
                   Register NOW
@@ -103,7 +103,7 @@ export default function Footer() {
 
           <div className="flex min-w-0 flex-wrap gap-10 lg:w-1/2 lg:flex-nowrap lg:justify-between lg:gap-6">
             <FooterColumn title="Navigation" className="flex-1">
-              {[...NAV_LINKS, { label: "Work with us", href: "/register" }].map((link) => (
+              {[...NAV_LINKS, { label: "Work with us", href: "/signup" }].map((link) => (
                 <FooterLink key={link.href} href={link.href}>
                   {link.label}
                 </FooterLink>
@@ -122,7 +122,7 @@ export default function Footer() {
               </FooterLink>
             </FooterColumn>
 
-            <FooterColumn title="Headquarters" className="flex-[1.35]">
+            <FooterColumn title="Venue" className="flex-[1.35]">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#eae9e5] font-mono text-xs font-bold text-[#ff4500]">
                   IST
@@ -136,9 +136,16 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Shortscut-style rounded bottom bar. */}
-        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded bg-[#eae9e5] px-6 py-4 text-xs font-semibold">
-          <img src="/logo.png" alt="Logo" className="h-10 w-auto object-contain" />
+        {/* Shortscut-style footer brand banner + bottom bar. */}
+        <div className="mt-12 flex flex-col gap-3">
+          <div className="g_footer_logo">
+            <img src="/logo.png" alt="IPDC Logo" className="g_footer_logo_img" />
+            <span className="g_footer_wordmark" aria-label="Invictoria">
+              invictoria
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded bg-[#eae9e5] px-6 py-4 text-xs font-semibold">
 
           <div className="flex items-center gap-2 text-[#817f79]">
             <span>Website version 3.0&nbsp;&nbsp;/</span>
@@ -157,6 +164,7 @@ export default function Footer() {
           <Link to="/about" className="underline decoration-[#817f79] underline-offset-2 hover:text-[#ff4500]">
             Site Credits
           </Link>
+          </div>
         </div>
       </div>
     </footer>

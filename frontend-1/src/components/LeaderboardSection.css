@@ -1,0 +1,436 @@
+.lb-section {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  overflow: hidden;
+  padding: clamp(112px, 10vw, 144px) clamp(16px, 4vw, 48px) clamp(80px, 8vw, 120px);
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(226, 232, 240, 0.35) 0%, rgba(254, 252, 246, 0) 70%),
+    linear-gradient(180deg, #f8fafc 0%, #fefcf6 58%, #fefcf6 100%);
+  color: #161716;
+}
+
+.lb-deco {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.45;
+}
+
+.lb-deco--left {
+  top: 130px;
+  left: -60px;
+  width: 240px;
+  height: 180px;
+  background: linear-gradient(135deg, rgba(203, 213, 225, 0.45) 0%, rgba(203, 213, 225, 0) 75%);
+  transform: skewY(-18deg);
+  border-radius: 16px;
+}
+
+.lb-deco--right {
+  top: 90px;
+  right: -60px;
+  width: 260px;
+  height: 190px;
+  background: linear-gradient(225deg, rgba(203, 213, 225, 0.45) 0%, rgba(203, 213, 225, 0) 75%);
+  transform: skewY(18deg);
+  border-radius: 16px;
+}
+
+.lb-container {
+  position: relative;
+  z-index: 1;
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Header with centered trophy divider */
+.lb-header {
+  width: 100%;
+  max-width: 680px;
+  text-align: center;
+  margin-bottom: clamp(44px, 5vw, 64px);
+}
+
+.lb-trophy-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-bottom: 10px;
+}
+
+.lb-divider-line {
+  height: 1.5px;
+  flex: 1;
+  max-width: 170px;
+  background: linear-gradient(90deg, transparent, #cbd5e1);
+}
+
+.lb-divider-line--right {
+  background: linear-gradient(90deg, #cbd5e1, transparent);
+}
+
+.lb-trophy-icon {
+  width: 34px;
+  height: 34px;
+  color: #1a2433;
+  flex-shrink: 0;
+}
+
+.lb-title {
+  margin: 0;
+  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: #161f2e;
+}
+
+.lb-subtitle {
+  margin: 10px 0 0;
+  font-size: clamp(0.95rem, 1.3vw, 1.125rem);
+  font-weight: 500;
+  color: #5b6574;
+  letter-spacing: -0.01em;
+}
+
+/* Podium Stage */
+.lb-podium {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(16px, 2.8vw, 36px);
+  margin-bottom: clamp(32px, 4vw, 46px);
+}
+
+.lb-podium-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.lb-podium-slot--first {
+  order: 2;
+}
+
+.lb-podium-slot--second {
+  order: 1;
+}
+
+.lb-podium-slot--third {
+  order: 3;
+}
+
+.lb-podium-card-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lb-podium-card-wrap:hover {
+  transform: translateY(-4px);
+}
+
+.lb-card-crown {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 48px;
+  height: 34px;
+  z-index: 3;
+  filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.14));
+}
+
+.lb-podium-slot--first .lb-card-crown {
+  width: 54px;
+  height: 38px;
+  top: -4px;
+}
+
+.lb-podium-card {
+  position: relative;
+  z-index: 2;
+  width: calc(100% - 20px);
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px 14px 4px 4px;
+  padding: 26px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-shadow:
+    0 14px 32px -12px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.lb-podium-slot--first .lb-podium-card {
+  padding: 34px 20px 30px;
+  border: 1.75px solid #e5b842;
+  box-shadow:
+    0 18px 40px -12px rgba(217, 155, 22, 0.22),
+    0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+/* 3D stepped pedestal base under each podium card */
+.lb-pedestal {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 18px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffffff 0%, #e7ecf2 55%, #d6dde6 100%);
+  border: 1px solid #d9e1ea;
+  box-shadow: 0 10px 20px -8px rgba(15, 23, 42, 0.16);
+}
+
+.lb-podium-slot--first .lb-pedestal {
+  height: 24px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffffff 0%, #eaedf2 55%, #d3dbe5 100%);
+  box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.2);
+}
+
+/* Wreath & rank number */
+.lb-wreath-wrap {
+  position: relative;
+  width: 90px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.lb-podium-slot--first .lb-wreath-wrap {
+  width: 104px;
+  height: 76px;
+  margin-bottom: 12px;
+}
+
+.lb-wreath-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lb-wreath-rank {
+  position: relative;
+  z-index: 1;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.lb-podium-slot--first .lb-wreath-rank {
+  font-size: 2.35rem;
+}
+
+.lb-wreath-rank--gold {
+  color: #d69e18;
+}
+
+.lb-wreath-rank--silver {
+  color: #8e99a8;
+}
+
+.lb-wreath-rank--bronze {
+  color: #be7848;
+}
+
+.lb-participant-name {
+  margin: 0;
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  font-weight: 700;
+  color: #161f2e;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.lb-team-name {
+  margin: 4px 0 14px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #647081;
+}
+
+.lb-score-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 82px;
+  padding: 7px 18px;
+  border-radius: 9px;
+  background-color: #1a2433;
+  color: #ffffff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  box-shadow: 0 4px 10px rgba(22, 31, 46, 0.16);
+}
+
+.lb-podium-slot--first .lb-score-pill {
+  min-width: 92px;
+  padding: 8px 20px;
+  font-size: 1.25rem;
+}
+
+/* Standings Table */
+.lb-table-card {
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 40px -16px rgba(15, 23, 42, 0.12),
+    0 4px 10px rgba(15, 23, 42, 0.04);
+}
+
+.lb-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 560px;
+}
+
+.lb-table thead tr {
+  background-color: #1a2433;
+  color: #ffffff;
+}
+
+.lb-table th {
+  padding: 15px 24px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.lb-table th:last-child,
+.lb-table td:last-child {
+  text-align: right;
+  padding-right: 36px;
+}
+
+.lb-table th:first-child,
+.lb-table td:first-child {
+  padding-left: 32px;
+  width: 16%;
+}
+
+.lb-table tbody tr {
+  border-bottom: 1px solid #eef2f6;
+  transition: background-color 0.18s ease;
+}
+
+.lb-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.lb-table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.lb-table td {
+  padding: 16px 24px;
+  font-size: 1rem;
+  color: #334155;
+  vertical-align: middle;
+}
+
+.lb-rank-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+  color: #161f2e;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-rank-crown {
+  width: 22px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.lb-rank-spacer {
+  display: inline-block;
+  width: 22px;
+  flex-shrink: 0;
+}
+
+.lb-participant-cell {
+  font-weight: 600;
+  color: #161f2e;
+}
+
+.lb-team-cell {
+  color: #475569;
+  font-weight: 500;
+}
+
+.lb-score-cell {
+  font-weight: 700;
+  color: #161f2e;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .lb-section {
+    padding: 108px 16px 72px;
+  }
+
+  .lb-podium {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    max-width: 380px;
+    margin-inline: auto;
+  }
+
+  .lb-podium-slot--first {
+    order: 1;
+  }
+
+  .lb-podium-slot--second {
+    order: 2;
+  }
+
+  .lb-podium-slot--third {
+    order: 3;
+  }
+
+  .lb-table th:first-child,
+  .lb-table td:first-child {
+    padding-left: 18px;
+  }
+
+  .lb-table th:last-child,
+  .lb-table td:last-child {
+    padding-right: 18px;
+  }
+
+  .lb-table th,
+  .lb-table td {
+    padding: 14px 14px;
+  }
+}

@@ -43,26 +43,6 @@ export default function SignInPage() {
     }
   };
 
-  const marqueeWords = [
-    "Design",
-    "Craft",
-    "Code",
-    "Passion",
-    "Build",
-    "Teamwork",
-    "Test",
-    "Together",
-    "Launch",
-    "Impact",
-    "Evolve",
-    "Dream",
-    "Think",
-    "Vision",
-    "Design",
-    "Craft",
-    "Code",
-  ];
-
   return (
     <div className={styles.pageContainer}>
       {/* 1. Header / Navigation */}
@@ -111,8 +91,8 @@ export default function SignInPage() {
 
         {/* Right: Register Button with Orange/Coral Dot */}
         <div>
-          <Link to="/register" className={styles.registerBtn}>
-            <span>Register NOW</span>
+          <Link to="/signup" className={styles.registerBtn}>
+            <span>Sign Up</span>
             <span className={styles.registerDot} />
           </Link>
         </div>
@@ -351,31 +331,16 @@ export default function SignInPage() {
               <span>Continue with Google</span>
             </button>
 
-            {/* Switch to Register */}
+            {/* Switch to Sign Up */}
             <p className={styles.registerText}>
               Don’t have an account?{" "}
-              <Link to="/register" className={styles.registerLink}>
-                Register now
+              <Link to="/signup" className={styles.registerLink}>
+                Sign up
               </Link>
             </p>
           </div>
         </div>
       </main>
-
-      {/* 3. Bottom Marquee Ribbon */}
-      <footer className={styles.marqueeFooter}>
-        <div className={styles.marqueeBadge}>N</div>
-        <div className={styles.marqueeTrack}>
-          {marqueeWords.map((word, idx) => (
-            <React.Fragment key={idx}>
-              <span>{word}</span>
-              {idx < marqueeWords.length - 1 && (
-                <span className={styles.marqueeDot}>•</span>
-              )}
-            </React.Fragment>
-          ))}
-        </div>
-      </footer>
     </div>
   );
 }

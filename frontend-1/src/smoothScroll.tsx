@@ -48,12 +48,18 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
 
     setLenis(instance);
 
+    const resizeObserver = new ResizeObserver(() => {
+      instance.resize();
+    });
+    resizeObserver.observe(document.body);
+
     let frameId = window.requestAnimationFrame(function raf(time) {
       instance.raf(time);
       frameId = window.requestAnimationFrame(raf);
     });
 
     return () => {
+      resizeObserver.disconnect();
       window.cancelAnimationFrame(frameId);
       instance.destroy();
       if (getLenis() === instance) setLenis(null);
@@ -61,9 +67,23 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    document.body.dataset.navigationStatus = "is-closed";
+    document.body.dataset.socialStatus = "is-closed";
+    document.body.removeAttribute("data-lenis-prevent");
+    document.body.classList.remove("overflow-hidden");
+
     const instance = getLenis();
-    if (instance) instance.scrollTo(0, { immediate: true });
-    else window.scrollTo({ top: 0, behavior: "auto" });
+    if (instance) {
+      instance.start();
+      instance.resize();
+      instance.scrollTo(0, { immediate: true });
+      const frame = window.requestAnimationFrame(() => {
+        instance.resize();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    window.scrollTo({ top: 0, behavior: "auto" });
   }, [pathname]);
 
   return <>{children}</>;

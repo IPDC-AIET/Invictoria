@@ -9,8 +9,8 @@ export default function NotFound() {
   const session = getAuthSession();
   const ctaPath = session?.user
     ? getDashboardPathForRole(session.user.role)
-    : "/register";
-  const ctaLabel = session?.user ? "Dashboard" : "Register NOW";
+    : "/signup";
+  const ctaLabel = session?.user ? "Dashboard" : "Sign Up";
   return (
     <div className={styles.pageContainer}>
       {/* Subtle Background Decorative Contour Curves */}

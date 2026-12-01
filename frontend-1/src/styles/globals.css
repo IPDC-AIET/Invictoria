@@ -78,6 +78,38 @@
   align-items: center;
 }
 
+.g_footer_logo {
+  width: 100%;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5cqi;
+  overflow: hidden;
+}
+
+.g_footer_logo_img {
+  height: 11cqi;
+  width: auto;
+  margin-left: -2.8cqi;
+  flex-shrink: 0;
+  object-fit: contain;
+  display: block;
+}
+
+.g_footer_wordmark {
+  font-family: "Gt Standard", "Inter Tight", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
+  font-size: 12.6cqi;
+  line-height: 0.88;
+  letter-spacing: -0.045em;
+  color: #161716;
+  display: inline-flex;
+  align-items: flex-start;
+  white-space: nowrap;
+  user-select: none;
+}
+
 .g_footer_details {
   width: 100%;
   justify-content: space-between;
@@ -117,11 +149,30 @@ body {
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
   padding: 0;
+  height: auto !important;
+  min-height: 100%;
   overflow-x: clip;
+  overflow-y: visible;
+}
+
+html.lenis,
+html.lenis body {
+  height: auto !important;
 }
 
 body {
   min-height: 100vh;
+}
+
+.cta_about_wrap {
+  overflow: clip;
+}
+
+[data-bunny-lightbox-status="not-active"],
+[data-bunny-lightbox-status="not-active"] .bunny-lightbox__dark,
+[data-bunny-lightbox-status="not-active"] .bunny-lightbox__calc,
+[data-bunny-lightbox-status="not-active"] .bunny-lightbox__close {
+  pointer-events: none !important;
 }
 
 #root {
@@ -441,4 +492,63 @@ body[data-social-status="is-open"] {
 
 .dashboard-root button {
   cursor: pointer;
+}
+
+/* Navbar wave toggle button */
+.navbar_bg {
+  z-index: 0;
+}
+
+.navbar_links_ul {
+  position: relative;
+  z-index: 1;
+  align-items: center;
+}
+
+.navbar_wave_btn {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(22, 23, 22, 0.16);
+  background: rgba(22, 23, 22, 0.04);
+  color: var(--swatch--dark);
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.15s ease;
+}
+
+.navbar_wave_btn:hover {
+  background: rgba(22, 23, 22, 0.09);
+  border-color: rgba(22, 23, 22, 0.32);
+}
+
+.navbar_wave_btn:active {
+  transform: scale(0.95);
+}
+
+.navbar_wave_btn:focus-visible {
+  outline: 2px solid var(--swatch--accent);
+  outline-offset: 2px;
+}
+
+.navbar_wave_btn.is-waving {
+  border-color: var(--swatch--accent);
+  background: rgba(255, 69, 0, 0.1);
+  color: var(--swatch--accent);
+}
+
+.navbar_wave_svg {
+  width: 28px;
+  height: 16px;
+  display: block;
+  overflow: visible;
 }

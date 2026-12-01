@@ -77,10 +77,19 @@ for (const [sourceName, outputName, componentName] of pages) {
     );
   }
 
+  if (componentName === "LeaderboardPage") {
+    jsx = jsx.replace(
+      /<div data-leaderboard-section-slot=""\s*\/>/,
+      "<LeaderboardSection />"
+    );
+  }
+
   const importLine =
     componentName === "TimelinePage"
       ? 'import { BlindHero } from "@/components/BlindHero";\n\n'
-      : "";
+      : componentName === "LeaderboardPage"
+        ? 'import { LeaderboardSection } from "@/components/LeaderboardSection";\n\n'
+        : "";
 
   const contents = `/* eslint-disable */
 // Generated from scripts/html/${sourceName} by scripts/generate-pages.mjs.
