@@ -1,0 +1,159 @@
+.orca-ripple-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  z-index: 99999998;
+}
+
+.orca-ripple {
+  position: fixed;
+  width: 144px;
+  height: 144px;
+  margin-left: -72px;
+  margin-top: -72px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.orca-ripple__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Central droplet impact meniscus */
+.orca-ripple__core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  margin-top: -9px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(240, 250, 255, 0.72) 0%,
+    rgba(110, 182, 208, 0.36) 45%,
+    rgba(20, 74, 96, 0.14) 75%,
+    transparent 100%
+  );
+  box-shadow: 0 0 0 1px rgba(24, 84, 108, 0.25);
+  animation: orca-droplet-core 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Concentric organic water wave rings */
+.orca-ripple__ring {
+  transform-origin: 72px 72px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.orca-ripple__ring--1 {
+  animation: orca-water-ring-1 1050ms cubic-bezier(0.16, 1, 0.3, 1) 0ms forwards;
+}
+
+.orca-ripple__ring--2 {
+  animation: orca-water-ring-2 1120ms cubic-bezier(0.16, 1, 0.3, 1) 110ms forwards;
+}
+
+.orca-ripple__ring--3 {
+  animation: orca-water-ring-3 1180ms cubic-bezier(0.18, 1, 0.32, 1) 230ms forwards;
+}
+
+.orca-ripple__ring--4 {
+  animation: orca-water-ring-4 1200ms cubic-bezier(0.2, 1, 0.34, 1) 350ms forwards;
+}
+
+@keyframes orca-droplet-core {
+  0% {
+    transform: scale(0.18);
+    opacity: 0.9;
+  }
+  40% {
+    transform: scale(1.1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes orca-water-ring-1 {
+  0% {
+    transform: scale(0.05) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  55% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: scale(1.02) rotate(4deg);
+    opacity: 0;
+  }
+}
+
+@keyframes orca-water-ring-2 {
+  0% {
+    transform: scale(0.05) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.78;
+  }
+  58% {
+    opacity: 0.32;
+  }
+  100% {
+    transform: scale(0.84) rotate(-5deg);
+    opacity: 0;
+  }
+}
+
+@keyframes orca-water-ring-3 {
+  0% {
+    transform: scale(0.05) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.62;
+  }
+  62% {
+    opacity: 0.22;
+  }
+  100% {
+    transform: scale(0.66) rotate(3deg);
+    opacity: 0;
+  }
+}
+
+@keyframes orca-water-ring-4 {
+  0% {
+    transform: scale(0.05) rotate(0deg);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.44;
+  }
+  65% {
+    opacity: 0.14;
+  }
+  100% {
+    transform: scale(0.48) rotate(-3deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orca-ripple-layer {
+    display: none;
+  }
+}

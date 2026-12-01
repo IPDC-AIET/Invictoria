@@ -552,3 +552,25 @@ body[data-social-status="is-open"] {
   display: block;
   overflow: visible;
 }
+
+/* Preserve descender tails (g, y, p, q) on split-char nav/footer links */
+.button-032__text {
+  clip-path: inset(-10% 0% -30%) !important;
+  padding-bottom: 0.14em;
+}
+
+/* Keep navbar CTA buttons single-line and evenly spaced on all viewports */
+.navbar_cta_wrap {
+  gap: clamp(0.5rem, 0.75vw, 0.75rem);
+}
+
+.navbar_cta_wrap .button-097 {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (min-width: 992px) {
+  .navbar_cta_wrap {
+    min-width: max-content;
+  }
+}

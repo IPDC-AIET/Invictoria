@@ -3,7 +3,7 @@
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -12,7 +12,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.common.exceptions import Conflict
-from apps.common.permissions import IsAdmin, IsParticipant
+from apps.common.permissions import IsAdmin, IsParticipant, is_admin, is_team_member
 from apps.common.services import record_audit
 from apps.competition.models import Event
 
@@ -218,6 +218,36 @@ class MyTicketView(APIView):
             return Response(ticket_for_user(request.user))
         except PaymentStateError as exc:
             raise _state_error(exc) from exc
+
+
+class MyPaymentProofView(APIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = serializers.Serializer
+
+    @extend_schema(
+        summary="Download my team's uploaded payment proof",
+        tags=["Payments"],
+        responses={200: OpenApiResponse(description="Private payment proof image file.")},
+    )
+    def get(self, request, pk):
+        payment = get_object_or_404(
+            MemberPayment.objects.select_related("team"), pk=pk
+        )
+        allowed = (
+            is_admin(request.user)
+            or payment.user_id == request.user.pk
+            or payment.proof_owner_id == request.user.pk
+            or is_team_member(request.user, payment.team)
+        )
+        if not allowed:
+            raise PermissionDenied("You may not view this payment proof.")
+        if not payment.proof_path:
+            raise NotFound("No proof was submitted for this payment.")
+        return file_response_for(
+            payment.proof_path,
+            PROOF_FOLDER,
+            filename=f"payment-proof-{payment.pk}",
+        )
 
 
 class AdminPaymentListView(APIView):

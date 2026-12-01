@@ -1,0 +1,84 @@
+@media (hover: hover) and (pointer: fine) {
+  html.has-orca-cursor,
+  html.has-orca-cursor *,
+  html.has-orca-cursor *::before,
+  html.has-orca-cursor *::after {
+    cursor: none !important;
+  }
+}
+
+.orca-cursor-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  z-index: 99999999;
+}
+
+.orca-cursor__tracker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.orca-cursor__tracker.is-visible {
+  opacity: 1;
+}
+
+.orca-cursor__tracker.is-visible.is-text-input {
+  opacity: 0.42;
+}
+
+.orca-cursor__rotor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.orca-cursor__bob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.orca-cursor__svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 66px;
+  min-width: 66px;
+  max-width: none;
+  height: 50.16px;
+  min-height: 50.16px;
+  max-height: none;
+  transform: translate(-92%, -50%);
+  overflow: visible;
+  pointer-events: none;
+  display: block;
+}
+
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  html.has-orca-cursor,
+  html.has-orca-cursor *,
+  html.has-orca-cursor *::before,
+  html.has-orca-cursor *::after {
+    cursor: auto !important;
+  }
+
+  .orca-cursor-layer {
+    display: none !important;
+  }
+}

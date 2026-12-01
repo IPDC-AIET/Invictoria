@@ -48,7 +48,7 @@ export const SITE_METADATA = {
   tagline: "We create videos people want to watch",
   subheadline: "Helping companies go viral, without getting lucky.",
   metricsHighlight: "Over 4 billion organic views generated since 2023",
-  email: "invictusgrig@aiet.org.in",
+  email: "invictusgrid@aiet.org.in",
   inquiryFormUrl: "/404",
   location: "Alva's (AIET), Mijar, Moodbidri",
   timezone: "GMT+5:30",

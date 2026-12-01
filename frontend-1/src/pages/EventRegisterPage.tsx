@@ -1,0 +1,1384 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Lock,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+  UserPlus,
+} from "lucide-react";
+import { HomeFooter } from "@/components/HomeFooter";
+import { HomeNavbar } from "@/components/HomeNavbar";
+import { usePageTransition } from "@/components/PageTransitionOverlay";
+import {
+  getAuthSession,
+  getDashboardPathForRole,
+} from "@/utils/auth";
+import {
+  fetchLiveRegistrationState,
+  fetchMyJoinRequests,
+  fetchPaymentConfig,
+  getDefaultPaymentConfig,
+  getSavedTeamRegistration,
+  submitJoinerPaymentProof,
+  submitJoinRequestByName,
+  submitPaymentAndRegisterTeam,
+  type JoinRequestItem,
+  type LiveRegistrationState,
+  type PaymentConfigInfo,
+  type TeamPaymentRecord,
+} from "@/utils/teamPayment";
+import { isValidEmail } from "@/utils/validation";
+import "./EventRegisterPage.css";
+
+interface EventOption {
+  id: string;
+  tag: string;
+  title: string;
+  schedule: string;
+  venue: string;
+  structure: string;
+}
+
+const EVENT_OPTIONS: EventOption[] = [
+  {
+    id: "ndc-2026",
+    tag: "Flagship · Open",
+    title: "Invictoria Debate Championship",
+    schedule: "Dec 4–5, 2026 · 09:00 AM IST",
+    venue: "AIET Main Auditorium, Mijar",
+    structure: "4 Competitive Rounds · 3 Stages",
+  },
+];
+
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+
+export default function EventRegisterPage() {
+  const { transitionTo } = usePageTransition();
+  const session = getAuthSession();
+  const user = session?.user;
+
+  const [selectedEventId, setSelectedEventId] = useState<string>(EVENT_OPTIONS[0].id);
+  const [liveEventTitle, setLiveEventTitle] = useState<string | null>(null);
+  const [registeredTeam, setRegisteredTeam] = useState<TeamPaymentRecord | null>(
+    () => (user ? getSavedTeamRegistration(user.email) : null)
+  );
+
+  const [registrationMode, setRegistrationMode] = useState<"create" | "join">("create");
+  const [step, setStep] = useState<1 | 2>(1);
+  const [teamSize, setTeamSize] = useState<1 | 2>(2);
+  const [teamName, setTeamName] = useState("");
+  const [institution, setInstitution] = useState(
+    "Alva's Institute of Engineering & Technology"
+  );
+  const [teammateName, setTeammateName] = useState("");
+  const [teammateEmail, setTeammateEmail] = useState("");
+  const [teammateUsn, setTeammateUsn] = useState("");
+
+  const [joinTeamName, setJoinTeamName] = useState("");
+  const [myJoinRequest, setMyJoinRequest] = useState<JoinRequestItem | null>(null);
+  const [acceptedTeamToPay, setAcceptedTeamToPay] = useState<
+    LiveRegistrationState["team"] | null
+  >(null);
+  const [isSendingRequest, setIsSendingRequest] = useState(false);
+  const [isRefreshingJoinState, setIsRefreshingJoinState] = useState(false);
+
+  const [paymentReference, setPaymentReference] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreview, setProofPreview] = useState<string | null>(null);
+  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigInfo>(() =>
+    getDefaultPaymentConfig(2)
+  );
+  const [joinerPaymentConfig, setJoinerPaymentConfig] =
+    useState<PaymentConfigInfo>(() => getDefaultPaymentConfig("JOINER"));
+  const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPaymentConfig(teamSize).then((cfg) => {
+      if (active) setPaymentConfig(cfg);
+    });
+    return () => {
+      active = false;
+    };
+  }, [teamSize]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPaymentConfig("JOINER").then((cfg) => {
+      if (active) setJoinerPaymentConfig(cfg);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const syncLiveJoinAndTeamState = useCallback(async () => {
+    if (!user?.email) return;
+    const [liveState, requests] = await Promise.all([
+      fetchLiveRegistrationState(),
+      fetchMyJoinRequests(),
+    ]);
+
+    const latestRequest = requests[0] ?? null;
+    setMyJoinRequest(latestRequest);
+
+    if (liveState?.team) {
+      const team = liveState.team;
+      const isJoiner =
+        team.member_2?.email?.toLowerCase() === user.email.toLowerCase();
+
+      if (
+        liveState.activeStatus === "SUBMITTED" ||
+        liveState.activeStatus === "VERIFIED"
+      ) {
+        setAcceptedTeamToPay(null);
+        setRegisteredTeam((prev) => {
+          if (prev) return prev;
+          return {
+            eventTitle: liveEventTitle ?? EVENT_OPTIONS[0].title,
+            registrationMode: isJoiner ? "join" : "create",
+            teamName: team.name,
+            institution: team.institution,
+            teamSize: team.team_size,
+            leaderName: team.leader?.full_name,
+            leaderEmail: team.leader?.email,
+            teammateName: team.member_2?.full_name,
+            teammateEmail: team.member_2?.email ?? "",
+            teammateUsn: team.member_2?.usn ?? "",
+            amountLabel: liveState.amountPaise
+              ? `₹${Math.round(liveState.amountPaise / 100)}`
+              : isJoiner
+                ? joinerPaymentConfig.amountLabel
+                : paymentConfig.amountLabel,
+            payeeName: paymentConfig.payeeName,
+            payeeUpiId: paymentConfig.payeeUpiId,
+            paymentReference: liveState.paymentReference ?? "SUBMITTED",
+            proofFileName: "Submitted on server",
+            paymentStatus:
+              liveState.activeStatus === "VERIFIED"
+                ? "PAID_VERIFIED"
+                : "SUBMITTED",
+            registeredAt: new Date().toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            }),
+          };
+        });
+        return;
+      }
+
+      // Leader accepted the join request and the joiner still needs to pay.
+      setAcceptedTeamToPay(team);
+      setRegistrationMode("join");
+      setStep(2);
+      return;
+    }
+
+    setAcceptedTeamToPay(null);
+    if (latestRequest && latestRequest.status === "PENDING") {
+      setRegistrationMode("join");
+    }
+  }, [
+    joinerPaymentConfig.amountLabel,
+    liveEventTitle,
+    paymentConfig.amountLabel,
+    paymentConfig.payeeName,
+    paymentConfig.payeeUpiId,
+    user?.email,
+  ]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void syncLiveJoinAndTeamState();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [syncLiveJoinAndTeamState]);
+
+  useEffect(() => {
+    if (
+      registrationMode !== "join" ||
+      myJoinRequest?.status !== "PENDING" ||
+      acceptedTeamToPay ||
+      registeredTeam
+    ) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      void syncLiveJoinAndTeamState();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [
+    acceptedTeamToPay,
+    myJoinRequest?.status,
+    registeredTeam,
+    registrationMode,
+    syncLiveJoinAndTeamState,
+  ]);
+
+  useEffect(() => {
+    if (!session?.access) return undefined;
+    let active = true;
+    fetch("/api/v1/events/current", {
+      headers: { Authorization: `Bearer ${session.access}` },
+      signal: AbortSignal.timeout(4000),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!active || !payload) return;
+        const data = payload?.data ?? payload;
+        if (typeof data?.name === "string" && data.name.trim()) {
+          setLiveEventTitle(data.name.trim());
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [session?.access]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (!user) {
+    return (
+      <Navigate
+        to="/signin"
+        state={{ from: "/event-register" }}
+        replace
+      />
+    );
+  }
+
+  const selectedEvent =
+    EVENT_OPTIONS.find((item) => item.id === selectedEventId) ?? EVENT_OPTIONS[0];
+  const resolvedEventTitle =
+    selectedEvent.id === EVENT_OPTIONS[0].id && liveEventTitle
+      ? liveEventTitle
+      : selectedEvent.title;
+  const dashboardPath = getDashboardPathForRole(user.role);
+
+  const activePaymentConfig =
+    registrationMode === "join" || acceptedTeamToPay
+      ? joinerPaymentConfig
+      : paymentConfig;
+
+  const handleCopyUpi = async () => {
+    try {
+      await navigator.clipboard.writeText(activePaymentConfig.payeeUpiId);
+      setCopiedUpi(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedUpi(false), 1800);
+    } catch {
+      setCopiedUpi(false);
+    }
+  };
+
+  const handleJoinRequestSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleaned = joinTeamName.trim();
+    if (!cleaned) {
+      setFormError("Please enter your friend's team name.");
+      return;
+    }
+
+    setIsSendingRequest(true);
+    setFormError("");
+    try {
+      const created = await submitJoinRequestByName(cleaned);
+      setMyJoinRequest(created);
+      setJoinTeamName("");
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Could not send join request. Please check the team name."
+      );
+    } finally {
+      setIsSendingRequest(false);
+    }
+  };
+
+  const handleRefreshJoinStatus = async () => {
+    setIsRefreshingJoinState(true);
+    setFormError("");
+    try {
+      await syncLiveJoinAndTeamState();
+    } finally {
+      setIsRefreshingJoinState(false);
+    }
+  };
+
+  const handleProofChange = (file: File | null) => {
+    setFormError("");
+    if (!file) {
+      setProofFile(null);
+      setProofPreview(null);
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setFormError("Please upload a valid image file (PNG, JPG, WEBP).");
+      return;
+    }
+    if (file.size > MAX_PROOF_BYTES) {
+      setFormError("Screenshot size must be under 5 MB.");
+      return;
+    }
+    setProofFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setProofPreview(typeof reader.result === "string" ? reader.result : null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleStepOneSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!teamName.trim()) {
+      setFormError("Please enter a team name.");
+      return;
+    }
+    if (!institution.trim()) {
+      setFormError("Please enter your institution name.");
+      return;
+    }
+    if (teamSize === 2) {
+      if (!isValidEmail(teammateEmail)) {
+        setFormError("Please enter a valid teammate email (e.g. partner@gmail.com).");
+        return;
+      }
+      if (teammateEmail.trim().toLowerCase() === user.email.toLowerCase()) {
+        setFormError("Teammate email must be different from your leader email.");
+        return;
+      }
+      if (!teammateUsn.trim()) {
+        setFormError("Please enter your teammate's USN.");
+        return;
+      }
+    }
+
+    setFormError("");
+    setStep(2);
+  };
+
+  const handleFinalSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleanedRef = paymentReference.trim();
+    if (cleanedRef.length < 6 || !/^[A-Za-z0-9-]+$/.test(cleanedRef)) {
+      setFormError(
+        "Enter a valid UPI / transaction reference (at least 6 letters or digits)."
+      );
+      return;
+    }
+    if (!proofFile) {
+      setFormError("Please upload your payment proof screenshot to register.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFormError("");
+
+    try {
+      if (acceptedTeamToPay) {
+        const saved = await submitJoinerPaymentProof({
+          userEmail: user.email,
+          eventId: selectedEvent.id,
+          eventTitle: resolvedEventTitle,
+          teamName: acceptedTeamToPay.name,
+          institution: acceptedTeamToPay.institution,
+          leaderName: acceptedTeamToPay.leader?.full_name,
+          leaderEmail: acceptedTeamToPay.leader?.email,
+          teammateName: user.full_name,
+          teammateEmail: user.email,
+          teammateUsn: user.usn ?? "",
+          paymentReference: cleanedRef,
+          proofFile,
+          config: activePaymentConfig,
+        });
+        setAcceptedTeamToPay(null);
+        setRegisteredTeam(saved);
+      } else {
+        const saved = await submitPaymentAndRegisterTeam({
+          userEmail: user.email,
+          eventId: selectedEvent.id,
+          eventTitle: resolvedEventTitle,
+          teamName,
+          institution,
+          teamSize,
+          teammateName,
+          teammateEmail,
+          teammateUsn,
+          paymentReference: cleanedRef,
+          proofFile,
+          config: paymentConfig,
+        });
+        setRegisteredTeam(saved);
+      }
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Team registration failed. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="static-page-root">
+      <div className="er-page page_wrap" data-barba="container" data-barba-namespace="event-register">
+        <HomeNavbar />
+
+        {/* Main Content */}
+        <main className="er-main">
+        {/* Editorial Hero */}
+        <section className="er-hero">
+          <span className="er-eyebrow-pill">
+            <span className="er-dot" aria-hidden="true" />
+            Event &amp; Team Registration · Dec 4–5, 2026
+          </span>
+
+          <h1 className="er-headline">
+            Register your team<span className="er-headline__accent">.</span>
+          </h1>
+
+          <p className="er-lead">
+            Lock your squad slot for Invictoria.{" "}
+            <span className="er-lead__muted">
+              Select your competition track, enter your 1–2 member roster, scan the
+              official UPI QR, and upload payment proof for admin verification.
+            </span>
+          </p>
+        </section>
+
+        {/* Event Selector */}
+        {!registeredTeam ? (
+          <section aria-label="Select competition event">
+            <div className="er-section-label">
+              <span className="er-mono-label">01 · Select Competition Event</span>
+              <span className="er-mono-label">1–2 Members Per Team</span>
+            </div>
+
+            <div className="er-events-grid">
+              {EVENT_OPTIONS.map((ev) => {
+                const isSelected = ev.id === selectedEvent.id;
+                const displayTitle =
+                  ev.id === EVENT_OPTIONS[0].id && liveEventTitle
+                    ? liveEventTitle
+                    : ev.title;
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => setSelectedEventId(ev.id)}
+                    aria-pressed={isSelected}
+                    className={`er-event-tile ${isSelected ? "is-selected" : ""}`}
+                  >
+                    <div className="er-event-tile__top">
+                      <span
+                        className={`er-tag-pill ${
+                          isSelected ? "er-tag-pill--live" : ""
+                        }`}
+                      >
+                        {ev.tag}
+                      </span>
+                      {isSelected ? (
+                        <span className="er-tag-pill er-tag-pill--dark">
+                          Selected
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <h2 className="er-event-tile__title">{displayTitle}</h2>
+
+                    <p className="er-event-tile__meta">
+                      {ev.schedule}
+                      <br />
+                      {ev.venue} · {ev.structure}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Two-Column Registration Workspace */}
+        <section className="er-workspace">
+          {/* Left Column: Form or Confirmed Ticket */}
+          <div className="er-card">
+            {registeredTeam ? (
+              <div>
+                <div className="er-card__header">
+                  <div>
+                    <span className="er-mono-label" style={{ color: "#ff4500" }}>
+                      Registration Recorded · {registeredTeam.paymentStatus}
+                    </span>
+                    <h2 className="er-card__title">
+                      Team Confirmed: {registeredTeam.teamName}
+                    </h2>
+                  </div>
+                  <span className="er-tag-pill er-tag-pill--live">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Registered
+                  </span>
+                </div>
+
+                <dl className="er-summary-list">
+                  <div className="er-summary-row">
+                    <dt>Event</dt>
+                    <dd>{registeredTeam.eventTitle ?? resolvedEventTitle}</dd>
+                  </div>
+                  <div className="er-summary-row">
+                    <dt>Team Format</dt>
+                    <dd>
+                      {registeredTeam.teamSize === 2
+                        ? "2-Member Duo"
+                        : "1-Member Solo"}
+                    </dd>
+                  </div>
+                  <div className="er-summary-row">
+                    <dt>Team Leader</dt>
+                    <dd>
+                      {registeredTeam.leaderName
+                        ? `${registeredTeam.leaderName}${
+                            registeredTeam.leaderEmail
+                              ? ` (${registeredTeam.leaderEmail})`
+                              : ""
+                          }`
+                        : `${user.full_name} (${user.email})`}
+                    </dd>
+                  </div>
+                  {registeredTeam.teamSize === 2 ? (
+                    <div className="er-summary-row">
+                      <dt>Teammate</dt>
+                      <dd>
+                        {registeredTeam.teammateName
+                          ? `${registeredTeam.teammateName} · `
+                          : ""}
+                        {registeredTeam.teammateEmail}
+                        {registeredTeam.teammateUsn
+                          ? ` (${registeredTeam.teammateUsn})`
+                          : ""}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div className="er-summary-row">
+                    <dt>Institution</dt>
+                    <dd>{registeredTeam.institution}</dd>
+                  </div>
+                  <div className="er-summary-row">
+                    <dt>Payment Ref</dt>
+                    <dd>
+                      {registeredTeam.amountLabel} · {registeredTeam.paymentReference}
+                    </dd>
+                  </div>
+                </dl>
+
+                {registeredTeam.proofPreviewUrl ? (
+                  <div
+                    className="er-card er-card--low"
+                    style={{ marginTop: 16, padding: 14 }}
+                  >
+                    <span className="er-mono-label">
+                      Uploaded Proof · {registeredTeam.proofFileName}
+                    </span>
+                    <img
+                      src={registeredTeam.proofPreviewUrl}
+                      alt="Submitted payment proof"
+                      style={{
+                        marginTop: 10,
+                        maxHeight: 220,
+                        width: "100%",
+                        objectFit: "contain",
+                        borderRadius: 4,
+                        backgroundColor: "#fefcf6",
+                        border: "1px solid #cccccc",
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                <div
+                  style={{
+                    marginTop: 20,
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 12,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => transitionTo(dashboardPath)}
+                    className="er-btn-primary"
+                  >
+                    <span>Open Participant Dashboard</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <Link to="/timeline" className="er-btn-secondary">
+                    View Round Schedule
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="er-card__header">
+                  <div>
+                    <span className="er-mono-label">
+                      02 · Squad &amp; Payment Submission
+                    </span>
+                    <h2 className="er-card__title">{resolvedEventTitle}</h2>
+                  </div>
+                  <span className="er-tag-pill er-tag-pill--dark">
+                    Fee: {activePaymentConfig.amountLabel}
+                  </span>
+                </div>
+
+                {/* Registration Mode Selector: Create New Team vs Join Friend's Team */}
+                {!acceptedTeamToPay && step === 1 ? (
+                  <div className="er-field" style={{ marginBottom: 18 }}>
+                    <span className="er-label">Registration Option</span>
+                    <div className="er-format-grid">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRegistrationMode("create");
+                          setFormError("");
+                        }}
+                        className={`er-format-btn ${
+                          registrationMode === "create" ? "is-active" : ""
+                        }`}
+                      >
+                        <span className="er-format-btn__title">
+                          Create New Team
+                        </span>
+                        <span className="er-format-btn__fee">
+                          Start a solo or duo squad
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRegistrationMode("join");
+                          setFormError("");
+                        }}
+                        className={`er-format-btn ${
+                          registrationMode === "join" ? "is-active" : ""
+                        }`}
+                      >
+                        <span className="er-format-btn__title">
+                          Join Friend&apos;s Team
+                        </span>
+                        <span className="er-format-btn__fee">
+                          Send request by team name · {joinerPaymentConfig.amountLabel}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Step Gate Indicator */}
+                <div className="er-steps" aria-label="Registration steps">
+                  <span
+                    className={`er-step-pill ${
+                      acceptedTeamToPay || (registrationMode === "create" && step === 2)
+                        ? "is-done"
+                        : "is-active"
+                    }`}
+                  >
+                    {acceptedTeamToPay || (registrationMode === "create" && step === 2) ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : null}
+                    <span>
+                      {registrationMode === "join"
+                        ? "1. Join Request & Approval"
+                        : "1. Team Details"}
+                    </span>
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[#817f79]" />
+                  <span
+                    className={`er-step-pill ${
+                      acceptedTeamToPay || (registrationMode === "create" && step === 2)
+                        ? "is-accent"
+                        : ""
+                    }`}
+                  >
+                    {!(acceptedTeamToPay || (registrationMode === "create" && step === 2)) ? (
+                      <Lock className="h-3.5 w-3.5" />
+                    ) : null}
+                    <span>2. QR Payment &amp; Proof</span>
+                  </span>
+                </div>
+
+                {/* Signed-in Participant Identity */}
+                <div className="er-leader-box">
+                  <div>
+                    <div className="er-mono-label">
+                      {registrationMode === "join"
+                        ? "Joining As (Signed In)"
+                        : "Team Leader (Signed In)"}
+                    </div>
+                    <div className="er-leader-box__name">{user.full_name}</div>
+                  </div>
+                  <div className="er-leader-box__meta">
+                    {user.email}
+                    {user.usn ? ` · ${user.usn}` : ""}
+                  </div>
+                </div>
+
+                {registrationMode === "join" && !acceptedTeamToPay ? (
+                  <div className="er-form">
+                    {myJoinRequest && myJoinRequest.status === "PENDING" ? (
+                      <div
+                        className="er-card er-card--low"
+                        style={{ padding: 18 }}
+                      >
+                        <div className="er-card__header" style={{ marginBottom: 12 }}>
+                          <div>
+                            <span
+                              className="er-mono-label"
+                              style={{ color: "#ff4500" }}
+                            >
+                              Request Pending · Waiting for Leader
+                            </span>
+                            <h3
+                              className="er-card__title"
+                              style={{ fontSize: 20, marginTop: 4 }}
+                            >
+                              {myJoinRequest.team_name}
+                            </h3>
+                          </div>
+                          <span className="er-tag-pill er-tag-pill--live">
+                            <Clock className="h-3.5 w-3.5" />
+                            <span>Pending Approval</span>
+                          </span>
+                        </div>
+
+                        <p
+                          style={{
+                            margin: "0 0 14px",
+                            fontSize: 14.5,
+                            fontWeight: 500,
+                            lineHeight: "20px",
+                            color: "#161716",
+                          }}
+                        >
+                          Your request to join{" "}
+                          <strong>{myJoinRequest.team_name}</strong>
+                          {myJoinRequest.leader_name
+                            ? ` (led by ${myJoinRequest.leader_name})`
+                            : ""}{" "}
+                          has been sent. Ask your friend to open their{" "}
+                          <strong>Dashboard → My Team &amp; Pass</strong> and
+                          accept your request. Once accepted, you can pay{" "}
+                          <strong>{joinerPaymentConfig.amountLabel}</strong> right
+                          here to complete your registration.
+                        </p>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            gap: 10,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={handleRefreshJoinStatus}
+                            disabled={isRefreshingJoinState}
+                            className="er-btn-primary"
+                          >
+                            <RefreshCw
+                              className={`h-4 w-4 ${
+                                isRefreshingJoinState ? "animate-spin" : ""
+                              }`}
+                            />
+                            <span>
+                              {isRefreshingJoinState
+                                ? "Checking Approval..."
+                                : "Check Approval Status"}
+                            </span>
+                          </button>
+                          <span className="er-mono-label">
+                            Auto-checks every 8s
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {myJoinRequest && myJoinRequest.status === "REJECTED" ? (
+                          <div
+                            role="alert"
+                            className="er-error"
+                            style={{ marginBottom: 4 }}
+                          >
+                            Your request to join{" "}
+                            <strong>{myJoinRequest.team_name}</strong> was
+                            declined
+                            {myJoinRequest.rejection_reason
+                              ? `: ${myJoinRequest.rejection_reason}`
+                              : "."}{" "}
+                            You can send a request to another team below.
+                          </div>
+                        ) : null}
+
+                        <form onSubmit={handleJoinRequestSubmit} className="er-form">
+                          <div className="er-field">
+                            <label htmlFor="er-join-team-name" className="er-label">
+                              Friend&apos;s Team Name
+                            </label>
+                            <input
+                              id="er-join-team-name"
+                              type="text"
+                              required
+                              maxLength={150}
+                              placeholder="Enter exact team name (e.g. Logic Warriors)"
+                              value={joinTeamName}
+                              onChange={(e) => {
+                                setJoinTeamName(e.target.value);
+                                setFormError("");
+                              }}
+                              className="er-input"
+                            />
+                          </div>
+
+                          {formError ? (
+                            <p role="alert" className="er-error">
+                              {formError}
+                            </p>
+                          ) : null}
+
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              alignItems: "center",
+                              gap: 12,
+                              paddingTop: 4,
+                            }}
+                          >
+                            <button
+                              type="submit"
+                              disabled={isSendingRequest}
+                              className="er-btn-primary"
+                            >
+                              <UserPlus className="h-4 w-4" />
+                              <span>
+                                {isSendingRequest
+                                  ? "Sending Request..."
+                                  : "Send Join Request"}
+                              </span>
+                            </button>
+                            <span className="er-mono-label">
+                              Pay {joinerPaymentConfig.amountLabel} after friend accepts
+                            </span>
+                          </div>
+                        </form>
+                      </>
+                    )}
+                  </div>
+                ) : registrationMode === "create" && step === 1 && !acceptedTeamToPay ? (
+                  <form onSubmit={handleStepOneSubmit} className="er-form">
+                    <div className="er-field">
+                      <span className="er-label">Team Format</span>
+                      <div className="er-format-grid">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTeamSize(2);
+                            setPaymentConfig(getDefaultPaymentConfig(2));
+                            setFormError("");
+                          }}
+                          className={`er-format-btn ${
+                            teamSize === 2 ? "is-active" : ""
+                          }`}
+                        >
+                          <span className="er-format-btn__title">
+                            2 Members (Duo)
+                          </span>
+                          <span className="er-format-btn__fee">
+                            Entry Fee · ₹100
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTeamSize(1);
+                            setPaymentConfig(getDefaultPaymentConfig(1));
+                            setFormError("");
+                          }}
+                          className={`er-format-btn ${
+                            teamSize === 1 ? "is-active" : ""
+                          }`}
+                        >
+                          <span className="er-format-btn__title">
+                            1 Member (Solo)
+                          </span>
+                          <span className="er-format-btn__fee">
+                            Entry Fee · ₹50
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="er-row-2">
+                      <div className="er-field">
+                        <label htmlFor="er-team-name" className="er-label">
+                          Team Name
+                        </label>
+                        <input
+                          id="er-team-name"
+                          type="text"
+                          required
+                          maxLength={150}
+                          placeholder="e.g. Logic Warriors"
+                          value={teamName}
+                          onChange={(e) => {
+                            setTeamName(e.target.value);
+                            setFormError("");
+                          }}
+                          className="er-input"
+                        />
+                      </div>
+
+                      <div className="er-field">
+                        <label htmlFor="er-institution" className="er-label">
+                          Institution / College
+                        </label>
+                        <input
+                          id="er-institution"
+                          type="text"
+                          required
+                          maxLength={200}
+                          placeholder="Your College Name"
+                          value={institution}
+                          onChange={(e) => {
+                            setInstitution(e.target.value);
+                            setFormError("");
+                          }}
+                          className="er-input"
+                        />
+                      </div>
+                    </div>
+
+                    {teamSize === 2 ? (
+                      <>
+                        <div className="er-field">
+                          <label htmlFor="er-teammate-name" className="er-label">
+                            Teammate Full Name (Optional)
+                          </label>
+                          <input
+                            id="er-teammate-name"
+                            type="text"
+                            placeholder="Partner full name"
+                            value={teammateName}
+                            onChange={(e) => {
+                              setTeammateName(e.target.value);
+                              setFormError("");
+                            }}
+                            className="er-input"
+                          />
+                        </div>
+
+                        <div className="er-row-2">
+                          <div className="er-field">
+                            <label
+                              htmlFor="er-teammate-email"
+                              className="er-label"
+                            >
+                              Teammate Registered Email
+                            </label>
+                            <input
+                              id="er-teammate-email"
+                              type="email"
+                              required
+                              placeholder="partner@gmail.com"
+                              value={teammateEmail}
+                              onChange={(e) => {
+                                setTeammateEmail(e.target.value);
+                                setFormError("");
+                              }}
+                              className="er-input"
+                            />
+                          </div>
+
+                          <div className="er-field">
+                            <label htmlFor="er-teammate-usn" className="er-label">
+                              Teammate USN
+                            </label>
+                            <input
+                              id="er-teammate-usn"
+                              type="text"
+                              required
+                              placeholder="4AL25CS131"
+                              value={teammateUsn}
+                              onChange={(e) => {
+                                setTeammateUsn(e.target.value.toUpperCase());
+                                setFormError("");
+                              }}
+                              className="er-input"
+                            />
+                          </div>
+                        </div>
+                      </>
+                    ) : null}
+
+                    {formError ? (
+                      <p role="alert" className="er-error">
+                        {formError}
+                      </p>
+                    ) : null}
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: 12,
+                        paddingTop: 4,
+                      }}
+                    >
+                      <button type="submit" className="er-btn-primary">
+                        <span>
+                          Continue to Payment ({paymentConfig.amountLabel})
+                        </span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                      <span className="er-mono-label">
+                        Slot locks after proof upload
+                      </span>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleFinalSubmit} className="er-payment-grid">
+                    {acceptedTeamToPay ? (
+                      <div
+                        className="er-card er-card--low"
+                        style={{
+                          gridColumn: "1 / -1",
+                          padding: 14,
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 10,
+                        }}
+                      >
+                        <div>
+                          <span
+                            className="er-mono-label"
+                            style={{ color: "#ff4500" }}
+                          >
+                            Join Request Accepted · Final Step
+                          </span>
+                          <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>
+                            {acceptedTeamToPay.name}
+                            {acceptedTeamToPay.leader?.full_name
+                              ? ` · Leader: ${acceptedTeamToPay.leader.full_name}`
+                              : ""}
+                          </div>
+                        </div>
+                        <span className="er-tag-pill er-tag-pill--live">
+                          Pay {activePaymentConfig.amountLabel} to confirm
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {/* Left: Official UPI QR Card */}
+                    <div className="er-qr-box">
+                      <span className="er-tag-pill er-tag-pill--live">
+                        Scan &amp; Pay {activePaymentConfig.amountLabel}
+                      </span>
+
+                      <div className="er-qr-frame">
+                        {activePaymentConfig.qrImageUrl ? (
+                          <img
+                            src={activePaymentConfig.qrImageUrl}
+                            alt={`UPI payment QR for ${activePaymentConfig.amountLabel}`}
+                            className="h-full w-full object-contain"
+                            onError={(event) => {
+                              const fallbackUrl = getDefaultPaymentConfig(
+                                acceptedTeamToPay ? "JOINER" : teamSize
+                              ).qrImageUrl;
+                              if (
+                                fallbackUrl &&
+                                !event.currentTarget.src.endsWith(fallbackUrl)
+                              ) {
+                                event.currentTarget.src = fallbackUrl;
+                              }
+                            }}
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center gap-2 text-[#161716]">
+                            <QrCode className="h-28 w-28 stroke-[1.5]" />
+                            <span className="er-mono-label">
+                              UPI · {activePaymentConfig.amountLabel}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ fontSize: 14, fontWeight: 600 }}>
+                        {activePaymentConfig.payeeName}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <span className="er-mono-label" style={{ color: "#161716" }}>
+                          {activePaymentConfig.payeeUpiId}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCopyUpi}
+                          className="er-btn-secondary"
+                          style={{ height: 28, padding: "0 10px", fontSize: 12 }}
+                        >
+                          {copiedUpi ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Right: UTR Reference + Screenshot Upload */}
+                    <div className="er-form">
+                      <div className="er-field">
+                        <label htmlFor="er-utr-ref" className="er-label">
+                          UPI / Transaction Reference (UTR)
+                        </label>
+                        <input
+                          id="er-utr-ref"
+                          type="text"
+                          required
+                          placeholder="e.g. 432198765432"
+                          value={paymentReference}
+                          onChange={(e) => {
+                            setPaymentReference(e.target.value.toUpperCase());
+                            setFormError("");
+                          }}
+                          className="er-input"
+                        />
+                      </div>
+
+                      <div className="er-field">
+                        <span className="er-label">Payment Proof Screenshot</span>
+                        <label className="er-upload-zone">
+                          <span className="flex items-center gap-2 truncate text-sm font-semibold">
+                            <Upload className="h-4 w-4 shrink-0 text-[#ff4500]" />
+                            <span className="truncate">
+                              {proofFile
+                                ? proofFile.name
+                                : "Upload PNG, JPG or WEBP (max 5 MB)"}
+                            </span>
+                          </span>
+                          <span className="er-tag-pill">Browse</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) =>
+                              handleProofChange(e.target.files?.[0] ?? null)
+                            }
+                            className="hidden"
+                          />
+                        </label>
+
+                        {proofPreview ? (
+                          <img
+                            src={proofPreview}
+                            alt="Selected payment proof preview"
+                            style={{
+                              marginTop: 8,
+                              maxHeight: 150,
+                              width: "100%",
+                              objectFit: "contain",
+                              borderRadius: 4,
+                              backgroundColor: "#fefcf6",
+                              border: "1px solid #cccccc",
+                            }}
+                          />
+                        ) : null}
+                      </div>
+
+                      {formError ? (
+                        <p role="alert" className="er-error">
+                          {formError}
+                        </p>
+                      ) : null}
+
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          gap: 10,
+                          paddingTop: 4,
+                        }}
+                      >
+                        {!acceptedTeamToPay ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStep(1);
+                              setFormError("");
+                            }}
+                            className="er-btn-secondary"
+                          >
+                            <ArrowLeft className="h-4 w-4" />
+                            <span>Edit Team</span>
+                          </button>
+                        ) : null}
+
+                        <button
+                          type="submit"
+                          disabled={isSubmitting}
+                          className="er-btn-primary"
+                        >
+                          <span>
+                            {isSubmitting
+                              ? "Submitting Registration..."
+                              : "Complete Team Registration"}
+                          </span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right Rail: Live Team Dossier & Rules */}
+          <aside className="er-card er-card--low">
+            <div className="er-card__header">
+              <div>
+                <span className="er-mono-label">Live Team Brief</span>
+                <h2 className="er-card__title">Registration Summary</h2>
+              </div>
+              <ShieldCheck className="h-5 w-5 text-[#ff4500]" />
+            </div>
+
+            <dl className="er-summary-list">
+              <div className="er-summary-row">
+                <dt>Event</dt>
+                <dd>{registeredTeam?.eventTitle ?? resolvedEventTitle}</dd>
+              </div>
+              <div className="er-summary-row">
+                <dt>Team</dt>
+                <dd>
+                  {registeredTeam?.teamName ||
+                    acceptedTeamToPay?.name ||
+                    (registrationMode === "join"
+                      ? myJoinRequest?.team_name || joinTeamName.trim()
+                      : teamName.trim()) ||
+                    "Untitled Squad"}
+                </dd>
+              </div>
+              <div className="er-summary-row">
+                <dt>Format</dt>
+                <dd>
+                  {registeredTeam
+                    ? registeredTeam.teamSize === 2
+                      ? "2 Members (Duo)"
+                      : "1 Member (Solo)"
+                    : registrationMode === "join" || acceptedTeamToPay
+                      ? "2 Members (Join Team)"
+                      : teamSize === 2
+                        ? "2 Members (Duo)"
+                        : "1 Member (Solo)"}
+                </dd>
+              </div>
+              <div className="er-summary-row">
+                <dt>Leader</dt>
+                <dd>
+                  {registeredTeam?.leaderName ??
+                    acceptedTeamToPay?.leader?.full_name ??
+                    (registrationMode === "join"
+                      ? myJoinRequest?.leader_name || "Team Leader"
+                      : user.full_name)}
+                </dd>
+              </div>
+              {registeredTeam?.teamSize === 2 ||
+              registrationMode === "join" ||
+              acceptedTeamToPay ||
+              teamSize === 2 ? (
+                <div className="er-summary-row">
+                  <dt>Partner</dt>
+                  <dd>
+                    {registeredTeam?.teammateUsn ||
+                      registeredTeam?.teammateName ||
+                      (registrationMode === "join" || acceptedTeamToPay
+                        ? user.full_name
+                        : teammateUsn.trim() ||
+                          teammateEmail.trim() ||
+                          "Pending details")}
+                  </dd>
+                </div>
+              ) : null}
+              <div className="er-summary-row">
+                <dt>Entry Fee</dt>
+                <dd style={{ color: "#ff4500" }}>
+                  {registeredTeam?.amountLabel ?? activePaymentConfig.amountLabel}
+                </dd>
+              </div>
+            </dl>
+
+            <ul className="er-rules-list">
+              <li>
+                <span className="er-dot" style={{ marginTop: 6 }} />
+                <span>
+                  Teams are strictly 1–2 members and event-scoped with unique team
+                  names.
+                </span>
+              </li>
+              <li>
+                <span className="er-dot" style={{ marginTop: 6 }} />
+                <span>
+                  Static UPI QR only — upload your payment screenshot for admin
+                  verification.
+                </span>
+              </li>
+              <li>
+                <span className="er-dot" style={{ marginTop: 6 }} />
+                <span>
+                  Confirmed entry tickets &amp; participation certificates appear in
+                  your dashboard after approval.
+                </span>
+              </li>
+            </ul>
+          </aside>
+        </section>
+      </main>
+      <HomeFooter />
+      </div>
+    </div>
+  );
+}

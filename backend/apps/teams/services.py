@@ -257,6 +257,37 @@ def create_join_request(team, actor):
 
 
 @transaction.atomic
+def create_join_request_by_name(team_name, actor, event_id=None):
+    """Look up an existing solo team by name for the target event and request to join."""
+    if event_id is not None:
+        event = get_event(event_id)
+    else:
+        from apps.payments.services import current_event
+
+        event = current_event()
+    team = (
+        Team.objects.filter(event=event, name__iexact=team_name.strip())
+        .select_related("event", "leader")
+        .first()
+    )
+    if team is None:
+        raise NotFound("No team found with that name for this event.")
+    return create_join_request(team, actor)
+
+
+def get_my_join_requests(actor, event_id=None):
+    """Return join requests submitted by the authenticated user."""
+    queryset = (
+        TeamJoinRequest.objects.filter(requester=actor)
+        .select_related("team", "team__leader", "requester")
+        .order_by("-created_at")
+    )
+    if event_id is not None:
+        queryset = queryset.filter(event_id=event_id)
+    return queryset
+
+
+@transaction.atomic
 def review_join_request(request_obj, status_value, actor, rejection_reason=""):
     if request_obj.status != TeamJoinRequest.Status.PENDING:
         raise Conflict("This join request has already been reviewed.")

@@ -9,6 +9,8 @@ from .models import Event, Round, Topic
 
 
 class EventSerializer(serializers.ModelSerializer):
+    registration_is_open = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Event
         fields = [
@@ -19,6 +21,7 @@ class EventSerializer(serializers.ModelSerializer):
             "starts_at",
             "ends_at",
             "registration_closes_at",
+            "registration_is_open",
             "is_completed",
             "currency",
         ]

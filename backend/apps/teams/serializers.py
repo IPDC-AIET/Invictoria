@@ -110,6 +110,14 @@ class JoinRequestCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializ
     team_id = serializers.UUIDField()
 
 
+class JoinRequestByNameSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    team_name = StrictStringField(max_length=150, trim_whitespace=True)
+    event_id = serializers.UUIDField(required=False)
+
+    def validate_team_name(self, value):
+        return normalize_team_name(value)
+
+
 class JoinRequestReviewSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     status = serializers.ChoiceField(
         choices=[TeamJoinRequest.Status.ACCEPTED, TeamJoinRequest.Status.REJECTED]
@@ -126,6 +134,10 @@ class JoinRequestReviewSerializer(RejectUnknownFieldsMixin, serializers.Serializ
 
 class JoinRequestSerializer(serializers.ModelSerializer):
     team_id = serializers.UUIDField(read_only=True)
+    event_id = serializers.UUIDField(read_only=True)
+    team_name = serializers.CharField(source="team.name", read_only=True)
+    team_institution = serializers.CharField(source="team.institution", read_only=True)
+    leader_name = serializers.CharField(source="team.leader.full_name", read_only=True)
     requester = MemberSummarySerializer(read_only=True)
 
     class Meta:
@@ -133,6 +145,10 @@ class JoinRequestSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "team_id",
+            "event_id",
+            "team_name",
+            "team_institution",
+            "leader_name",
             "requester",
             "status",
             "reviewed_at",

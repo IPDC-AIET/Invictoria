@@ -7,8 +7,10 @@ from .views import (
     AdminTeamAssignmentView,
     AdminTeamListView,
     AdminTeamStatusView,
+    JoinRequestByNameCreateView,
     JoinRequestCreateView,
     JoinRequestListView,
+    MyJoinRequestListView,
     MyTeamDetailView,
     TeamRegistrationView,
 )
@@ -16,6 +18,8 @@ from .views import (
 urlpatterns = [
     path("teams", TeamRegistrationView.as_view(), name="team-registration"),
     path("teams/me", MyTeamDetailView.as_view(), name="my-team"),
+    path("teams/join-requests", JoinRequestByNameCreateView.as_view(), name="join-request-by-name"),
+    path("teams/join-requests/mine", MyJoinRequestListView.as_view(), name="my-join-requests"),
     path("admin/teams", AdminTeamListView.as_view(), name="admin-team-list"),
     path("admin/teams/<uuid:pk>/status", AdminTeamStatusView.as_view(), name="admin-team-status"),
     path(

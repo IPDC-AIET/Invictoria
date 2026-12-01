@@ -11,6 +11,8 @@ from .models import MemberPayment, PaymentConfig
 
 
 class PaymentConfigSerializer(serializers.ModelSerializer):
+    event_id = serializers.UUIDField(read_only=True)
+    event_title = serializers.CharField(source="event.title", read_only=True)
     amount = serializers.SerializerMethodField()
     qr_image_url = serializers.SerializerMethodField()
 
@@ -18,6 +20,8 @@ class PaymentConfigSerializer(serializers.ModelSerializer):
         model = PaymentConfig
         fields = (
             "id",
+            "event_id",
+            "event_title",
             "payment_type",
             "amount",
             "amount_paise",

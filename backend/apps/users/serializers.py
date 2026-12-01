@@ -10,8 +10,22 @@ from rest_framework_simplejwt.exceptions import AuthenticationFailed, TokenError
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.common.models import AuditLog
+
 from .admin_models import Admin
 from .models import User
+
+PROFILE_EDIT_AUDIT_ACTION = "USER_PROFILE_ONE_TIME_EDIT"
+
+
+def has_used_one_time_profile_edit(user) -> bool:
+    """Return True if the user has already used their single profile edit."""
+    user_pk = getattr(user, "pk", None)
+    if not user_pk or isinstance(user, Admin):
+        return False
+    return AuditLog.objects.filter(
+        action=PROFILE_EDIT_AUDIT_ACTION, target_user_id=user_pk
+    ).exists()
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -59,6 +73,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     team_id = serializers.SerializerMethodField()
+    profile_edited = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -71,6 +86,7 @@ class UserSerializer(serializers.ModelSerializer):
             "contact_number",
             "role",
             "team_id",
+            "profile_edited",
         ]
         read_only_fields = fields
 
@@ -79,6 +95,66 @@ class UserSerializer(serializers.ModelSerializer):
 
         team = get_team_for_user(obj)
         return str(team.pk) if team else None
+
+    def get_profile_edited(self, obj) -> bool:
+        return has_used_one_time_profile_edit(obj)
+
+
+class UserProfileUpdateSerializer(serializers.ModelSerializer):
+    """One-time participant profile update serializer (email & role stay immutable)."""
+
+    full_name = serializers.CharField(max_length=120, required=False)
+    usn = serializers.CharField(max_length=20, required=False)
+    department = serializers.CharField(max_length=80, required=False)
+    contact_number = serializers.CharField(max_length=15, required=False)
+
+    class Meta:
+        model = User
+        fields = ["full_name", "usn", "department", "contact_number"]
+
+    def validate_full_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Full name cannot be blank.")
+        return cleaned
+
+    def validate_usn(self, value):
+        cleaned = value.strip().upper()
+        if not cleaned:
+            raise serializers.ValidationError("USN cannot be blank.")
+        qs = User.objects.filter(usn__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A user with that USN already exists.")
+        return cleaned
+
+    def validate_department(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Department cannot be blank.")
+        return cleaned
+
+    def validate_contact_number(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Contact number cannot be blank.")
+        return cleaned
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                {"detail": "Provide at least one profile field to update."}
+            )
+        if self.instance is not None:
+            has_change = any(
+                getattr(self.instance, field) != value for field, value in attrs.items()
+            )
+            if not has_change:
+                raise serializers.ValidationError(
+                    {"detail": "Update at least one detail before saving."}
+                )
+        return attrs
 
 
 class AdminSerializer(serializers.ModelSerializer):

@@ -287,3 +287,62 @@ def test_admin_payment_list_filters_by_payment_type_and_search():
 
     by_status = admin.get("/api/v1/admin/payments", {"status": MemberPayment.Status.SUBMITTED})
     assert by_status.status_code == 200
+
+
+def test_joiner_can_submit_own_joiner_proof_after_leader_accepts():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    joiner = make_user()
+
+    team_res = as_user(leader).post(
+        "/api/v1/teams",
+        {
+            "event_id": str(event.pk),
+            "name": "Solo Founders",
+            "institution": "AIET",
+            "team_size": 1,
+        },
+        format="json",
+    )
+    assert team_res.status_code == 201
+
+    leader_submit = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": proof_upload(), "payment_reference": "LEAD-123"},
+        format="multipart",
+    )
+    assert leader_submit.status_code == 201
+
+    req_res = as_user(joiner).post(
+        "/api/v1/teams/join-requests",
+        {"team_name": "Solo Founders", "event_id": str(event.pk)},
+        format="json",
+    )
+    assert req_res.status_code == 201
+
+    accept_res = as_user(leader).patch(
+        f"/api/v1/admin/team-join-requests/{data(req_res)['id']}/review",
+        {"status": "ACCEPTED"},
+        format="json",
+    )
+    assert accept_res.status_code == 200
+
+    joiner_submit = as_user(joiner).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": proof_upload(), "payment_reference": "JOIN-456"},
+        format="multipart",
+    )
+    assert joiner_submit.status_code == 201
+    assert data(joiner_submit)["payment_type"] == PaymentConfig.PaymentType.JOINER
+    assert data(joiner_submit)["status"] == MemberPayment.Status.SUBMITTED
+
+    admin = as_user(make_admin())
+    leader_row = MemberPayment.objects.get(user=leader)
+    joiner_row = MemberPayment.objects.get(user=joiner)
+    assert admin.post(f"/api/v1/admin/payments/{leader_row.pk}/approve", {}, format="json").status_code == 200
+    assert admin.post(f"/api/v1/admin/payments/{joiner_row.pk}/approve", {}, format="json").status_code == 200
+
+    ticket = as_user(joiner).get("/api/v1/payments/me/ticket")
+    assert ticket.status_code == 200
+    assert data(ticket)["status"] == "VERIFIED"

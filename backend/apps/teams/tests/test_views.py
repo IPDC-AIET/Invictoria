@@ -246,3 +246,48 @@ def test_participant_cannot_assign_volunteer():
     )
 
     assert response.status_code == 403
+
+
+def test_join_request_by_name_leader_accept_and_my_requests():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    requester = make_user()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Alpha Squad"), format="json"
+    )
+    assert created.status_code == 201
+
+    missing = as_user(requester).post(
+        "/api/v1/teams/join-requests",
+        {"team_name": "Unknown Squad", "event_id": str(event.pk)},
+        format="json",
+    )
+    assert missing.status_code == 404
+
+    join_res = as_user(requester).post(
+        "/api/v1/teams/join-requests",
+        {"team_name": "  alpha   squad  ", "event_id": str(event.pk)},
+        format="json",
+    )
+    assert join_res.status_code == 201
+    assert data(join_res)["team_name"] == "Alpha Squad"
+    assert data(join_res)["status"] == "PENDING"
+
+    mine = as_user(requester).get("/api/v1/teams/join-requests/mine")
+    assert mine.status_code == 200
+    assert len(data(mine)) == 1
+    assert data(mine)[0]["id"] == data(join_res)["id"]
+
+    accept = as_user(leader).patch(
+        f"/api/v1/admin/team-join-requests/{data(join_res)['id']}/review",
+        {"status": "ACCEPTED"},
+        format="json",
+    )
+    assert accept.status_code == 200
+    assert data(accept)["status"] == "ACCEPTED"
+
+    requester_team = as_user(requester).get("/api/v1/teams/me")
+    assert requester_team.status_code == 200
+    assert data(requester_team)["id"] == data(created)["id"]
+    assert data(requester_team)["team_size"] == 2

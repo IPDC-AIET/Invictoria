@@ -469,22 +469,6 @@ function syncAuthLinks() {
         setButtonLabel(anchor, "Sign In");
       }
     });
-
-  document
-    .querySelectorAll<HTMLAnchorElement>('a[href="/register"], a[href="/signup"], a[data-auth-link="register"]')
-    .forEach((anchor) => {
-      if (!anchor.dataset.authLink) {
-        anchor.dataset.authLink = "register";
-      }
-      const inNavbar = !!anchor.closest(".navbar_cta_wrap");
-      if (session?.user) {
-        anchor.setAttribute("href", inNavbar ? "#signout" : dashboardPath);
-        setButtonLabel(anchor, inNavbar ? "Sign Out" : "Dashboard");
-      } else {
-        anchor.setAttribute("href", "/signup");
-        setButtonLabel(anchor, inNavbar ? "Sign Up" : "Register NOW");
-      }
-    });
 }
 
 function useAuthNavSync() {

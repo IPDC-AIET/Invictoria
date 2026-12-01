@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
 import Preloader from "@/components/Preloader";
+import { OrcaCursor } from "@/components/OrcaCursor";
 import { useSiteInteractions } from "@/hooks/useSiteInteractions";
 import { SmoothScrollProvider } from "@/smoothScroll";
 import { scrollToTop } from "@/utils/scroll";
@@ -12,12 +13,13 @@ import LeaderboardPage from "@/pages/generated/LeaderboardPage";
 import NotFoundPage from "@/pages/generated/NotFoundPage";
 import SocialContentPage from "@/pages/generated/SocialContentPage";
 import TimelinePage from "@/pages/generated/TimelinePage";
+import EventRegisterPage from "@/pages/EventRegisterPage";
 import AuthSwitch from "@/components/ui/auth-switch";
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
 import AdminDashboardPage from "@/pages/dashboard/AdminDashboardPage";
 import DashboardIndexPage from "@/pages/dashboard/DashboardIndexPage";
 import SuperAdminDashboardPage from "@/pages/dashboard/SuperAdminDashboardPage";
-import UserDashboardPage from "@/pages/dashboard/UserDashboardPage";
+import UserDashboard from "@/pages/dashboard/user/UserDashboard";
 import VolunteerDashboardPage from "@/pages/dashboard/VolunteerDashboardPage";
 import AdminPanel from "@/components/admin-pannel/AdminPanel";
 
@@ -51,6 +53,7 @@ export default function App() {
       <SmoothScrollProvider>
         <PageTransitionOverlay>
         <Preloader />
+        <OrcaCursor />
         <AppEffects />
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -59,13 +62,14 @@ export default function App() {
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/social-content" element={<SocialContentRoute />} />
           <Route path="/timeline" element={<TimelinePage />} />
+          <Route path="/event-register" element={<EventRegisterPage />} />
           <Route path="/register" element={<Navigate to="/signup" replace />} />
 
             {/* Frontend-only admin preview: /admin + /admin/* open without credentials in this phase. */}
             <Route path="/admin/*" element={<AdminPanel />} />
 
             <Route path="/dashboard" element={<DashboardIndexPage />} />
-            <Route path="/dashboard/user" element={<UserDashboardPage />} />
+            <Route path="/dashboard/user" element={<UserDashboard />} />
             <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
             <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
             <Route path="/dashboard/volunteer" element={<VolunteerDashboardPage />} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
+import { HomeFooter } from "@/components/HomeFooter";
+import { HomeNavbar } from "@/components/HomeNavbar";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
 import {
   getAuthSession,
@@ -21,6 +23,7 @@ import {
   loginAccount,
   registerAccount,
 } from "@/utils/auth";
+import { getSavedTeamRegistration } from "@/utils/teamPayment";
 import {
   EMAIL_PATTERN,
   EMAIL_TITLE,
@@ -61,8 +64,12 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
   const { transitionTo } = usePageTransition();
   const location = useLocation();
   const existingSession = getAuthSession();
-  const registeredEmail =
-    (location.state as { registeredEmail?: string } | null)?.registeredEmail ?? "";
+  const locationState = location.state as {
+    registeredEmail?: string;
+    from?: string;
+  } | null;
+  const registeredEmail = locationState?.registeredEmail ?? "";
+  const redirectFrom = locationState?.from;
 
   const [isSignUp, setIsSignUp] = useState(initialMode === "signup");
 
@@ -88,8 +95,25 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
   const [signUpLoading, setSignUpLoading] = useState(false);
   const [signUpError, setSignUpError] = useState("");
 
+  const resolvePostAuthRoute = (role?: string, email?: string) => {
+    if (redirectFrom) return redirectFrom;
+    const dashboardPath = getDashboardPathForRole(role);
+    if (dashboardPath === "/dashboard/user" && !getSavedTeamRegistration(email)) {
+      return "/event-register";
+    }
+    return dashboardPath;
+  };
+
   if (existingSession?.user) {
-    return <Navigate to={getDashboardPathForRole(existingSession.user.role)} replace />;
+    return (
+      <Navigate
+        to={resolvePostAuthRoute(
+          existingSession.user.role,
+          existingSession.user.email
+        )}
+        replace
+      />
+    );
   }
 
   const updateSignUpField =
@@ -120,7 +144,10 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
         password: signInPassword,
         rememberMe,
       });
-      transitionTo(session.redirectTo, { replace: true });
+      transitionTo(
+        resolvePostAuthRoute(session.user.role, session.user.email),
+        { replace: true }
+      );
     } catch (err) {
       setSignInError(
         err instanceof Error ? err.message : "Sign in failed. Please try again."
@@ -160,11 +187,25 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
         contactNumber: signUpForm.contactNumber,
         password: signUpForm.password,
       });
-      setSignInEmail(signUpForm.email.trim());
-      setSignInPassword("");
-      setSignInNotice("Account created! Sign in with your credentials.");
-      setSignUpForm(EMPTY_SIGNUP);
-      setIsSignUp(false);
+
+      try {
+        const session = await loginAccount({
+          email: signUpForm.email,
+          password: signUpForm.password,
+          rememberMe: true,
+        });
+        setSignUpForm(EMPTY_SIGNUP);
+        transitionTo(
+          resolvePostAuthRoute(session.user.role, session.user.email),
+          { replace: true }
+        );
+      } catch {
+        setSignInEmail(signUpForm.email.trim());
+        setSignInPassword("");
+        setSignInNotice("Account created! Sign in with your credentials.");
+        setSignUpForm(EMPTY_SIGNUP);
+        setIsSignUp(false);
+      }
     } catch (err) {
       setSignUpError(
         err instanceof Error ? err.message : "Could not create account."
@@ -175,7 +216,9 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
   };
 
   return (
-    <div className="auth-switch">
+    <div className="static-page-root">
+      <div className="auth-switch page_wrap" data-barba="container" data-barba-namespace="auth">
+        <HomeNavbar />
       <style>{`
         .auth-switch,
         .auth-switch * {
@@ -190,80 +233,18 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
           width: 100%;
           display: flex;
           flex-direction: column;
-          justify-content: center;
+          justify-content: flex-start;
           align-items: stretch;
-          padding: 0;
+          padding: 76px 0 0;
           position: relative;
-          overflow: hidden;
-        }
-
-        .auth-topbar {
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          z-index: 20;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 20px 28px;
-          pointer-events: none;
-        }
-
-        .auth-brand {
-          pointer-events: auto;
-          display: inline-flex;
-          align-items: center;
-          padding: 0;
-          background: transparent;
-          text-decoration: none;
-          transition: opacity 0.2s ease;
-        }
-
-        .auth-brand:hover {
-          opacity: 0.85;
-        }
-
-        .auth-brand-logo {
-          height: 36px;
-          width: auto;
-          object-fit: contain;
-          display: block;
-          transition: filter 0.6s cubic-bezier(0.625, 0.05, 0, 1) 0.25s;
-        }
-
-        .auth-brand-logo.is-light {
-          filter: invert(1) brightness(2);
-        }
-
-        .auth-back-link {
-          pointer-events: auto;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 8px 14px;
-          border-radius: 4px;
-          background-color: #eae9e5;
-          color: #161716;
-          text-decoration: none;
-          font-size: 14px;
-          font-weight: 600;
-          letter-spacing: -0.01em;
-          box-shadow: 0 0 0 1px #0000001a;
-          transition: background-color 450ms cubic-bezier(0.625, 0.05, 0, 1),
-            color 450ms cubic-bezier(0.625, 0.05, 0, 1);
-        }
-
-        .auth-back-link:hover {
-          background-color: #ff4500;
-          color: #fefcf6;
+          overflow: visible;
         }
 
         .auth-container {
           position: relative;
           width: 100%;
-          min-height: 100vh;
-          height: 100vh;
+          min-height: calc(100vh - 76px);
+          height: calc(100vh - 76px);
           background-color: #fefcf6;
           overflow: hidden;
         }
@@ -742,20 +723,6 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
         }
       `}</style>
 
-      <div className="auth-topbar">
-        <Link to="/" className="auth-brand" aria-label="IPDC Home">
-          <img
-            src="/logo.png"
-            alt="IPDC Logo"
-            className={isSignUp ? "auth-brand-logo" : "auth-brand-logo is-light"}
-          />
-        </Link>
-        <Link to="/" className="auth-back-link">
-          <ArrowLeft size={15} />
-          <span>Back to Home</span>
-        </Link>
-      </div>
-
       <div className={isSignUp ? "auth-container sign-up-mode" : "auth-container"}>
         <div className="auth-forms-container">
           <div className="auth-signin-signup">
@@ -1054,6 +1021,8 @@ export default function AuthSwitch({ initialMode = "signin" }: AuthSwitchProps) 
             </div>
           </div>
         </div>
+      </div>
+      <HomeFooter />
       </div>
     </div>
   );

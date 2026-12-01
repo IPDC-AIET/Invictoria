@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import Lenis from "lenis";
 
 import { getLenis, setLenis } from "@/utils/lenis";
+import { isScrollLocked } from "@/utils/scroll";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -74,9 +75,12 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
 
     const instance = getLenis();
     if (instance) {
-      instance.start();
       instance.resize();
-      instance.scrollTo(0, { immediate: true });
+      // `force` so the scroll still lands while the page-transition overlay
+      // holds the lock; `isScrollLocked()` so this effect never releases it
+      // again (the wipe owns the lock until the curtain is fully down).
+      instance.scrollTo(0, { immediate: true, force: isScrollLocked() });
+      if (!isScrollLocked()) instance.start();
       const frame = window.requestAnimationFrame(() => {
         instance.resize();
       });

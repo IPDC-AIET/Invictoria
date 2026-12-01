@@ -47,6 +47,25 @@ def models_current_now(now):
     return Q(ends_at__isnull=True) | Q(ends_at__gte=now)
 
 
+class EventListView(APIView):
+    """Publicly readable active event catalog for authenticated users."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = EventSerializer
+
+    @extend_schema(
+        summary="List active competition events",
+        tags=["Competition"],
+        responses={
+            200: EventSerializer(many=True),
+            401: OpenApiResponse(description="Unauthorized"),
+        },
+    )
+    def get(self, request):
+        events = Event.objects.filter(is_completed=False).order_by("starts_at", "created_at")
+        return Response(EventSerializer(events, many=True).data)
+
+
 class CurrentCompetitionView(APIView):
     permission_classes = [IsAuthenticated, IsEligibleTeamOrAdmin]
     serializer_class = EventSerializer

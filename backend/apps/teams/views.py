@@ -15,6 +15,7 @@ from .models import Team, TeamJoinRequest
 from .serializers import (
     AdminTeamAssignmentSerializer,
     AdminTeamStatusSerializer,
+    JoinRequestByNameSerializer,
     JoinRequestCreateSerializer,
     JoinRequestReviewSerializer,
     JoinRequestSerializer,
@@ -26,6 +27,8 @@ from .services import (
     admin_update_status,
     assign_volunteer,
     create_join_request,
+    create_join_request_by_name,
+    get_my_join_requests,
     get_my_team,
     register_team,
     review_join_request,
@@ -163,6 +166,42 @@ class JoinRequestCreateView(APIView):
         team = get_object_or_404(Team, pk=serializer.validated_data["team_id"])
         join_request = create_join_request(team, request.user)
         return Response(JoinRequestSerializer(join_request).data, status=status.HTTP_201_CREATED)
+
+
+class JoinRequestByNameCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = JoinRequestByNameSerializer
+
+    @extend_schema(
+        summary="Request to join a solo team by team name",
+        tags=["Teams"],
+        request=JoinRequestByNameSerializer,
+        responses={201: JoinRequestSerializer},
+    )
+    def post(self, request):
+        serializer = JoinRequestByNameSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        join_request = create_join_request_by_name(
+            serializer.validated_data["team_name"],
+            request.user,
+            event_id=serializer.validated_data.get("event_id"),
+        )
+        return Response(JoinRequestSerializer(join_request).data, status=status.HTTP_201_CREATED)
+
+
+class MyJoinRequestListView(APIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = JoinRequestSerializer
+
+    @extend_schema(
+        summary="List my submitted team join requests",
+        tags=["Teams"],
+        responses={200: JoinRequestSerializer(many=True)},
+    )
+    def get(self, request):
+        event_id = request.query_params.get("event_id")
+        requests = get_my_join_requests(request.user, event_id=event_id)
+        return Response(JoinRequestSerializer(requests, many=True).data)
 
 
 class JoinRequestListView(APIView):

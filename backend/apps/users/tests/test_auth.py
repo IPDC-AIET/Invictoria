@@ -161,3 +161,85 @@ def test_invalid_login_returns_401():
 def test_me_requires_authentication():
     response = APIClient().get("/api/v1/auth/me")
     assert response.status_code == 401
+
+
+def test_user_can_edit_profile_details_only_once():
+    other = User.objects.create_user(
+        email="other@example.com",
+        password=PASSWORD,
+        full_name="Other Student",
+        usn="USN-TAKEN",
+        department="ECE",
+        contact_number="9999999999",
+        role=User.Role.USER,
+    )
+    user = User.objects.create_user(
+        email="editme@example.com",
+        password=PASSWORD,
+        full_name="Original Name",
+        usn="USN-EDIT1",
+        department="CSW",
+        contact_number="8793746838",
+        role=User.Role.USER,
+    )
+    assert other.pk != user.pk
+
+    client = APIClient()
+    login = client.post(
+        "/api/v1/auth/login",
+        {"email": "editme@example.com", "password": PASSWORD},
+        format="json",
+    )
+    assert login.status_code == 200
+    assert data(login)["user"]["profile_edited"] is False
+    auth_header = f"Bearer {data(login)['access']}"
+
+    # Unchanged values or duplicate USN should fail without burning the 1-time edit
+    unchanged = client.patch(
+        "/api/v1/auth/me",
+        {"department": "CSW"},
+        format="json",
+        HTTP_AUTHORIZATION=auth_header,
+    )
+    assert unchanged.status_code == 400
+
+    duplicate_usn = client.patch(
+        "/api/v1/auth/me",
+        {"usn": "usn-taken"},
+        format="json",
+        HTTP_AUTHORIZATION=auth_header,
+    )
+    assert duplicate_usn.status_code == 400
+
+    # First valid edit succeeds and locks further edits
+    first_edit = client.patch(
+        "/api/v1/auth/me",
+        {
+            "full_name": "Updated Student",
+            "usn": "4al23cs114",
+            "department": "CSE",
+            "contact_number": "9876543210",
+        },
+        format="json",
+        HTTP_AUTHORIZATION=auth_header,
+    )
+    assert first_edit.status_code == 200
+    updated = data(first_edit)
+    assert updated["full_name"] == "Updated Student"
+    assert updated["usn"] == "4AL23CS114"
+    assert updated["department"] == "CSE"
+    assert updated["contact_number"] == "9876543210"
+    assert updated["profile_edited"] is True
+
+    # Second edit is blocked
+    second_edit = client.patch(
+        "/api/v1/auth/me",
+        {"department": "ISE"},
+        format="json",
+        HTTP_AUTHORIZATION=auth_header,
+    )
+    assert second_edit.status_code == 409
+    assert error(second_edit)["code"] == "CONFLICT"
+
+    user.refresh_from_db()
+    assert user.department == "CSE"

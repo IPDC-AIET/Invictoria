@@ -133,7 +133,14 @@ def handle_joiner_payment(team, joiner):
     joiner_config = get_payment_config(team.event, PaymentConfig.PaymentType.JOINER)
 
     leader_row = active_payment_for(team.leader, team)
-    if leader_row is not None and leader_row.payment_type == PaymentConfig.PaymentType.SOLO:
+    # Only upgrade an unpaid solo obligation to PAIR_TOTAL; if the leader already
+    # submitted/verified solo payment, keep their row intact and bill the joiner alone.
+    leader_unpaid = (
+        leader_row is not None
+        and leader_row.payment_type == PaymentConfig.PaymentType.SOLO
+        and leader_row.status == MemberPayment.Status.NOT_SUBMITTED
+    )
+    if leader_unpaid:
         leader_row.payment_type = PaymentConfig.PaymentType.PAIR_TOTAL
         leader_row.amount_paise = _member_amount(pair_config)
         leader_row.proof_amount_paise = pair_config.amount_paise
@@ -153,7 +160,9 @@ def handle_joiner_payment(team, joiner):
         joiner,
         joiner_config,
         payment_type=PaymentConfig.PaymentType.JOINER,
-        proof_amount_paise=pair_config.amount_paise,
+        proof_amount_paise=(
+            pair_config.amount_paise if leader_unpaid else joiner_config.amount_paise
+        ),
     )
     payment.save()
     return payment
@@ -234,6 +243,12 @@ def _copy_pair_proof_to_members(row, config):
         .exclude(pk=row.pk)
     )
     for sibling in siblings:
+        # Do not overwrite a member's own already-submitted or verified proof.
+        if sibling.proof_owner_id == sibling.user_id and sibling.status in {
+            MemberPayment.Status.SUBMITTED,
+            MemberPayment.Status.VERIFIED,
+        }:
+            continue
         sibling.status = MemberPayment.Status.SUBMITTED
         sibling.proof_path = row.proof_path
         sibling.proof_amount_paise = config.amount_paise
@@ -278,8 +293,7 @@ def submit_proof(user, uploaded_file, payment_reference=None):
     is_pair_team = team.member_2_id is not None
     if (
         is_pair_team
-        and row.payment_type
-        in {PaymentConfig.PaymentType.PAIR_TOTAL, PaymentConfig.PaymentType.JOINER}
+        and row.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL
         and team.leader_id != user.pk
     ):
         raise PermissionDenied("The team leader must upload the pair payment proof.")

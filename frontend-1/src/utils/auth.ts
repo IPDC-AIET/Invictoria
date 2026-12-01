@@ -6,6 +6,15 @@ export interface AuthUser {
   department?: string;
   contact_number?: string;
   role: string;
+  team_id?: string | null;
+  profile_edited?: boolean;
+}
+
+export interface UpdateProfilePayload {
+  fullName: string;
+  usn: string;
+  department: string;
+  contactNumber: string;
 }
 
 export interface AuthSession {
@@ -264,4 +273,117 @@ export async function loginAccount(
 
   saveSession(session, payload.rememberMe);
   return { ...session, redirectTo: getDashboardPathForRole(publicUser.role) };
+}
+
+/** Keeps the cached AuthSession user fields in sync after server/profile reads. */
+export function syncAuthSessionUser(nextUser: Partial<AuthUser>): AuthUser | null {
+  const session = getAuthSession();
+  if (!session) return null;
+  const merged: AuthUser = { ...session.user, ...nextUser };
+  saveSession({ ...session, user: merged }, true);
+  return merged;
+}
+
+/** Updates a participant's details once (locked after first successful save). */
+export async function updateAccountProfile(
+  payload: UpdateProfilePayload
+): Promise<AuthUser> {
+  const session = getAuthSession();
+  if (!session) {
+    throw new Error("Please sign in again before updating your details.");
+  }
+  if (session.user.profile_edited) {
+    throw new Error("Profile details can only be edited once.");
+  }
+
+  const fullName = payload.fullName.trim();
+  const usn = payload.usn.trim().toUpperCase();
+  const department = payload.department.trim();
+  const contactNumber = payload.contactNumber.trim();
+
+  if (!fullName || !usn || !department || !contactNumber) {
+    throw new Error("All profile fields are required.");
+  }
+
+  const unchanged =
+    fullName === session.user.full_name &&
+    usn === (session.user.usn ?? "").toUpperCase() &&
+    department === (session.user.department ?? "") &&
+    contactNumber === (session.user.contact_number ?? "");
+
+  if (unchanged) {
+    throw new Error("Update at least one detail before saving.");
+  }
+
+  if (session.mode === "api" && session.access) {
+    const response = await fetch(`${API_BASE}/api/v1/auth/me`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access}`,
+      },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({
+        full_name: fullName,
+        usn,
+        department,
+        contact_number: contactNumber,
+      }),
+    });
+
+    const isJson =
+      response.headers.get("content-type")?.includes("application/json") ?? false;
+    const body = isJson ? await response.json().catch(() => null) : null;
+    if (!response.ok) {
+      throw new Error(
+        extractApiError(body, `Could not update profile (${response.status}).`)
+      );
+    }
+
+    const updatedUser = unwrapEnvelope<AuthUser>(body);
+    const merged: AuthUser = {
+      ...session.user,
+      ...updatedUser,
+      profile_edited: updatedUser.profile_edited ?? true,
+    };
+    saveSession({ ...session, user: merged }, true);
+    return merged;
+  }
+
+  const users = readLocalUsers();
+  const normalizedEmail = session.user.email.toLowerCase();
+  if (
+    users.some(
+      (u) =>
+        u.email.toLowerCase() !== normalizedEmail &&
+        (u.usn ?? "").toUpperCase() === usn
+    )
+  ) {
+    throw new Error("An account with this USN already exists.");
+  }
+
+  const nextUsers = users.map((u) =>
+    u.email.toLowerCase() === normalizedEmail
+      ? {
+          ...u,
+          full_name: fullName,
+          usn,
+          department,
+          contact_number: contactNumber,
+          profile_edited: true,
+        }
+      : u
+  );
+  writeLocalUsers(nextUsers);
+
+  const updatedLocalUser: AuthUser = {
+    ...session.user,
+    full_name: fullName,
+    usn,
+    department,
+    contact_number: contactNumber,
+    profile_edited: true,
+  };
+  saveSession({ ...session, user: updatedLocalUser }, true);
+  return updatedLocalUser;
 }

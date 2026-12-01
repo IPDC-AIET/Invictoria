@@ -10,6 +10,7 @@ from .views import (
     AdminPaymentListView,
     AdminPaymentProofView,
     AdminPaymentRejectView,
+    MyPaymentProofView,
     MyPaymentStatusView,
     MyTicketView,
     PaymentConfigView,
@@ -22,6 +23,7 @@ urlpatterns = [
     path("payments/qr-image/<uuid:pk>", PaymentQRImageView.as_view(), name="payment-qr-image"),
     path("payments/submit-proof", SubmitProofView.as_view(), name="payment-submit-proof"),
     path("payments/me", MyPaymentStatusView.as_view(), name="payment-me"),
+    path("payments/me/proof/<uuid:pk>", MyPaymentProofView.as_view(), name="payment-me-proof"),
     path("payments/me/ticket", MyTicketView.as_view(), name="payment-me-ticket"),
     path("admin/payment-config", AdminPaymentConfigListView.as_view(), name="admin-payment-config"),
     path(
