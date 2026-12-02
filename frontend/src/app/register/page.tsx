@@ -14,6 +14,12 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
+import { api } from "@/lib/api";
+import {
+  getDashboardPathForRole,
+  saveAuthSession,
+  type AuthUser,
+} from "@/lib/auth";
 import styles from "./register.module.css";
 
 type FormState = {
@@ -35,6 +41,18 @@ const EMPTY_FORM: FormState = {
   password: "",
   confirmPassword: "",
 };
+
+type LoginResponse = {
+  access: string;
+  refresh: string;
+  user: AuthUser;
+};
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error && error.message
+    ? error.message
+    : "Unable to create your account. Please try again.";
+}
 
 type FieldProps = {
   id: keyof FormState;
@@ -96,8 +114,10 @@ export default function RegisterPage() {
     setError("");
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (isLoading) return;
 
     if (form.password !== form.confirmPassword) {
       setError("Passwords do not match.");
@@ -105,12 +125,47 @@ export default function RegisterPage() {
     }
 
     setIsLoading(true);
+    setError("");
 
-    // UI-only for now. Replace with POST /api/v1/auth/register when API wiring is enabled.
-    setTimeout(() => {
+    const email = form.email.trim();
+
+    try {
+      await api.post<AuthUser>("/api/v1/auth/register", {
+        email,
+        password: form.password,
+        full_name: form.fullName.trim(),
+        usn: form.usn.trim(),
+        department: form.department.trim(),
+        contact_number: form.contactNumber.trim(),
+      });
+    } catch (error) {
+      setError(errorMessage(error));
       setIsLoading(false);
-      router.push("/signin");
-    }, 600);
+      return;
+    }
+
+    // Registration succeeded. Sign the new account in so the user can move
+    // straight into their role dashboard without re-entering credentials.
+    try {
+      const session = await api.post<LoginResponse>("/api/v1/auth/login", {
+        email,
+        password: form.password,
+      });
+
+      saveAuthSession({
+        mode: "api",
+        user: session.user,
+        access: session.access,
+        refresh: session.refresh,
+      });
+      router.replace(getDashboardPathForRole(session.user.role));
+    } catch {
+      // The account exists even if the automatic sign-in failed, so fall back
+      // to the sign-in screen instead of showing the form again.
+      router.replace("/signin");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

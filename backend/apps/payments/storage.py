@@ -52,7 +52,7 @@ def _object_storage(location):
         default_acl=None,
         querystring_auth=True,
         signature_version="s3v4",
-        addressing_style="virtual",
+        addressing_style=settings.R2_ADDRESSING_STYLE,
         file_overwrite=False,
     )
 

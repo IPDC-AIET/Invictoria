@@ -180,6 +180,9 @@ R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
 R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
 R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
 R2_REGION = env("R2_REGION", default="auto")
+# S3 URL style: virtual-hosted (Cloudflare R2, AWS S3) or path (Neon Object
+# Storage and other path-style-only S3-compatible endpoints).
+R2_ADDRESSING_STYLE = env("R2_ADDRESSING_STYLE", default="virtual").strip().lower()
 R2_ENDPOINT_URL = env(
     "R2_ENDPOINT_URL",
     default=(

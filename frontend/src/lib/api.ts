@@ -80,7 +80,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, retry = 
 }
 
 export const api = {
-  get: <T>(path: string) => apiFetch<T>(path),
+  get: <T>(path: string, init?: RequestInit) => apiFetch<T>(path, init),
   post: <T>(path: string, body?: unknown) =>
     apiFetch<T>(path, { method: "POST", body: body instanceof FormData ? body : JSON.stringify(body) }),
   patch: <T>(path: string, body?: unknown) =>

@@ -1,0 +1,567 @@
+/* ==========================================================================
+   Editorial Grotesque Leaderboard — DESIGN (1).md
+   ========================================================================== */
+
+.lb-section {
+  background-color: #fefcf6;
+  color: #161716;
+  font-family: "Gt Standard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding: clamp(5.5rem, 9vw, 8rem) clamp(16px, 3vw, 40px) clamp(4rem, 7vw, 6rem);
+  flex: 1 0 auto;
+}
+
+.lb-container {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Header */
+.lb-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #cccccc;
+}
+
+.lb-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: #161716;
+  background-color: #eae9e5;
+  border-radius: 9999px;
+  padding: 6px 12px;
+}
+
+.lb-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #ff4500;
+  flex-shrink: 0;
+}
+
+.lb-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lb-title {
+  margin: 0;
+  font-size: clamp(2.75rem, 6.5vw, 5rem);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  color: #131313;
+}
+
+.lb-subtitle {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 17.5px;
+  font-weight: 600;
+  line-height: 21px;
+  letter-spacing: -0.01em;
+  color: #817f79;
+}
+
+/* 3-Column Stepped Editorial Podium (2 - 1 - 3) */
+.lb-podium-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  align-items: end;
+  gap: 16px;
+}
+
+.lb-podium-card {
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  transition: background-color 450ms cubic-bezier(0.625, 0.05, 0, 1);
+}
+
+/* #1 Center — Tallest, Inverse Dark Surface */
+.lb-podium-card--first {
+  min-height: 300px;
+  background-color: #161716;
+  color: #fefcf6;
+  border: 1px solid #161716;
+}
+
+/* #2 Left — Medium Height, Surface Container */
+.lb-podium-card--second {
+  min-height: 252px;
+  background-color: #eae9e5;
+  color: #161716;
+  box-shadow: 0 0 0 1px #0000001a, 0 1px 3px #0000001a;
+}
+
+.lb-podium-card--second:hover {
+  background-color: #dddddd;
+}
+
+/* #3 Right — Compact Height, Surface Low */
+.lb-podium-card--third {
+  min-height: 222px;
+  background-color: #fafafa;
+  color: #161716;
+  box-shadow: 0 0 0 1px #0000001a, 0 1px 3px #0000001a;
+}
+
+.lb-podium-card--third:hover {
+  background-color: #dddddd;
+}
+
+.lb-podium-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lb-podium-rank-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lb-trophy-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background-color: #fefcf6;
+  border: 1px solid #cccccc;
+  color: #131313;
+  flex-shrink: 0;
+}
+
+.lb-podium-card--first .lb-trophy-badge {
+  width: 40px;
+  height: 40px;
+  background-color: #262726;
+  border-color: #3a3b3a;
+  color: #ff4500;
+}
+
+.lb-podium-num {
+  font-family: "Gt Standard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-podium-card--first .lb-podium-num {
+  color: #fefcf6;
+}
+
+.lb-podium-card--second .lb-podium-num,
+.lb-podium-card--third .lb-podium-num {
+  color: #131313;
+}
+
+.lb-rank-pill {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: #161716;
+  background-color: #fefcf6;
+  border: 1px solid #cccccc;
+  border-radius: 9999px;
+  padding: 4px 10px;
+}
+
+.lb-leader-tag {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: #111111;
+  background-color: #ff4500;
+  border-radius: 9999px;
+  padding: 4px 10px;
+}
+
+.lb-podium-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lb-podium-name {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+
+.lb-podium-card--first .lb-podium-name {
+  font-size: 28px;
+  line-height: 30px;
+  color: #fefcf6;
+}
+
+.lb-podium-team {
+  margin: 0;
+  font-size: 17.5px;
+  font-weight: 600;
+  line-height: 21px;
+  letter-spacing: -0.01em;
+  color: #817f79;
+}
+
+.lb-podium-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 14px;
+  border-top: 1px solid #cccccc;
+}
+
+.lb-podium-card--first .lb-podium-footer {
+  border-top-color: #2d2e2d;
+}
+
+.lb-score-label {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: #817f79;
+}
+
+.lb-podium-score {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #131313;
+}
+
+.lb-podium-card--first .lb-podium-score {
+  font-size: 32px;
+  color: #ff4500;
+}
+
+/* Standings Table */
+.lb-standings {
+  background-color: #fafafa;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 0 0 1px #0000001a, 0 1px 3px #0000001a;
+}
+
+.lb-standings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 14px;
+  border-bottom: 1px solid #cccccc;
+}
+
+.lb-standings-label,
+.lb-standings-count {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: #817f79;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lb-table-scroll {
+  overflow-x: auto;
+}
+
+.lb-grid-table {
+  width: 100%;
+  min-width: 520px;
+}
+
+.lb-grid-tr {
+  position: relative;
+  display: grid;
+  grid-template-columns: 90px 1fr 160px;
+  align-items: center;
+}
+
+.lb-grid-tr--head {
+  border-bottom: 1px solid #cccccc;
+}
+
+.lb-grid-th {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #817f79;
+  padding: 12px 10px;
+}
+
+.lb-col-right {
+  text-align: right;
+}
+
+.lb-grid-tbody {
+  display: flex;
+  flex-direction: column;
+}
+
+.lb-row {
+  border-bottom: 1px solid #eae9e5;
+  cursor: default;
+}
+
+.lb-row:last-child {
+  border-bottom: none;
+}
+
+.lb-row-hover-layer {
+  position: absolute;
+  inset: 2px 0;
+  background-color: #eae9e5;
+  border-radius: 6px;
+  border-left: 3px solid #ff4500;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.lb-grid-td {
+  position: relative;
+  z-index: 1;
+  padding: 14px 10px;
+  font-size: 17.5px;
+  font-weight: 600;
+  line-height: 21px;
+  letter-spacing: -0.01em;
+  color: #161716;
+}
+
+.lb-cell-rank {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  width: 90px;
+}
+
+.lb-rank-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lb-rank-accent {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #ff4500;
+  display: inline-block;
+}
+
+.lb-cell-team {
+  color: #817f79 !important;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lb-cell-score {
+  text-align: right;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #131313 !important;
+}
+
+.lb-row.is-first .lb-cell-score {
+  color: #ff4500 !important;
+}
+
+/* Round switcher + live status */
+.lb-round-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lb-round-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lb-round-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  border: 1px solid #cccccc;
+  background-color: #fafafa;
+  color: #62605a;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background-color 250ms ease,
+    border-color 250ms ease,
+    color 250ms ease;
+}
+
+.lb-round-tab:hover {
+  background-color: #eae9e5;
+  color: #161716;
+}
+
+.lb-round-tab.is-active {
+  background-color: #161716;
+  border-color: #161716;
+  color: #fefcf6;
+}
+
+.lb-round-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #ff4500;
+}
+
+.lb-updated {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #817f79;
+}
+
+/* Loading, empty and error states */
+.lb-empty {
+  border: 1px dashed #cccccc;
+  border-radius: 16px;
+  background-color: #fafafa;
+  padding: 44px 24px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #62605a;
+}
+
+.lb-inline-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid #ba1a1a40;
+  border-radius: 10px;
+  background-color: #fff5f5;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7f1d1d;
+}
+
+.lb-retry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid #ba1a1a40;
+  border-radius: 9999px;
+  background-color: transparent;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7f1d1d;
+  cursor: pointer;
+}
+
+.lb-retry-link:hover {
+  background-color: #ba1a1a12;
+}
+
+.lb-podium-status {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #131313;
+}
+
+.lb-podium-status.is-first {
+  color: #ff4500;
+}
+
+@media (max-width: 768px) {
+  .lb-podium-grid {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .lb-podium-card--first {
+    order: 1;
+    min-height: auto;
+  }
+
+  .lb-podium-card--second {
+    order: 2;
+    min-height: auto;
+  }
+
+  .lb-podium-card--third {
+    order: 3;
+    min-height: auto;
+  }
+
+  .lb-grid-td {
+    font-size: 15px;
+    padding: 12px 8px;
+  }
+}

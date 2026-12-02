@@ -45,3 +45,33 @@ def test_s3_storage_is_scoped_per_folder():
 def test_s3_requires_configuration():
     with pytest.raises(ImproperlyConfigured, match="R2_BUCKET_NAME"):
         proof_storage()
+
+
+def test_verify_r2_storage_rejects_filesystem_backend():
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    with pytest.raises(CommandError, match="PAYMENT_MEDIA_BACKEND must be 's3'"):
+        call_command("verify_r2_storage")
+
+
+@override_settings(**S3_SETTINGS)
+def test_verify_r2_storage_uploads_reads_and_deletes(tmp_path, monkeypatch):
+    from io import StringIO
+    from django.core.management import call_command
+
+    temp_storage = FileSystemStorage(location=tmp_path)
+    monkeypatch.setattr(
+        "apps.payments.management.commands.verify_r2_storage.proof_storage",
+        lambda: temp_storage,
+    )
+
+    out = StringIO()
+    call_command("verify_r2_storage", stdout=out)
+    output = out.getvalue()
+
+    assert "PAYMENT_MEDIA_BACKEND: s3" in output
+    assert "Verified upload, retrieval, and byte integrity." in output
+    assert "Cleaned up test object:" in output
+    assert list(tmp_path.iterdir()) == []
+    assert "secret" not in output
