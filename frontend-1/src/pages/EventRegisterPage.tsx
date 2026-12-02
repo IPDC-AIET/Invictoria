@@ -68,6 +68,7 @@ export default function EventRegisterPage() {
   const user = session?.user;
 
   const [selectedEventId, setSelectedEventId] = useState<string>(EVENT_OPTIONS[0].id);
+  const [liveEventId, setLiveEventId] = useState<string | null>(null);
   const [liveEventTitle, setLiveEventTitle] = useState<string | null>(null);
   // Registration and payment state is server-authoritative. A stale browser
   // record must never make a team/payment look confirmed after a reload.
@@ -304,6 +305,12 @@ export default function EventRegisterPage() {
         return;
       }
 
+      // Remember the server event id so submission can reuse it instead of
+      // resolving the active event again (a second cold-start lookup used to
+      // fail after the participant had already filled in the form).
+      if (typeof event.id === "string" && event.id.trim()) {
+        setLiveEventId(event.id.trim());
+      }
       const title =
         typeof event.title === "string"
           ? event.title
@@ -416,7 +423,10 @@ export default function EventRegisterPage() {
     setIsSendingRequest(true);
     setFormError("");
     try {
-      const created = await submitJoinRequestByName(cleaned);
+      const created = await submitJoinRequestByName(
+        cleaned,
+        liveEventId ?? undefined
+      );
       setMyJoinRequest(created);
       setJoinTeamName("");
     } catch (err) {
@@ -532,7 +542,7 @@ export default function EventRegisterPage() {
       if (acceptedTeamToPay) {
         const saved = await submitJoinerPaymentProof({
           userEmail: user.email,
-          eventId: selectedEvent.id,
+          eventId: liveEventId ?? undefined,
           eventTitle: resolvedEventTitle,
           teamName: acceptedTeamToPay.name,
           institution: acceptedTeamToPay.institution,
@@ -550,7 +560,7 @@ export default function EventRegisterPage() {
       } else {
         const saved = await submitPaymentAndRegisterTeam({
           userEmail: user.email,
-          eventId: selectedEvent.id,
+          eventId: liveEventId ?? undefined,
           eventTitle: resolvedEventTitle,
           teamName,
           institution,

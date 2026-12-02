@@ -279,6 +279,7 @@ async function resolveActiveEventId(): Promise<string | null> {
 
 async function tryBackendTeamAndPayment(params: {
   access: string;
+  eventId?: string;
   teamName: string;
   institution: string;
   teamSize: 1 | 2;
@@ -286,7 +287,7 @@ async function tryBackendTeamAndPayment(params: {
   paymentReference: string;
   proofFile: File;
 }): Promise<boolean> {
-  const activeEventId = await resolveActiveEventId();
+  const activeEventId = params.eventId ?? (await resolveActiveEventId());
   if (!activeEventId) {
     throw new Error(
       "No open event is available for registration right now. Please try again once the event is live."
@@ -369,6 +370,7 @@ export async function submitPaymentAndRegisterTeam(params: {
 
   await tryBackendTeamAndPayment({
     access: session.access,
+    eventId: params.eventId,
     teamName: params.teamName,
     institution: params.institution,
     teamSize: params.teamSize,
@@ -467,7 +469,10 @@ export async function fetchLiveRegistrationState(): Promise<LiveRegistrationStat
   }
 }
 
-export async function submitJoinRequestByName(teamName: string): Promise<JoinRequestItem> {
+export async function submitJoinRequestByName(
+  teamName: string,
+  eventId?: string
+): Promise<JoinRequestItem> {
   const session = getAuthSession();
   const normalized = teamName.trim();
   if (!normalized) {
@@ -475,7 +480,7 @@ export async function submitJoinRequestByName(teamName: string): Promise<JoinReq
   }
 
   if (session?.access) {
-    const activeEventId = await resolveActiveEventId();
+    const activeEventId = eventId ?? (await resolveActiveEventId());
     const response = await authFetch("/api/v1/teams/join-requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
