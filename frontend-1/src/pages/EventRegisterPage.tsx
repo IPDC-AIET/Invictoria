@@ -102,6 +102,8 @@ export default function EventRegisterPage() {
   const [joinerPaymentConfig, setJoinerPaymentConfig] =
     useState<PaymentConfigInfo | null>(() => getFallbackPaymentConfig("JOINER"));
   const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+  const [isCheckingRegistration, setIsCheckingRegistration] = useState(true);
+  const [statusCheckNonce, setStatusCheckNonce] = useState(0);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
@@ -237,62 +239,92 @@ export default function EventRegisterPage() {
 
   useEffect(() => {
     let active = true;
+
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
     // Use the authenticated event catalog here. `/events/current` is gated to
     // users who already belong to an approved, payment-verified team, so it
     // returns 403 for anyone still registering and would leave the
     // "registration open" state unknown.
     //
-    // authFetch refreshes an expired access token and retries once, so a tab
-    // left open past the 30-minute token lifetime does not silently show
-    // "status could not be confirmed" forever.
-    authFetch("/api/v1/events", {
-      signal: AbortSignal.timeout(8000),
-    })
-      .then((res) => {
-        if (!res.ok) {
-          if (active && res.status === 401) setSessionExpired(true);
+    // authFetch refreshes an expired access token and retries once. We also
+    // retry the request itself: a free-tier backend can cold-start in longer
+    // than the previous 8s timeout, which used to strand the page on
+    // "status could not be confirmed" until the participant reloaded.
+    const fetchEvents = async (): Promise<unknown> => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const res = await authFetch("/api/v1/events", {
+            signal: AbortSignal.timeout(15000),
+            cache: "no-store",
+          });
+          if (res.status === 401) {
+            if (active) setSessionExpired(true);
+            return null;
+          }
+          if (!res.ok) {
+            throw new Error(`Event status request failed (${res.status}).`);
+          }
+          if (active) setSessionExpired(false);
+          return await res.json().catch(() => null);
+        } catch {
+          if (attempt === 0 && active) {
+            await sleep(1200);
+            continue;
+          }
           return null;
         }
-        if (active) setSessionExpired(false);
-        return res.json().catch(() => null);
-      })
-      .then((payload) => {
-        if (!active || !payload) return;
-        const data = payload?.data ?? payload;
-        const events: Array<Record<string, unknown>> = Array.isArray(data?.results)
-          ? data.results
-          : Array.isArray(data)
-            ? data
-            : [];
-        const event =
-          events.find((item) => item?.is_completed !== true) ?? events[0];
-        if (!event) {
-          setRegistrationOpen(null);
-          return;
-        }
-        const title =
-          typeof event.title === "string"
-            ? event.title
-            : typeof event.name === "string"
-              ? event.name
-              : "";
-        if (title.trim()) setLiveEventTitle(title.trim());
-        if (typeof event.registration_is_open === "boolean") {
-          setRegistrationOpen(
-            event.registration_is_open && event.is_completed !== true
-          );
-        } else {
-          setRegistrationOpen(null);
-        }
-      })
-      .catch(() => {
-        if (active) setRegistrationOpen(null);
-      });
+      }
+      return null;
+    };
+
+    void (async () => {
+      const payload = await fetchEvents();
+      if (!active) return;
+
+      if (!payload) {
+        setRegistrationOpen(null);
+        setIsCheckingRegistration(false);
+        return;
+      }
+
+      const data = (payload as { data?: unknown } | null)?.data ?? payload;
+      const results = (data as { results?: unknown } | null)?.results;
+      const events: Array<Record<string, unknown>> = Array.isArray(results)
+        ? (results as Array<Record<string, unknown>>)
+        : Array.isArray(data)
+          ? (data as Array<Record<string, unknown>>)
+          : [];
+      const event =
+        events.find((item) => item?.is_completed !== true) ?? events[0];
+      if (!event) {
+        setRegistrationOpen(null);
+        setIsCheckingRegistration(false);
+        return;
+      }
+
+      const title =
+        typeof event.title === "string"
+          ? event.title
+          : typeof event.name === "string"
+            ? event.name
+            : "";
+      if (title.trim()) setLiveEventTitle(title.trim());
+      if (typeof event.registration_is_open === "boolean") {
+        setRegistrationOpen(
+          event.registration_is_open && event.is_completed !== true
+        );
+      } else {
+        setRegistrationOpen(null);
+      }
+      setIsCheckingRegistration(false);
+    })();
 
     return () => {
       active = false;
     };
-  }, [session?.access]);
+  }, [session?.access, statusCheckNonce]);
 
   useEffect(() => {
     return () => {
@@ -339,13 +371,15 @@ export default function EventRegisterPage() {
     [localQrImage, activePaymentConfig?.qrImageUrl ?? null]
       .filter((src): src is string => Boolean(src))
       .find((src) => src !== failedQrUrl) ?? null;
+  // `null` means the status check could not be completed. Treat that as
+  // "unknown", not "closed": the participant can keep filling the form and the
+  // backend still enforces the registration window on submit. Only a definite
+  // closed/expired result blocks the UI.
   const registrationBlockedMessage = sessionExpired
     ? "Your sign-in session has expired. Sign in again, then return to this page to continue registration."
     : registrationOpen === false
       ? "Registration is currently closed for this event. Payments cannot be submitted until an admin reopens registration."
-      : registrationOpen === null
-        ? "Registration status could not be confirmed with the server. Refresh the page and try again."
-        : "";
+      : "";
   const paymentConfigBlockedMessage = activePaymentConfig
     ? ""
     : "Official UPI payment details are not configured on the server. Ask an admin to set the active payment configuration before paying.";
@@ -369,7 +403,7 @@ export default function EventRegisterPage() {
 
   const handleJoinRequestSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (registrationOpen !== true) {
+    if (sessionExpired || registrationOpen === false) {
       setFormError(registrationBlockedMessage);
       return;
     }
@@ -406,6 +440,13 @@ export default function EventRegisterPage() {
     }
   };
 
+  const handleRetryRegistrationStatus = () => {
+    setSessionExpired(false);
+    setRegistrationOpen(null);
+    setIsCheckingRegistration(true);
+    setStatusCheckNonce((nonce) => nonce + 1);
+  };
+
   const handleProofChange = (file: File | null) => {
     setFormError("");
     if (!file) {
@@ -431,7 +472,7 @@ export default function EventRegisterPage() {
 
   const handleStepOneSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (registrationOpen !== true) {
+    if (sessionExpired || registrationOpen === false) {
       setFormError(registrationBlockedMessage);
       return;
     }
@@ -475,7 +516,7 @@ export default function EventRegisterPage() {
       setFormError("Please upload your payment proof screenshot to register.");
       return;
     }
-    if (registrationOpen !== true) {
+    if (sessionExpired || registrationOpen === false) {
       setFormError(registrationBlockedMessage);
       return;
     }
@@ -748,6 +789,46 @@ export default function EventRegisterPage() {
                   <p role="alert" className="er-error">
                     {registrationBlockedMessage}
                   </p>
+                ) : registrationOpen === null ? (
+                  <div
+                    role="status"
+                    className="er-card er-card--low"
+                    style={{
+                      marginBottom: 16,
+                      padding: 14,
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 10,
+                    }}
+                  >
+                    <AlertCircle className="h-5 w-5 shrink-0 text-[#8a5a00]" />
+                    <div>
+                      <span
+                        className="er-mono-label"
+                        style={{ color: "#8a5a00" }}
+                      >
+                        {isCheckingRegistration
+                          ? "Checking registration status"
+                          : "Status check unavailable"}
+                      </span>
+                      <p style={{ margin: "6px 0 0", fontSize: 14 }}>
+                        {isCheckingRegistration
+                          ? "Contacting the server to confirm that registration is open."
+                          : "We could not confirm the registration window with the server. You can keep filling the form — the server verifies your slot when you submit."}
+                      </p>
+                      {!isCheckingRegistration ? (
+                        <button
+                          type="button"
+                          onClick={handleRetryRegistrationStatus}
+                          className="er-btn-secondary"
+                          style={{ marginTop: 10 }}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>Retry status check</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : null}
 
                 {/* Registration Mode Selector: Create New Team vs Join Friend's Team */}
@@ -976,7 +1057,11 @@ export default function EventRegisterPage() {
                           >
                             <button
                               type="submit"
-                              disabled={isSendingRequest || registrationOpen !== true}
+                              disabled={
+                                isSendingRequest ||
+                                sessionExpired ||
+                                registrationOpen === false
+                              }
                               className="er-btn-primary"
                             >
                               <UserPlus className="h-4 w-4" />
@@ -1157,7 +1242,7 @@ export default function EventRegisterPage() {
                     >
                       <button
                         type="submit"
-                        disabled={registrationOpen !== true}
+                        disabled={sessionExpired || registrationOpen === false}
                         className="er-btn-primary"
                       >
                         <span>
@@ -1384,7 +1469,8 @@ export default function EventRegisterPage() {
                           type="submit"
                           disabled={
                             isSubmitting ||
-                            registrationOpen !== true ||
+                            sessionExpired ||
+                            registrationOpen === false ||
                             !activePaymentConfig
                           }
                           className="er-btn-primary"
