@@ -35,9 +35,9 @@ export const ADMIN_PANEL_EYEBROW = "Admin panel · Operations";
 export const ADMIN_PANEL_NAV_ITEMS: AdminPanelNavItem[] = [
   { label: "Overview", icon: LayoutDashboard, href: "/admin", implemented: true },
   { label: "Payment Approval", icon: ReceiptText, href: "/admin/payments", implemented: true },
+  { label: "Role Management", icon: UserCog, href: "/admin/roles", implemented: true },
   { label: "Members", icon: Users, implemented: false },
   { label: "Leaderboard", icon: Trophy, implemented: false },
-  { label: "Role Management", icon: UserCog, implemented: false },
 ];
 
 export const ADMIN_PANEL_OVERVIEW = {

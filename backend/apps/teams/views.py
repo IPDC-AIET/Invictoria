@@ -1,5 +1,6 @@
 """Team endpoints backed by the canonical leader/member_2 schema."""
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
@@ -15,6 +16,7 @@ from .models import Team, TeamJoinRequest
 from .serializers import (
     AdminTeamAssignmentSerializer,
     AdminTeamStatusSerializer,
+    AdminVolunteerBulkAssignSerializer,
     JoinRequestByNameSerializer,
     JoinRequestCreateSerializer,
     JoinRequestReviewSerializer,
@@ -26,6 +28,7 @@ from .serializers import (
 from .services import (
     admin_update_status,
     assign_volunteer,
+    bulk_assign_volunteer,
     create_join_request,
     create_join_request_by_name,
     get_my_join_requests,
@@ -99,13 +102,33 @@ class AdminTeamListView(APIView):
 
     @extend_schema(summary="List teams", tags=["Teams"], responses={200: TeamDetailSerializer(many=True)})
     def get(self, request):
-        teams = Team.objects.all()
+        teams = Team.objects.select_related(
+            "event", "leader", "member_2", "assigned_volunteer"
+        ).all()
         status_filter = request.query_params.get("status")
         if status_filter:
             teams = teams.filter(approval_status=status_filter)
         event_id = request.query_params.get("event_id")
         if event_id:
             teams = teams.filter(event_id=event_id)
+        volunteer_filter = (request.query_params.get("assigned_volunteer_id") or "").strip()
+        if volunteer_filter:
+            if volunteer_filter.lower() == "unassigned":
+                teams = teams.filter(assigned_volunteer__isnull=True)
+            else:
+                teams = teams.filter(assigned_volunteer_id=volunteer_filter)
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            teams = teams.filter(
+                Q(name__icontains=search)
+                | Q(institution__icontains=search)
+                | Q(event__title__icontains=search)
+                | Q(leader__full_name__icontains=search)
+                | Q(leader__usn__icontains=search)
+                | Q(leader__email__icontains=search)
+                | Q(member_2__full_name__icontains=search)
+                | Q(member_2__usn__icontains=search)
+            )
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(teams, request, view=self)
         serializer = TeamDetailSerializer(page, many=True)
@@ -135,7 +158,7 @@ class AdminTeamAssignmentView(APIView):
     serializer_class = AdminTeamAssignmentSerializer
 
     @extend_schema(
-        summary="Assign a volunteer to a team",
+        summary="Assign or unassign a volunteer for a team",
         tags=["Teams"],
         request=AdminTeamAssignmentSerializer,
         responses={200: TeamDetailSerializer},
@@ -146,6 +169,28 @@ class AdminTeamAssignmentView(APIView):
         serializer.is_valid(raise_exception=True)
         team = assign_volunteer(team, serializer.validated_data["volunteer_id"], request.user)
         return Response(TeamDetailSerializer(team).data)
+
+
+class AdminVolunteerBulkAssignView(APIView):
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = AdminVolunteerBulkAssignSerializer
+
+    @extend_schema(
+        summary="Assign or unassign multiple teams for a volunteer",
+        tags=["Teams"],
+        request=AdminVolunteerBulkAssignSerializer,
+        responses={200: TeamDetailSerializer(many=True)},
+    )
+    def post(self, request, pk):
+        serializer = AdminVolunteerBulkAssignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        teams = bulk_assign_volunteer(
+            pk,
+            serializer.validated_data.get("assign_team_ids", []),
+            serializer.validated_data.get("unassign_team_ids", []),
+            request.user,
+        )
+        return Response(TeamDetailSerializer(teams, many=True).data)
 
 
 class JoinRequestCreateView(APIView):

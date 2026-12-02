@@ -2,9 +2,12 @@
 
 from django.apps import apps
 from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
@@ -14,7 +17,8 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.common.exceptions import Conflict
 from apps.common.models import AuditLog
-from apps.common.services import record_audit
+from apps.common.permissions import IsAdmin
+from apps.common.services import notify_user, record_audit
 
 from .admin_models import Admin
 from .models import User
@@ -22,6 +26,8 @@ from .serializers import (
     PROFILE_EDIT_AUDIT_ACTION,
     AdminLoginSerializer,
     AdminSerializer,
+    AdminUserRoleUpdateSerializer,
+    AdminUserSerializer,
     CustomTokenSerializer,
     InvictoriaTokenRefreshSerializer,
     LogoutSerializer,
@@ -137,3 +143,137 @@ class LogoutView(APIView):
         except (TokenError, TypeError, ValueError) as exc:
             raise ValidationError({"detail": "Invalid or expired refresh token."}) from exc
         return Response(status=204)
+
+
+class AdminUserListView(APIView):
+    """Admin-only listing of registered users and volunteers."""
+
+    permission_classes = [permissions.IsAuthenticated, IsAdmin]
+    serializer_class = AdminUserSerializer
+
+    @extend_schema(
+        summary="List users and volunteers (ADMIN only)",
+        tags=["Users"],
+        responses={200: AdminUserSerializer(many=True)},
+    )
+    def get(self, request):
+        queryset = User.objects.all().order_by("full_name", "email")
+        role_filter = (request.query_params.get("role") or "").strip().upper()
+        if role_filter:
+            if role_filter not in set(User.Role.values):
+                raise ValidationError({"role": "Invalid role filter."})
+            queryset = queryset.filter(role=role_filter)
+
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(full_name__icontains=search)
+                | Q(email__icontains=search)
+                | Q(usn__icontains=search)
+                | Q(department__icontains=search)
+            )
+
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        serializer = AdminUserSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+
+class AdminUserRoleUpdateView(APIView):
+    """Admin-only user role transition (USER <-> VOLUNTEER) with conflict checks."""
+
+    permission_classes = [permissions.IsAuthenticated, IsAdmin]
+    serializer_class = AdminUserRoleUpdateSerializer
+
+    @extend_schema(
+        summary="Update a user's role (ADMIN only)",
+        tags=["Users"],
+        request=AdminUserRoleUpdateSerializer,
+        responses={200: AdminUserSerializer},
+    )
+    def patch(self, request, pk):
+        serializer = AdminUserRoleUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        next_role = serializer.validated_data["role"]
+
+        with transaction.atomic():
+            target_user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+            prev_role = target_user.role
+
+            if prev_role == next_role:
+                return Response(AdminUserSerializer(target_user).data)
+
+            if (prev_role == User.Role.VOLUNTEER and next_role == User.Role.PARTICIPANT) or (
+                prev_role == User.Role.PARTICIPANT and next_role == User.Role.VOLUNTEER
+            ):
+                raise Conflict(
+                    "Illegal transition between PARTICIPANT and VOLUNTEER roles."
+                )
+
+            from apps.teams.models import Team, TeamJoinRequest
+
+            if next_role == User.Role.VOLUNTEER:
+                if not target_user.is_active:
+                    raise ValidationError({"role": "Inactive users cannot become volunteers."})
+                in_team = (
+                    Team.objects.filter(leader_id=target_user.pk).exists()
+                    or Team.objects.filter(member_2_id=target_user.pk).exists()
+                )
+                has_join_req = TeamJoinRequest.objects.filter(
+                    requester_id=target_user.pk,
+                    status__in=[
+                        TeamJoinRequest.Status.PENDING,
+                        TeamJoinRequest.Status.ACCEPTED,
+                    ],
+                ).exists()
+                if in_team or has_join_req:
+                    raise Conflict(
+                        "A team member or pending join requester cannot become a volunteer."
+                    )
+
+            revoked_teams = []
+            if prev_role == User.Role.VOLUNTEER and next_role != User.Role.VOLUNTEER:
+                assigned_teams = list(
+                    Team.objects.select_for_update().filter(assigned_volunteer_id=target_user.pk)
+                )
+                for team in assigned_teams:
+                    team.assigned_volunteer = None
+                    team.save(update_fields=["assigned_volunteer", "updated_at"])
+                    revoked_teams.append(str(team.pk))
+                    record_audit(
+                        request.user,
+                        "VOLUNTEER_UNASSIGNED",
+                        target_team=team,
+                        target_user=target_user,
+                        changes={"reason": "Volunteer role revoked"},
+                    )
+
+            target_user.role = next_role
+            target_user.save(update_fields=["role", "updated_at"])
+
+            record_audit(
+                request.user,
+                "ROLE_PROMOTION",
+                target_user=target_user,
+                changes={
+                    "previous_role": prev_role,
+                    "role": next_role,
+                    "revoked_team_ids": revoked_teams,
+                },
+            )
+            notify_user(
+                target_user,
+                notification_type="ROLE_PROMOTION",
+                title=(
+                    "Volunteer role assigned"
+                    if next_role == User.Role.VOLUNTEER
+                    else "Account role updated"
+                ),
+                body=(
+                    "You now have Volunteer access to manage assigned teams."
+                    if next_role == User.Role.VOLUNTEER
+                    else f"Your account role was updated to {next_role}."
+                ),
+            )
+
+        return Response(AdminUserSerializer(target_user).data)

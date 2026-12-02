@@ -7,12 +7,22 @@ from .views import (
     AdminTeamAssignmentView,
     AdminTeamListView,
     AdminTeamStatusView,
+    AdminVolunteerBulkAssignView,
     JoinRequestByNameCreateView,
     JoinRequestCreateView,
     JoinRequestListView,
     MyJoinRequestListView,
     MyTeamDetailView,
     TeamRegistrationView,
+)
+from .volunteer_views import (
+    VolunteerDashboardView,
+    VolunteerParticipantCreateView,
+    VolunteerParticipantDeleteView,
+    VolunteerParticipantListView,
+    VolunteerParticipantUpdateView,
+    VolunteerTeamDetailView,
+    VolunteerTeamListView,
 )
 
 urlpatterns = [
@@ -27,11 +37,39 @@ urlpatterns = [
         AdminTeamAssignmentView.as_view(),
         name="admin-team-assign-volunteer",
     ),
+    path(
+        "admin/volunteers/<uuid:pk>/teams",
+        AdminVolunteerBulkAssignView.as_view(),
+        name="admin-volunteer-bulk-assign",
+    ),
     path("teams/<uuid:team_id>/join-requests", JoinRequestCreateView.as_view(), name="join-request-create"),
     path("teams/<uuid:team_id>/join-requests/list", JoinRequestListView.as_view(), name="join-request-list"),
     path(
         "admin/team-join-requests/<uuid:pk>/review",
         AdminJoinRequestReviewView.as_view(),
         name="admin-join-request-review",
+    ),
+    path("volunteer/dashboard", VolunteerDashboardView.as_view(), name="volunteer-dashboard"),
+    path("volunteer/teams", VolunteerTeamListView.as_view(), name="volunteer-team-list"),
+    path("volunteer/teams/<uuid:pk>", VolunteerTeamDetailView.as_view(), name="volunteer-team-detail"),
+    path(
+        "volunteer/teams/<uuid:team_id>/participants",
+        VolunteerParticipantCreateView.as_view(),
+        name="volunteer-participant-create",
+    ),
+    path(
+        "volunteer/teams/<uuid:team_id>/participants/<uuid:user_id>",
+        VolunteerParticipantDeleteView.as_view(),
+        name="volunteer-participant-delete",
+    ),
+    path(
+        "volunteer/participants",
+        VolunteerParticipantListView.as_view(),
+        name="volunteer-participant-list",
+    ),
+    path(
+        "volunteer/participants/<uuid:user_id>",
+        VolunteerParticipantUpdateView.as_view(),
+        name="volunteer-participant-update",
     ),
 ]

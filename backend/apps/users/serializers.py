@@ -164,6 +164,74 @@ class AdminSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminUserSerializer(serializers.ModelSerializer):
+    """Admin-facing user representation including assigned volunteer teams."""
+
+    assigned_teams = serializers.SerializerMethodField()
+    assigned_teams_count = serializers.SerializerMethodField()
+    team_id = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "email",
+            "full_name",
+            "usn",
+            "department",
+            "contact_number",
+            "role",
+            "is_active",
+            "team_id",
+            "assigned_teams_count",
+            "assigned_teams",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_team_id(self, obj) -> Optional[str]:
+        from apps.teams.services import get_team_for_user
+
+        team = get_team_for_user(obj)
+        return str(team.pk) if team else None
+
+    def get_assigned_teams(self, obj):
+        if obj.role != User.Role.VOLUNTEER:
+            return []
+        teams = obj.assigned_teams.select_related("event").order_by("name")
+        return [
+            {
+                "id": str(team.pk),
+                "name": team.name,
+                "institution": team.institution,
+                "team_size": team.team_size,
+                "approval_status": team.approval_status,
+                "event_id": str(team.event_id),
+                "event_title": team.event.title if team.event else None,
+            }
+            for team in teams
+        ]
+
+    def get_assigned_teams_count(self, obj) -> int:
+        if obj.role != User.Role.VOLUNTEER:
+            return 0
+        return obj.assigned_teams.count()
+
+
+class AdminUserRoleUpdateSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=User.Role.choices)
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+
 class CustomTokenSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):

@@ -1,3 +1,5 @@
+import { Navigate } from "react-router-dom";
+import { getAuthSession, getDashboardPathForRole } from "@/utils/auth";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import {
   SUPER_ADMIN_ACTIVITY,
@@ -15,6 +17,12 @@ import {
 } from "@/components/dashboard/ui";
 
 export default function SuperAdminDashboardPage() {
+  const session = getAuthSession();
+  const role = (session?.user?.role ?? "").toUpperCase();
+  if (session?.user && role !== "SUPER_ADMIN" && role !== "ADMIN") {
+    return <Navigate to={getDashboardPathForRole(role)} replace />;
+  }
+
   return (
     <DashboardShell role="super-admin">
       <div

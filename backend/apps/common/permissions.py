@@ -22,7 +22,7 @@ def is_admin(actor):
 def is_volunteer(actor):
     if actor is None or not getattr(actor, "is_authenticated", False):
         return False
-    return getattr(actor, "role", None) == "VOLUNTEER"
+    return getattr(actor, "role", None) == "VOLUNTEER" and getattr(actor, "is_active", True)
 
 
 def is_participant(actor):
@@ -59,6 +59,13 @@ class IsAdminOrVolunteer(BasePermission):
 
     def has_permission(self, request, view):
         return is_admin(request.user) or is_volunteer(request.user)
+
+
+class IsVolunteer(BasePermission):
+    message = "Volunteer access is required."
+
+    def has_permission(self, request, view):
+        return is_volunteer(request.user)
 
 
 class IsParticipant(BasePermission):

@@ -54,9 +54,15 @@ ACTION_LABELS = {
     "ANNOUNCEMENT_CREATED": ("Announcement published", "info"),
     "ANNOUNCEMENT_UPDATED": ("Announcement updated", "warning"),
     "VOLUNTEER_ASSIGNED": ("Volunteer assigned", "info"),
+    "VOLUNTEER_UNASSIGNED": ("Volunteer unassigned", "warning"),
     "JOIN_REQUEST_CREATED": ("Join request received", "info"),
     "JOIN_REQUEST_REVIEWED": ("Join request reviewed", "info"),
     "ROLE_PROMOTION": ("User role updated", "info"),
+    "PARTICIPANT_ADDED": ("Participant added", "success"),
+    "PARTICIPANT_UPDATED": ("Participant updated", "info"),
+    "PARTICIPANT_REMOVED": ("Participant removed", "warning"),
+    "SCORE_CREATED": ("Score recorded", "success"),
+    "SCORE_UPDATED": ("Score updated", "info"),
 }
 
 

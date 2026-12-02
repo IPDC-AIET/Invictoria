@@ -72,7 +72,7 @@ export default function App() {
             <Route path="/dashboard/user" element={<UserDashboard />} />
             <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
             <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
-            <Route path="/dashboard/volunteer" element={<VolunteerDashboardPage />} />
+            <Route path="/dashboard/volunteer/*" element={<VolunteerDashboardPage />} />
 
             <Route path="/404" element={<NotFoundPage />} />
             <Route path="/work-with-us" element={<NotFoundPage />} />

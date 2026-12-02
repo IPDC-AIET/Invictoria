@@ -189,12 +189,41 @@ def admin_update_status(team, status_value, actor):
 
 @transaction.atomic
 def assign_volunteer(team, volunteer_id, actor):
+    if volunteer_id is None:
+        previous = team.assigned_volunteer
+        if previous is None:
+            return team
+        team.assigned_volunteer = None
+        team.save(update_fields=["assigned_volunteer", "updated_at"])
+        record_audit(
+            actor,
+            "VOLUNTEER_UNASSIGNED",
+            target_team=team,
+            target_user=previous,
+            changes={"previous_volunteer_id": str(previous.pk)},
+        )
+        notify_user(
+            previous,
+            notification_type="VOLUNTEER_ASSIGNMENT",
+            title="Team assignment removed",
+            body=f"You were unassigned from team {team.name}.",
+            event=team.event,
+            related_id=team.pk,
+        )
+        return team
+
     try:
         volunteer = User.objects.get(pk=volunteer_id)
     except User.DoesNotExist as exc:
         raise ValidationError({"volunteer_id": "Volunteer not found."}) from exc
     if volunteer.role != User.Role.VOLUNTEER:
         raise ValidationError({"volunteer_id": "The selected user is not a volunteer."})
+    if not volunteer.is_active:
+        raise ValidationError({"volunteer_id": "The selected volunteer account is inactive."})
+    if volunteer.pk in {team.leader_id, team.member_2_id}:
+        raise Conflict("A team member cannot be assigned as the volunteer for their own team.")
+
+    previous_id = team.assigned_volunteer_id
     team.assigned_volunteer = volunteer
     team.save(update_fields=["assigned_volunteer", "updated_at"])
     record_audit(
@@ -202,7 +231,10 @@ def assign_volunteer(team, volunteer_id, actor):
         "VOLUNTEER_ASSIGNED",
         target_team=team,
         target_user=volunteer,
-        changes={"volunteer_id": str(volunteer.pk)},
+        changes={
+            "volunteer_id": str(volunteer.pk),
+            "previous_volunteer_id": str(previous_id) if previous_id else None,
+        },
     )
     notify_user(
         volunteer,
@@ -213,6 +245,45 @@ def assign_volunteer(team, volunteer_id, actor):
         related_id=team.pk,
     )
     return team
+
+
+@transaction.atomic
+def bulk_assign_volunteer(volunteer_id, assign_team_ids, unassign_team_ids, actor):
+    try:
+        volunteer = User.objects.get(pk=volunteer_id)
+    except User.DoesNotExist as exc:
+        raise NotFound("Volunteer not found.") from exc
+    if volunteer.role != User.Role.VOLUNTEER:
+        raise ValidationError({"volunteer_id": "The selected user is not a volunteer."})
+    if not volunteer.is_active:
+        raise ValidationError({"volunteer_id": "The selected volunteer account is inactive."})
+
+    assign_ids = list(dict.fromkeys(assign_team_ids or []))
+    unassign_ids = [tid for tid in dict.fromkeys(unassign_team_ids or []) if tid not in set(assign_ids)]
+
+    updated_teams = []
+    if unassign_ids:
+        teams_to_unassign = Team.objects.select_for_update().filter(
+            pk__in=unassign_ids, assigned_volunteer=volunteer
+        )
+        for team in teams_to_unassign:
+            updated_teams.append(assign_volunteer(team, None, actor))
+
+    if assign_ids:
+        teams_by_id = {
+            t.pk: t for t in Team.objects.select_for_update().filter(pk__in=assign_ids)
+        }
+        missing = [str(tid) for tid in assign_ids if tid not in teams_by_id]
+        if missing:
+            raise ValidationError({"assign_team_ids": f"Unknown team ID(s): {', '.join(missing)}."})
+        for tid in assign_ids:
+            team = teams_by_id[tid]
+            if team.assigned_volunteer_id != volunteer.pk:
+                updated_teams.append(assign_volunteer(team, volunteer.pk, actor))
+
+    return Team.objects.filter(assigned_volunteer=volunteer).select_related(
+        "event", "leader", "member_2", "assigned_volunteer"
+    )
 
 
 @transaction.atomic

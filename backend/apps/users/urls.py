@@ -4,6 +4,8 @@ from django.urls import path
 
 from .views import (
     AdminLoginView,
+    AdminUserListView,
+    AdminUserRoleUpdateView,
     LoginView,
     LogoutView,
     MeView,
@@ -18,4 +20,6 @@ urlpatterns = [
     path("auth/token/refresh", RefreshView.as_view(), name="auth-refresh"),
     path("auth/me", MeView.as_view(), name="auth-me"),
     path("auth/logout", LogoutView.as_view(), name="auth-logout"),
+    path("admin/users", AdminUserListView.as_view(), name="admin-user-list"),
+    path("admin/users/<uuid:pk>/role", AdminUserRoleUpdateView.as_view(), name="admin-user-role"),
 ]

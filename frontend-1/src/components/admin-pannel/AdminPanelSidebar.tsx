@@ -1,5 +1,6 @@
-import { Link, useLocation } from "react-router-dom";
-import { ChevronLeft, X } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ChevronLeft, LogOut, X } from "lucide-react";
+import { clearAuthSession, getAuthSession } from "@/utils/auth";
 import { ADMIN_PANEL_LABEL, ADMIN_PANEL_NAV_ITEMS } from "./adminPannel.constants";
 
 /**
@@ -19,6 +20,8 @@ export default function AdminPanelSidebar({
   onCloseMobile: () => void;
 }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const session = getAuthSession();
   const isOverview = pathname === "/admin" || pathname === "/admin/";
 
   const brand = (
@@ -80,6 +83,16 @@ export default function AdminPanelSidebar({
 
   const footer = (
     <div className="border-t border-[#161716]/10 p-4">
+      {session?.user ? (
+        <div className="mb-3 rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2">
+          <p className="m-0 truncate text-xs font-semibold text-[#161716]">
+            {session.user.full_name || session.user.email}
+          </p>
+          <p className="m-0 truncate font-mono text-[10px] uppercase tracking-wider text-[#817f79]">
+            {session.user.role}
+          </p>
+        </div>
+      ) : null}
       <Link
         to="/"
         onClick={onCloseMobile}
@@ -88,6 +101,20 @@ export default function AdminPanelSidebar({
         <ChevronLeft className="h-4 w-4 text-[#817f79]" />
         <span>Back to website</span>
       </Link>
+      {session?.user ? (
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile();
+            clearAuthSession();
+            navigate("/signin");
+          }}
+          className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#161716]/75 transition-colors hover:bg-[#ba1a1a]/10 hover:text-[#ba1a1a]"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Sign out</span>
+        </button>
+      ) : null}
     </div>
   );
 

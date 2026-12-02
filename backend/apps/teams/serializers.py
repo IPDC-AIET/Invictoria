@@ -2,7 +2,13 @@
 
 from rest_framework import serializers
 
-from apps.common.validators import normalize_email, normalize_team_name
+from apps.common.validators import (
+    normalize_email,
+    normalize_team_name,
+    normalize_usn,
+    require_non_empty,
+    validate_contact_number,
+)
 from apps.users.models import User
 
 from .models import Team, TeamJoinRequest
@@ -67,6 +73,7 @@ class TeamRegistrationSerializer(RejectUnknownFieldsMixin, serializers.Serialize
 
 class TeamDetailSerializer(serializers.ModelSerializer):
     event_id = serializers.UUIDField(read_only=True)
+    event_title = serializers.CharField(source="event.title", read_only=True)
     leader = MemberSummarySerializer(read_only=True)
     member_2 = MemberSummarySerializer(read_only=True)
     assigned_volunteer = MemberSummarySerializer(read_only=True)
@@ -76,6 +83,7 @@ class TeamDetailSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "event_id",
+            "event_title",
             "name",
             "institution",
             "team_size",
@@ -103,7 +111,98 @@ class AdminTeamStatusSerializer(RejectUnknownFieldsMixin, serializers.Serializer
 
 
 class AdminTeamAssignmentSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
-    volunteer_id = serializers.UUIDField()
+    volunteer_id = serializers.UUIDField(allow_null=True)
+
+
+class AdminVolunteerBulkAssignSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    assign_team_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
+    unassign_team_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
+
+
+class VolunteerParticipantCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    full_name = StrictStringField(max_length=120)
+    email = serializers.EmailField()
+    usn = StrictStringField(max_length=20)
+    department = StrictStringField(max_length=80)
+    contact_number = StrictStringField(max_length=15)
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_usn(self, value):
+        cleaned = normalize_usn(value)
+        if not cleaned:
+            raise serializers.ValidationError("USN is required.")
+        return cleaned
+
+    def validate_department(self, value):
+        return require_non_empty(value, "Department")
+
+    def validate_contact_number(self, value):
+        return validate_contact_number(value)
+
+
+class VolunteerParticipantUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    team_id = serializers.UUIDField(required=False)
+    full_name = StrictStringField(max_length=120, required=False)
+    email = serializers.EmailField(required=False)
+    usn = StrictStringField(max_length=20, required=False)
+    department = StrictStringField(max_length=80, required=False)
+    contact_number = StrictStringField(max_length=15, required=False)
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_usn(self, value):
+        cleaned = normalize_usn(value)
+        if not cleaned:
+            raise serializers.ValidationError("USN cannot be blank.")
+        return cleaned
+
+    def validate_department(self, value):
+        return require_non_empty(value, "Department")
+
+    def validate_contact_number(self, value):
+        return validate_contact_number(value)
+
+    def validate(self, attrs):
+        editable = {"full_name", "email", "usn", "department", "contact_number"}
+        if not any(field in attrs for field in editable):
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide at least one participant field to update."]}
+            )
+        return attrs
+
+
+class VolunteerTeamUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    name = StrictStringField(max_length=150, required=False)
+    institution = StrictStringField(max_length=200, required=False)
+
+    def validate_name(self, value):
+        cleaned = normalize_team_name(value)
+        if not cleaned:
+            raise serializers.ValidationError("Team name cannot be blank.")
+        return cleaned
+
+    def validate_institution(self, value):
+        return require_non_empty(value, "Institution")
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide at least one team field to update."]}
+            )
+        return attrs
 
 
 class JoinRequestCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):

@@ -156,7 +156,11 @@ async function postAuthJson(path: string, body: Record<string, unknown>): Promis
 
   const payload = isJson ? await response.json().catch(() => null) : null;
   if (!response.ok) {
-    throw new Error(extractApiError(payload, `Request failed (${response.status}).`));
+    const err = new Error(extractApiError(payload, `Request failed (${response.status}).`)) as Error & {
+      status?: number;
+    };
+    err.status = response.status;
+    throw err;
   }
 
   return unwrapEnvelope(payload);
@@ -220,14 +224,31 @@ export async function loginAccount(
   const normalizedEmail = payload.email.trim().toLowerCase();
 
   try {
-    const tokenData = (await postAuthJson("/api/v1/auth/login", {
-      email: normalizedEmail,
-      password: payload.password,
-    })) as {
+    let tokenData: {
       access?: string;
       refresh?: string;
       user?: AuthUser;
     };
+    try {
+      tokenData = (await postAuthJson("/api/v1/auth/login", {
+        email: normalizedEmail,
+        password: payload.password,
+      })) as typeof tokenData;
+    } catch (userLoginErr) {
+      const status = (userLoginErr as { status?: number })?.status;
+      if (status === 401) {
+        try {
+          tokenData = (await postAuthJson("/api/v1/admin/auth/login", {
+            email: normalizedEmail,
+            password: payload.password,
+          })) as typeof tokenData;
+        } catch {
+          throw userLoginErr;
+        }
+      } else {
+        throw userLoginErr;
+      }
+    }
 
     const user: AuthUser = tokenData.user ?? {
       id: normalizedEmail,
