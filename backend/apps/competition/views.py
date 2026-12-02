@@ -8,7 +8,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -102,11 +102,12 @@ class CurrentCompetitionView(APIView):
 
 
 class RoundListView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
     serializer_class = RoundPublicSerializer
 
     @extend_schema(
         summary="List rounds",
+        description="Published rounds are public; drafts are only returned to admins.",
         tags=["Competition"],
         parameters=[
             OpenApiParameter(
@@ -118,7 +119,6 @@ class RoundListView(APIView):
         ],
         responses={
             200: RoundPublicSerializer(many=True),
-            401: OpenApiResponse(description="Unauthorized"),
         },
     )
     def get(self, request):

@@ -83,6 +83,17 @@ def test_round_list_filters_drafts_for_non_admins():
     assert len(data(admin)) == 2
 
 
+def test_round_list_is_public_and_filters_drafts_for_anonymous_users():
+    event = make_event()
+    make_round(event, name="Published Round")
+    make_round(event, name="Draft Round", sequence=2, status=Round.Status.DRAFT)
+
+    response = APIClient().get(f"/api/v1/events/rounds?event_id={event.pk}")
+
+    assert response.status_code == 200
+    assert [item["name"] for item in data(response)] == ["Published Round"]
+
+
 def test_admin_can_create_a_published_round():
     event = make_event()
     now = timezone.now()

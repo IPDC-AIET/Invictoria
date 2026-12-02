@@ -79,7 +79,7 @@ for (const [sourceName, outputName, componentName] of pages) {
 
   if (componentName === "LeaderboardPage") {
     jsx = jsx.replace(
-      /<div data-leaderboard-section-slot=""\s*\/>/,
+      /<div data-leaderboard-section-slot(?:="")?\s*\/>/,
       "<LeaderboardSection />"
     );
   }
