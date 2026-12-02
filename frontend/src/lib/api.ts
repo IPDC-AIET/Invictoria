@@ -3,10 +3,14 @@
 const API_BASE =
   (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
-type ApiEnvelope<T> = { success: true; data: T } | { success: false; error: { message: string; details?: unknown } };
-
 function unwrap<T>(payload: unknown): T {
-  if (payload && typeof payload === "object" && "data" in payload && (payload as any).success === true) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "data" in payload &&
+    "success" in payload &&
+    (payload as { success?: unknown }).success === true
+  ) {
     return (payload as { data: T }).data;
   }
   return payload as T;

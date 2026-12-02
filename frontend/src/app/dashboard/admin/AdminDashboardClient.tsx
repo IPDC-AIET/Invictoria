@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
   ClipboardCheck,
-  Megaphone,
   ReceiptText,
   RefreshCw,
   UsersRound,
@@ -200,7 +198,10 @@ export default function AdminDashboardClient() {
       router.replace("/signin");
       return;
     }
-    void load();
+    // Defer to avoid synchronous setState inside the effect body (react-hooks/set-state-in-effect).
+    queueMicrotask(() => {
+      void load();
+    });
   }, [load, router]);
 
   return (

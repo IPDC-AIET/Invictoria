@@ -136,7 +136,7 @@ export default function Header() {
 
           <div className="pt-4 border-t border-[#161716]/10 flex flex-col gap-3">
             <div className="text-xs font-mono text-[#817f79]">
-              Alva's (AIET), Mijar, Moodbidri ({localTime || "GMT+5:30"})
+              {"Alva's (AIET), Mijar, Moodbidri"} ({localTime || "GMT+5:30"})
             </div>
             <div className="flex gap-4 text-sm font-semibold text-[#161716]/70">
               <a href={SITE_METADATA.socials.x} target="_blank" rel="noreferrer" className="hover:text-[#ff4500]">X</a>

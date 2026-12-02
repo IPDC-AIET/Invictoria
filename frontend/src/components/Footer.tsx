@@ -38,7 +38,7 @@ export default function Footer() {
         <div className="border-b border-[#fefcf6]/15 pb-16 mb-16">
           <div className="max-w-4xl">
             <span className="text-xs font-mono uppercase tracking-widest text-[#817f79] mb-4 block">
-              // Ready to build
+              {"// Ready to build"}
             </span>
             <h2 className="text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-[#fefcf6] leading-[1.05] mb-8">
               Create content people <br className="hidden sm:inline" />

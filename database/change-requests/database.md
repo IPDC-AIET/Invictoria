@@ -30,6 +30,7 @@ schema/003-rounds-matches.sql
 schema/004-scores-leaderboard.sql
 migrations/006-canonical-platform.sql
 schema/007-indexes.sql
+migrations/008-medium-priority-fixes.sql
 seeds/001-canonical-demo.sql   ← optional local development data
 ```
 

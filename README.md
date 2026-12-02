@@ -44,6 +44,7 @@ Apply in order (see [`database/README.md`](database/README.md)):
 schema/000-core.sql → 001-topics-admin.sql → 002-teams.sql → 002-announcements.sql
 → 003-rounds-matches.sql → 004-scores-leaderboard.sql
 → migrations/006-canonical-platform.sql → schema/007-indexes.sql
+→ migrations/008-medium-priority-fixes.sql
 # optional demo data: seeds/001-canonical-demo.sql
 ```
 

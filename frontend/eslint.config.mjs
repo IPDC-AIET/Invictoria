@@ -12,7 +12,19 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated/vendor artifacts — not source-owned.
+    "bundle.js",
+    "public/webflow.js",
+    "public/odyn-bundle.js",
+    "public/shortscut-init.js",
   ]),
+  {
+    // Node utility scripts in this legacy frontend use CommonJS.
+    files: ["scripts/**/*.{js,cjs,mjs}"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

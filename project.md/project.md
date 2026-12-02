@@ -33,7 +33,7 @@ Several existing documents still contain older decisions. Do not treat them as c
 | `event_competition_management_platform_specification.md` | Stripe/payment gateway, webhooks, rank labels/certificates, WebSocket preference | No payment gateway. Manual QR proof + admin verification. Certificates are participation-only. 2-second polling, no paid WebSocket/Redis/Pusher. |
 | `docs/08-decision-log.md` #5 | MVP roles are only `ADMIN` / `TEAM_USER` | Superseded. Backend now uses `USER`, `PARTICIPANT`, `VOLUNTEER` in `users` and `ADMIN`, `SUPER_ADMIN` in the separate `admins` table. |
 | `docs/02-platform-specification-alignment.md` | Team size unconfirmed | Strict 2-member teams are now confirmed by the canonical DB and product decision. |
-| `docs/04-database-contract.md` | Older four-file apply order | Use the canonical apply order in `database/README.md`, ending with `007-indexes.sql`. |
+| `docs/04-database-contract.md` | Older four-file apply order | Use the canonical apply order in `database/README.md`, ending with `008-medium-priority-fixes.sql`. |
 | `README.md` root tree | Old database tree, old frontend assumptions | Current repository has canonical DB files and additional user-built folders. |
 | `frontend/src/api/endpoints.js` | `paymentOrders`, `paymentVerify` | Gateway-style names are stale. Do not edit frontend; backend/API contract must be reconciled with the project owner. |
 | `backend/postman/technical-debate.postman_collection.json` | `POST /payments/orders` | Stale gateway remnant. D7 must update it to QR/proof/admin-review endpoints. |
@@ -420,6 +420,7 @@ schema/003-rounds-matches.sql
 schema/004-scores-leaderboard.sql
 migrations/006-canonical-platform.sql
 schema/007-indexes.sql
+migrations/008-medium-priority-fixes.sql
 ```
 
 Optional local demo data:
