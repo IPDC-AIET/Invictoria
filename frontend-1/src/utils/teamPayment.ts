@@ -145,22 +145,33 @@ function writeLocalList<T>(key: string, items: T[]): void {
   window.localStorage.setItem(key, JSON.stringify(items));
 }
 
-function extractApiErrorMessage(payload: unknown, fallback: string): string {
-  if (!payload || typeof payload !== "object") return fallback;
-  const record = payload as Record<string, unknown>;
-  if (record.error && typeof record.error === "object") {
-    const errObj = record.error as Record<string, unknown>;
-    if (errObj.details && typeof errObj.details === "object") {
-      for (const value of Object.values(errObj.details as Record<string, unknown>)) {
-        if (typeof value === "string" && value.trim()) return value;
-        if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+function extractApiErrorMessage(
+  payload: unknown,
+  fallback: string,
+  status?: number
+): string {
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    if (record.error && typeof record.error === "object") {
+      const errObj = record.error as Record<string, unknown>;
+      if (errObj.details && typeof errObj.details === "object") {
+        for (const value of Object.values(errObj.details as Record<string, unknown>)) {
+          if (typeof value === "string" && value.trim()) return value;
+          if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+        }
+      }
+      if (typeof errObj.message === "string" && errObj.message.trim()) {
+        return errObj.message;
       }
     }
-    if (typeof errObj.message === "string" && errObj.message.trim()) {
-      return errObj.message;
-    }
+    if (typeof record.detail === "string" && record.detail.trim()) return record.detail;
   }
-  if (typeof record.detail === "string" && record.detail.trim()) return record.detail;
+  if (status === 502 || status === 503 || status === 504) {
+    return "Server is waking up or temporarily unavailable. Please wait a few seconds and try again.";
+  }
+  if (status === 401) {
+    return "Your sign-in session expired. Please sign in again and retry.";
+  }
   return fallback;
 }
 
@@ -277,13 +288,28 @@ async function tryBackendTeamAndPayment(params: {
         : {}),
     }),
   });
-  // 409 means the user's team already exists; submitting the proof below is
-  // still valid. Any other failure must be surfaced instead of faked locally.
-  if (!teamRes.ok && teamRes.status !== 409) {
+  // A 409 with "You already belong to a team" means the caller's team already
+  // exists on the server and submitting proof below is valid. Other 409s
+  // (duplicate team name, teammate already in a team, closed registration)
+  // must be surfaced immediately.
+  if (!teamRes.ok) {
     const payload = await teamRes.json().catch(() => null);
-    throw new Error(
-      extractApiErrorMessage(payload, "Could not register your team. Please try again.")
-    );
+    if (teamRes.status === 409) {
+      const conflictMsg = extractApiErrorMessage(payload, "");
+      if (!conflictMsg.toLowerCase().includes("you already belong to a team")) {
+        throw new Error(
+          conflictMsg || "Could not register your team. Please try again."
+        );
+      }
+    } else {
+      throw new Error(
+        extractApiErrorMessage(
+          payload,
+          "Could not register your team. Please try again.",
+          teamRes.status
+        )
+      );
+    }
   }
 
   const formData = new FormData();
@@ -300,7 +326,8 @@ async function tryBackendTeamAndPayment(params: {
     throw new Error(
       extractApiErrorMessage(
         payload,
-        "Could not submit payment proof. Please try again."
+        "Could not submit payment proof. Please try again.",
+        proofRes.status
       )
     );
   }
@@ -701,7 +728,11 @@ export async function submitJoinerPaymentProof(params: {
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);
     throw new Error(
-      extractApiErrorMessage(payload, "Could not submit payment proof. Please try again.")
+      extractApiErrorMessage(
+        payload,
+        "Could not submit payment proof. Please try again.",
+        proofRes.status
+      )
     );
   }
 

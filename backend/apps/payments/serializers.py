@@ -166,9 +166,12 @@ def validate_uploaded_image(uploaded):
             f"Image must be at most {settings.PAYMENT_PROOF_MAX_SIZE_MB} MB."
         )
     content_type = (getattr(uploaded, "content_type", "") or "").lower()
-    if content_type not in settings.PAYMENT_PROOF_ALLOWED_TYPES:
+    allowed_types = {t.lower() for t in settings.PAYMENT_PROOF_ALLOWED_TYPES}
+    if "image/jpeg" in allowed_types:
+        allowed_types.add("image/jpg")
+    if content_type not in allowed_types:
         raise serializers.ValidationError(
-            "Only JPEG and PNG images are accepted."
+            "Only JPEG, PNG, and WEBP images are accepted."
         )
     try:
         image = Image.open(uploaded)

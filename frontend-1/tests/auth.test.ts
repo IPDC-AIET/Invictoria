@@ -213,3 +213,82 @@ describe("auth.ts S2 plaintext password removal", () => {
     }
   });
 });
+
+describe("resolveApiUrl and authFetch", () => {
+  beforeEach(() => {
+    localStorageMock.clear();
+    sessionStorageMock.clear();
+  });
+
+  it("prefixes relative /api paths with apiBase without double-prefixing full URLs", () => {
+    const base = "https://invictoria-api.onrender.com";
+    assert.equal(
+      auth.resolveApiUrl("/api/v1/teams", base),
+      "https://invictoria-api.onrender.com/api/v1/teams"
+    );
+    assert.equal(
+      auth.resolveApiUrl("/api/v1/events", base),
+      "https://invictoria-api.onrender.com/api/v1/events"
+    );
+    assert.equal(
+      auth.resolveApiUrl("https://invictoria-api.onrender.com/api/v1/teams", base),
+      "https://invictoria-api.onrender.com/api/v1/teams"
+    );
+    assert.equal(auth.resolveApiUrl("//cdn.example.com/a", base), "//cdn.example.com/a");
+    assert.equal(auth.resolveApiUrl("/api/v1/teams", ""), "/api/v1/teams");
+  });
+
+  it("attaches bearer token and retries once after refreshing on 401", async () => {
+    localStorageMock.setItem(
+      "invictoria_auth_session",
+      JSON.stringify({
+        mode: "api",
+        access: "expired-token",
+        refresh: "refresh-token",
+        user: { id: "u1", email: "user@example.com", full_name: "User", role: "USER" },
+      })
+    );
+
+    const originalFetch = globalThis.fetch;
+    const seenAuthHeaders: Array<string | null> = [];
+    let teamCalls = 0;
+
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/auth/token/refresh")) {
+        return new Response(
+          JSON.stringify({ success: true, data: { access: "fresh-token" } }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/api/v1/teams")) {
+        teamCalls += 1;
+        const headers = new Headers(init?.headers);
+        seenAuthHeaders.push(headers.get("Authorization"));
+        if (teamCalls === 1) {
+          return new Response(JSON.stringify({ success: false }), {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ success: true, data: { id: "team-1" } }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    try {
+      const res = await auth.authFetch("/api/v1/teams", { method: "POST" });
+      assert.equal(res.status, 201);
+      assert.deepEqual(seenAuthHeaders, [
+        "Bearer expired-token",
+        "Bearer fresh-token",
+      ]);
+      assert.equal(auth.getAuthSession()?.access, "fresh-token");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

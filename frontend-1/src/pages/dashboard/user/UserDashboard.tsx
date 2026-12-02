@@ -28,6 +28,7 @@ import { HomeFooter } from "@/components/HomeFooter";
 import { HomeNavbar } from "@/components/HomeNavbar";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
 import {
+  authFetch,
   clearAuthSession,
   getAuthSession,
   syncAuthSessionUser,
@@ -156,11 +157,10 @@ const DEFAULT_ROUNDS: RoundItem[] = [
   },
 ];
 
-async function fetchApiJson<T>(url: string, access: string): Promise<T | null> {
+async function fetchApiJson<T>(url: string, _access?: string): Promise<T | null> {
   try {
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${access}` },
-      signal: timeoutSignal(4000),
+    const res = await authFetch(url, {
+      signal: timeoutSignal(15000),
     });
     if (!res.ok) return null;
     const payload = await res.json().catch(() => null);

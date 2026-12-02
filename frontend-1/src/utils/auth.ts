@@ -1,4 +1,30 @@
-import { timeoutSignal } from "@/utils/fetchTimeout";
+/**
+ * Cross-browser request timeout signal.
+ *
+ * `AbortSignal.timeout` is missing in some older mobile browsers and in-app
+ * WebViews. Calling it directly throws a TypeError, which previously made
+ * every timed request look like a network failure (for example the event
+ * registration status check). Fall back to an AbortController so those clients
+ * still work.
+ */
+export function timeoutSignal(ms: number): AbortSignal {
+  if (
+    typeof AbortSignal !== "undefined" &&
+    typeof AbortSignal.timeout === "function"
+  ) {
+    return AbortSignal.timeout(ms);
+  }
+
+  const controller = new AbortController();
+  window.setTimeout(() => {
+    try {
+      controller.abort();
+    } catch {
+      /* ignore */
+    }
+  }, ms);
+  return controller.signal;
+}
 
 export interface AuthUser {
   id: string;
@@ -45,11 +71,30 @@ const OBSOLETE_USERS_STORAGE_KEY = "invictoria_registered_users";
 const SESSION_STORAGE_KEY = "invictoria_auth_session";
 export const AUTH_CHANGE_EVENT = "invictoria-auth-change";
 // Relative paths go through Vite's /api proxy to 127.0.0.1:8000 in dev.
-const API_BASE =
+export const API_BASE =
   (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL?.replace(
     /\/$/,
     ""
   ) ?? "";
+
+/**
+ * Resolves a relative `/api/...` path against `VITE_API_URL` (`API_BASE`) when
+ * configured, leaving already-qualified URLs (`http://`, `https://`, etc.) untouched.
+ */
+export function resolveApiUrl(
+  input: RequestInfo | URL,
+  apiBase = API_BASE
+): RequestInfo | URL {
+  if (
+    typeof input === "string" &&
+    apiBase &&
+    input.startsWith("/") &&
+    !input.startsWith("//")
+  ) {
+    return `${apiBase}${input}`;
+  }
+  return input;
+}
 
 export function clearObsoleteLocalUsers(): void {
   try {
@@ -106,11 +151,7 @@ export async function authFetch(
     return headers;
   };
 
-  const target =
-    typeof input === "string" && input.startsWith("/") && API_BASE
-      ? `${API_BASE}${input}`
-      : input;
-
+  const target = resolveApiUrl(input);
   let response = await fetch(target, {
     ...init,
     headers: withAccess(session?.access),
@@ -252,7 +293,7 @@ async function postAuthJson(path: string, body: Record<string, unknown>): Promis
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: timeoutSignal(8000),
+    signal: timeoutSignal(20000),
     body: JSON.stringify(body),
   });
 

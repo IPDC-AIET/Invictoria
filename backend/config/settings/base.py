@@ -168,7 +168,8 @@ MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", default="media")
 MEDIA_URL = env("MEDIA_URL", default="/media/")
 PAYMENT_PROOF_MAX_SIZE_MB = env.int("PAYMENT_PROOF_MAX_SIZE_MB", default=5)
 PAYMENT_PROOF_ALLOWED_TYPES = env.list(
-    "PAYMENT_PROOF_ALLOWED_TYPES", default=["image/jpeg", "image/png"]
+    "PAYMENT_PROOF_ALLOWED_TYPES",
+    default=["image/jpeg", "image/jpg", "image/png", "image/webp"],
 )
 
 # Private payment files can live on any S3-compatible object store.

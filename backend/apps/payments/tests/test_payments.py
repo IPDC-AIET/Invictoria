@@ -121,6 +121,28 @@ def test_solo_proof_upload_marks_row_submitted():
     assert payment.payment_reference == "UPI-123"
 
 
+def test_webp_proof_upload_is_accepted():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    make_payment(event, team, leader)
+
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(buffer, format="WEBP")
+    webp_upload = SimpleUploadedFile(
+        "proof.webp", buffer.getvalue(), content_type="image/webp"
+    )
+
+    response = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"proof_image": webp_upload, "payment_reference": "NEF753CBB74217A4296B81F4E17370C65A1"},
+        format="multipart",
+    )
+
+    assert response.status_code == 201
+
+
 def test_rejected_proof_can_be_resubmitted():
     event = make_event()
     make_payment_configs(event)
