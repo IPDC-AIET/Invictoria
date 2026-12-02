@@ -106,7 +106,12 @@ export async function authFetch(
     return headers;
   };
 
-  let response = await fetch(input, {
+  const target =
+    typeof input === "string" && input.startsWith("/") && API_BASE
+      ? `${API_BASE}${input}`
+      : input;
+
+  let response = await fetch(target, {
     ...init,
     headers: withAccess(session?.access),
   });
@@ -114,7 +119,7 @@ export async function authFetch(
   if (response.status === 401 && session?.refresh) {
     const access = await refreshAccessToken();
     if (access) {
-      response = await fetch(input, {
+      response = await fetch(target, {
         ...init,
         headers: withAccess(access),
       });
