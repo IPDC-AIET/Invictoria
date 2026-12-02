@@ -6,7 +6,7 @@ from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("django.request")
 
 
 class Conflict(APIException):
@@ -49,10 +49,12 @@ def _error_payload(code, message, details):
 def api_exception_handler(exc, context):
     response = exception_handler(exc, context)
     if response is None:
-        view = context.get("view")
+        view = context.get("view") if isinstance(context, dict) else None
+        request = context.get("request") if isinstance(context, dict) else None
         logger.exception(
-            "Unhandled API exception in %s",
+            "Unhandled API exception in %s on %s",
             view.__class__.__name__ if view is not None else "unknown view",
+            getattr(request, "path", "<unknown>"),
             exc_info=exc,
         )
         return Response(

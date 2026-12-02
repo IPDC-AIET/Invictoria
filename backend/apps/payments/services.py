@@ -1,6 +1,6 @@
 """Manual payment business logic: obligations, proof, admin review, tickets."""
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -342,30 +342,39 @@ def submit_proof(user, uploaded_file=None, payment_reference=None):
         if uploaded_file is not None
         else UTR_ONLY_PROOF_PATH
     )
+    # PostgreSQL trigger invictoria_enforce_payment_invariants requires both
+    # proof_path and payment_reference on SUBMITTED rows; keep image-only API
+    # uploads valid on Postgres with a deterministic per-payment reference.
+    effective_reference = cleaned_reference or f"PROOF-{row.pk.hex[:12].upper()}"
 
     row.status = MemberPayment.Status.SUBMITTED
     row.proof_path = proof_path
     row.proof_amount_paise = expected_proof_amount
     row.proof_owner = resolved_proof_owner
-    row.payment_reference = cleaned_reference
+    row.payment_reference = effective_reference
     row.submitted_at = timezone.now()
     row.reviewed_at = None
     row.reviewed_by_admin = None
     row.rejection_reason = None
-    row.save(
-        update_fields=[
-            "status",
-            "proof_path",
-            "proof_amount_paise",
-            "proof_owner",
-            "payment_reference",
-            "submitted_at",
-            "reviewed_at",
-            "reviewed_by_admin",
-            "rejection_reason",
-            "updated_at",
-        ]
-    )
+    try:
+        row.save(
+            update_fields=[
+                "status",
+                "proof_path",
+                "proof_amount_paise",
+                "proof_owner",
+                "payment_reference",
+                "submitted_at",
+                "reviewed_at",
+                "reviewed_by_admin",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
+    except IntegrityError as exc:
+        raise Conflict(
+            "This UPI / transaction reference (UTR) or active payment has already been submitted."
+        ) from exc
 
     if row.payment_type == PaymentConfig.PaymentType.PAIR_TOTAL:
         # After a rejected pair proof both member rows are retained as REJECTED.

@@ -73,6 +73,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         value = value.strip().lower()
+        if Admin.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("A user with that email already exists.")
         existing = User.objects.filter(email__iexact=value).first()
         if existing is not None and not _is_unclaimed_provisioned_user(existing):
             raise serializers.ValidationError("A user with that email already exists.")
@@ -323,7 +325,10 @@ class AdminUserCreateSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         cleaned = normalize_email(value)
-        if User.objects.filter(email__iexact=cleaned).exists():
+        if (
+            Admin.objects.filter(email__iexact=cleaned).exists()
+            or User.objects.filter(email__iexact=cleaned).exists()
+        ):
             raise serializers.ValidationError("A user with that email already exists.")
         return cleaned
 
@@ -376,6 +381,8 @@ class AdminUserUpdateSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         cleaned = normalize_email(value)
+        if Admin.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError("A user with that email already exists.")
         qs = User.objects.filter(email__iexact=cleaned)
         if self.instance is not None:
             qs = qs.exclude(pk=self.instance.pk)

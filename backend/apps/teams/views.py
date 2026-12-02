@@ -10,7 +10,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.exceptions import Conflict
 from apps.common.permissions import IsAdmin, IsParticipant, is_admin, is_volunteer
+from apps.payments.services import PaymentStateError
 
 from .models import Team, TeamJoinRequest
 from .serializers import (
@@ -52,9 +54,6 @@ class TeamRegistrationView(APIView):
         responses={201: TeamDetailSerializer, 400: OpenApiResponse(description="Validation error")},
     )
     def post(self, request):
-        from apps.common.exceptions import Conflict
-        from apps.payments.services import PaymentStateError
-
         serializer = TeamRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -383,12 +382,15 @@ class JoinRequestReviewView(APIView):
             raise PermissionDenied("Only the team leader may review this join request.")
         serializer = JoinRequestReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        join_request = review_join_request(
-            join_request,
-            serializer.validated_data["status"],
-            request.user,
-            serializer.validated_data.get("rejection_reason", ""),
-        )
+        try:
+            join_request = review_join_request(
+                join_request,
+                serializer.validated_data["status"],
+                request.user,
+                serializer.validated_data.get("rejection_reason", ""),
+            )
+        except PaymentStateError as exc:
+            raise Conflict(str(exc)) from exc
         return Response(JoinRequestSerializer(join_request).data)
 
 
@@ -406,10 +408,13 @@ class AdminJoinRequestReviewView(APIView):
         join_request = get_object_or_404(TeamJoinRequest, pk=pk)
         serializer = JoinRequestReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        join_request = review_join_request(
-            join_request,
-            serializer.validated_data["status"],
-            request.user,
-            serializer.validated_data.get("rejection_reason", ""),
-        )
+        try:
+            join_request = review_join_request(
+                join_request,
+                serializer.validated_data["status"],
+                request.user,
+                serializer.validated_data.get("rejection_reason", ""),
+            )
+        except PaymentStateError as exc:
+            raise Conflict(str(exc)) from exc
         return Response(JoinRequestSerializer(join_request).data)

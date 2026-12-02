@@ -404,8 +404,14 @@ def create_join_request_by_name(team_name, actor, event_id=None):
 
 def get_my_join_requests(actor, event_id=None):
     """Return join requests submitted by the authenticated user."""
+    if (
+        not actor
+        or not getattr(actor, "is_authenticated", False)
+        or isinstance(actor, Admin)
+    ):
+        return TeamJoinRequest.objects.none()
     queryset = (
-        TeamJoinRequest.objects.filter(requester=actor)
+        TeamJoinRequest.objects.filter(requester_id=actor.pk)
         .select_related("team", "team__leader", "requester")
         .order_by("-created_at")
     )
@@ -439,11 +445,11 @@ def review_join_request(request_obj, status_value, actor, rejection_reason=""):
             raise Conflict("This team is already full.")
         if _user_is_in_another_team(request_obj.requester_id, team.event_id):
             raise Conflict("The requester already belongs to a team for this event.")
-        team.member_2 = request_obj.requester
-        team.team_size = 2
-        team.save(update_fields=["member_2", "team_size", "updated_at"])
         request_obj.accepted_at = timezone.now()
 
+        # Reject competing pending requests before member_2 is populated so
+        # PostgreSQL's BEFORE UPDATE trigger on team_join_requests does not
+        # reject them with "Team already has 2 members".
         TeamJoinRequest.objects.filter(
             team=team, status=TeamJoinRequest.Status.PENDING
         ).exclude(pk=request_obj.pk).update(
@@ -453,20 +459,39 @@ def review_join_request(request_obj, status_value, actor, rejection_reason=""):
             updated_at=timezone.now(),
         )
 
+        # Save the ACCEPTED status before updating teams.member_2 in Python:
+        # PostgreSQL's BEFORE UPDATE trigger requires team.member_2_id IS NULL,
+        # and its AFTER UPDATE trigger populates teams.member_2_id automatically.
+        request_obj.save(
+            update_fields=[
+                "status",
+                "reviewed_at",
+                "reviewed_by_user",
+                "accepted_at",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
+        team.refresh_from_db()
+        if team.member_2_id is None:
+            team.member_2 = request_obj.requester
+            team.team_size = 2
+            team.save(update_fields=["member_2", "team_size", "updated_at"])
+
         from apps.payments.services import handle_joiner_payment
 
         handle_joiner_payment(team, request_obj.requester)
-
-    request_obj.save(
-        update_fields=[
-            "status",
-            "reviewed_at",
-            "reviewed_by_user",
-            "accepted_at",
-            "rejection_reason",
-            "updated_at",
-        ]
-    )
+    else:
+        request_obj.save(
+            update_fields=[
+                "status",
+                "reviewed_at",
+                "reviewed_by_user",
+                "accepted_at",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
     record_audit(
         actor,
         "JOIN_REQUEST_REVIEWED",

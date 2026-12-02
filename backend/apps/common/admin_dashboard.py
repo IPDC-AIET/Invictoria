@@ -127,6 +127,10 @@ def _actor_name(log: AuditLog) -> str:
     return _actor_info(log)[0]
 
 
+def _changes_dict(log: AuditLog) -> dict:
+    return log.changes_json if isinstance(log.changes_json, dict) else {}
+
+
 def _target_name(log: AuditLog) -> str:
     if log.target_team_id:
         team = Team.objects.filter(pk=log.target_team_id).only("name").first()
@@ -136,12 +140,12 @@ def _target_name(log: AuditLog) -> str:
         user = User.objects.filter(pk=log.target_user_id).only("full_name", "email").first()
         if user:
             return user.full_name or user.email
-    changes = log.changes_json or {}
+    changes = _changes_dict(log)
     return str(changes.get("name") or changes.get("title") or changes.get("email") or "")
 
 
 def _entity_meta(log: AuditLog):
-    changes = log.changes_json or {}
+    changes = _changes_dict(log)
     if log.target_team_id:
         return "TEAM", str(log.target_team_id), _target_name(log) or str(log.target_team_id)[:8]
     if log.target_user_id:
@@ -169,7 +173,8 @@ def _entity_meta(log: AuditLog):
 
 def _activity_detail(log: AuditLog) -> str:
     target = _target_name(log)
-    changes = _sanitize_changes(log.changes_json or {})
+    sanitized = _sanitize_changes(_changes_dict(log))
+    changes = sanitized if isinstance(sanitized, dict) else {}
     reason = changes.get("reason")
     status = changes.get("status") or changes.get("approval_status") or changes.get("role")
     title = changes.get("title")
@@ -515,7 +520,11 @@ class AdminActivityView(APIView):
                 }
             )
 
-        limit = min(int(request.query_params.get("limit", 25)), 100)
+        raw_limit = request.query_params.get("limit", 25)
+        try:
+            limit = max(1, min(int(raw_limit), 100))
+        except (TypeError, ValueError):
+            limit = 25
         raw_logs = list(queryset[:limit] if not search else queryset[:200])
         items = [_serialize_audit_item(log) for log in raw_logs]
         if search:
