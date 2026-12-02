@@ -16,6 +16,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { ActivityFeed, Panel, StatusPill } from "@/components/dashboard/ui";
+import EventSchedulePanel from "@/components/EventSchedulePanel";
 import type { IconComponent, StatusTone } from "@/components/dashboard/types";
 import { ADMIN_PANEL_OVERVIEW, buildAdminHref } from "./adminPannel.constants";
 import {
@@ -265,6 +266,15 @@ export default function AdminPanelOverview({
           to={buildAdminHref(basePath, "payments")}
         />
       </div>
+
+      {/* Event Schedule */}
+      <Panel
+        title="Event Schedule"
+        subtitle="Official Day 1 & Day 2 round itinerary"
+        action="4–5 Dec 2026"
+      >
+        <EventSchedulePanel />
+      </Panel>
 
       {/* Team Overview & Recent Activity */}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">

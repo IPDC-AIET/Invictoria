@@ -10,6 +10,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { ActivityFeed, Panel, StatusPill } from "@/components/dashboard/ui";
+import EventSchedulePanel from "@/components/EventSchedulePanel";
 import OverviewCards from "../components/OverviewCards";
 import TeamCard from "../components/TeamCard";
 import {
@@ -137,6 +138,15 @@ export default function VolunteerOverviewView() {
             ))}
           </div>
         )}
+      </Panel>
+
+      {/* Event Schedule */}
+      <Panel
+        title="Event Schedule"
+        subtitle="Official Day 1 & Day 2 round itinerary"
+        action="4–5 Dec 2026"
+      >
+        <EventSchedulePanel />
       </Panel>
 
       {/* Recently Updated Participants & Recent Activity */}

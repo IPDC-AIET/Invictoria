@@ -22,6 +22,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import EventSchedulePanel from "@/components/EventSchedulePanel";
 import { HomeFooter } from "@/components/HomeFooter";
 import { HomeNavbar } from "@/components/HomeNavbar";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
@@ -893,6 +894,26 @@ export default function UserDashboard() {
                   ))}
                 </div>
               </div>
+
+              {/* Event Schedule */}
+              <div className="ud-card ud-card--low">
+                <div className="ud-card__head">
+                  <div>
+                    <span className="ud-mono ud-mono--upper">Itinerary</span>
+                    <h2 className="ud-card__title">Event Schedule</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => selectTab("rounds")}
+                    className="ud-btn-secondary"
+                    style={{ height: 34, padding: "0 12px", fontSize: 13 }}
+                  >
+                    Full View →
+                  </button>
+                </div>
+
+                <EventSchedulePanel />
+              </div>
             </div>
 
             {/* Right Column */}
@@ -1184,59 +1205,73 @@ export default function UserDashboard() {
             ) : null}
           </section>
         ) : activeTab === "rounds" ? (
-          <section className="ud-card">
-            <div className="ud-card__head">
-              <div>
-                <span className="ud-mono ud-mono--upper">Competition Tracks</span>
-                <h2 className="ud-card__title">Rounds &amp; Schedule</h2>
+          <div className="ud-stack">
+            <section className="ud-card">
+              <div className="ud-card__head">
+                <div>
+                  <span className="ud-mono ud-mono--upper">Event Itinerary</span>
+                  <h2 className="ud-card__title">Rounds &amp; Schedule</h2>
+                </div>
+                <span className="ud-pill">4 Dec – 5 Dec 2026</span>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {(["all", "registered", "upcoming"] as const).map((filter) => (
-                  <button
-                    key={filter}
-                    type="button"
-                    onClick={() => setRoundFilter(filter)}
-                    className={`ud-pill cursor-pointer capitalize ${
-                      roundFilter === filter ? "ud-pill--dark" : ""
-                    }`}
-                  >
-                    {filter}
-                  </button>
-                ))}
-              </div>
-            </div>
+              <EventSchedulePanel />
+            </section>
 
-            <div className="ud-list">
-              {visibleRounds.length === 0 ? (
-                <p style={{ margin: 0, color: "#817f79", fontWeight: 600 }}>
-                  No rounds match this filter yet.
-                </p>
-              ) : (
-                visibleRounds.map((round) => (
-                  <div key={round.id} className="ud-list-row">
-                    <div className="ud-list-row__main">
-                      <p className="ud-list-row__title">{round.title}</p>
-                      <p className="ud-list-row__meta">
-                        {round.date} · {round.time} · {round.venue}
-                      </p>
+            <section className="ud-card">
+              <div className="ud-card__head">
+                <div>
+                  <span className="ud-mono ud-mono--upper">Competition Tracks</span>
+                  <h2 className="ud-card__title">Published Rounds</h2>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {(["all", "registered", "upcoming"] as const).map((filter) => (
+                    <button
+                      key={filter}
+                      type="button"
+                      onClick={() => setRoundFilter(filter)}
+                      className={`ud-pill cursor-pointer capitalize ${
+                        roundFilter === filter ? "ud-pill--dark" : ""
+                      }`}
+                    >
+                      {filter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ud-list">
+                {visibleRounds.length === 0 ? (
+                  <p style={{ margin: 0, color: "#817f79", fontWeight: 600 }}>
+                    No rounds published match this filter yet.
+                  </p>
+                ) : (
+                  visibleRounds.map((round) => (
+                    <div key={round.id} className="ud-list-row">
+                      <div className="ud-list-row__main">
+                        <p className="ud-list-row__title">{round.title}</p>
+                        <p className="ud-list-row__meta">
+                          {round.date} · {round.time} · {round.venue}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="ud-pill">{round.status}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRound(round)}
+                          className="ud-btn-secondary"
+                          style={{ height: 34, padding: "0 12px", fontSize: 13 }}
+                        >
+                          Details
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="ud-pill">{round.status}</span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRound(round)}
-                        className="ud-btn-secondary"
-                        style={{ height: 34, padding: "0 12px", fontSize: 13 }}
-                      >
-                        Details
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
         ) : (
           <section className="ud-card">
             <div className="ud-card__head">
