@@ -897,6 +897,10 @@ label:has(input:focus-visible) [data-outline] {
     transition: none;
   }
 
+  [data-icon-generate]:not(.cursor-bubble [data-icon-generate]) {
+    cursor: pointer;
+  }
+
 /* --- EMBEDDED SHORTCUT STYLES --- */
 
 html.wf-design-mode .guide_wrap {
@@ -1186,9 +1190,9 @@ html.wf-design-mode .guide_wrap {
 
 .projects_home_value {
   font-family: var(--_typography---font--primary-family, "Gt Standard", sans-serif) !important;
-  font-size: clamp(2.5rem, 3.8vw, 4.25rem) !important;
+  font-size: clamp(3.75rem, 6vw, 6.5rem) !important;
   font-weight: 700 !important;
-  line-height: 1 !important;
+  line-height: 0.95 !important;
   letter-spacing: -0.03em !important;
   color: #ff4500 !important;
 }
@@ -1211,6 +1215,22 @@ html.wf-design-mode .guide_wrap {
 
 .projects_home_results-contain:has(.w-dyn-bind-empty) {
   display: none !important;
+}
+
+.projects_home_project {
+  right: auto !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+}
+
+.projects_home_project .projects_home_results {
+  width: 100% !important;
+  justify-content: center !important;
+}
+
+.projects_home_project .projects_home_results-contain {
+  align-items: center !important;
+  text-align: center !important;
 }
 
 /* 7. Responsive Breakpoints */
@@ -1354,10 +1374,10 @@ html.wf-design-mode .guide_wrap {
 }
 
 .testimonials_home_list {
+  width: max-content !important;
   padding-left: 0.5rem !important;
-  padding-right: 4rem !important;
+  padding-right: 0 !important;
   gap: 1.25rem !important;
-  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
 }
 

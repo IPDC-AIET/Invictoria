@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { useAboutCursorTrail } from "@/hooks/useAboutCursorTrail";
 import { useCursorBubble } from "@/hooks/useCursorBubble";
 import { useNavAnimations } from "@/hooks/useNavAnimations";
 import { scrollToTop } from "@/utils/scroll";
@@ -11,6 +12,7 @@ import {
   getDashboardPathForRole,
 } from "@/utils/auth";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
+import { DOT_CONFIG, DOT_PATTERNS, DotIconAnimator } from "@/utils/dotIcons";
 
 const BLOCKED_PROJECT_IDS = new Set(["replit"]);
 
@@ -510,50 +512,180 @@ function useTestimonialsSlider() {
     const prevBtn = document.querySelector<HTMLButtonElement>("[data-testimonial-prev]");
     const nextBtn = document.querySelector<HTMLButtonElement>("[data-testimonial-next]");
     const progress = document.querySelector<HTMLElement>("[data-testimonial-progress]");
-    const items = Array.from(track?.querySelectorAll<HTMLElement>(".testimonials_home_item") ?? []);
-    if (!track || !viewport || !items.length) return;
+    if (!track || !viewport) return;
 
-    let currentIndex = 0;
+    track.querySelectorAll('[data-testimonial-clone="true"]').forEach((el) => el.remove());
 
-    const update = () => {
-      const firstItem = items[0];
-      const gap = parseFloat(window.getComputedStyle(track).columnGap || window.getComputedStyle(track).gap || "20") || 20;
-      const step = (firstItem?.offsetWidth ?? 360) + gap;
-      const maxOffset = Math.max(0, track.scrollWidth - viewport.clientWidth);
-      const maxIndex = Math.max(0, Math.min(items.length - 1, Math.ceil(maxOffset / step)));
+    const originals = Array.from(
+      track.querySelectorAll<HTMLElement>(":scope > .testimonials_home_item")
+    );
+    if (!originals.length) return;
 
-      currentIndex = Math.max(0, Math.min(currentIndex, maxIndex));
-      const offset = currentIndex >= maxIndex ? maxOffset : Math.min(maxOffset, currentIndex * step);
-      track.style.transform = `translate3d(-${offset}px, 0, 0)`;
+    const clones: HTMLElement[] = [];
+    const appendCloneSet = () => {
+      const setFirstClones: HTMLElement[] = [];
+      originals.forEach((item) => {
+        const clone = item.cloneNode(true) as HTMLElement;
+        clone.dataset.testimonialClone = "true";
+        clone.setAttribute("aria-hidden", "true");
+        track.appendChild(clone);
+        clones.push(clone);
+        setFirstClones.push(clone);
+      });
+      return setFirstClones[0];
+    };
 
-      if (progress) {
-        const ratio = maxIndex > 0 ? (currentIndex + 1) / (maxIndex + 1) : 1;
-        progress.style.width = `${Math.round(ratio * 100)}%`;
-        progress.style.transition = "width 0.4s cubic-bezier(0.16, 1, 0.3, 1)";
+    const firstClone = appendCloneSet();
+
+    let loopWidth = 0;
+    let step = 380;
+    let offset = 0;
+    let pendingDelta = 0;
+    let isHovered = false;
+    let isFocused = false;
+    let manualPauseUntil = 0;
+    let rafId: number | null = null;
+    let lastTime = performance.now();
+
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const SPEED_PX_PER_SEC = 55;
+
+    const measure = () => {
+      const prevRatio = loopWidth > 0 ? offset / loopWidth : 0;
+      const firstOriginal = originals[0];
+      const measuredLoop = firstClone
+        ? firstClone.offsetLeft - firstOriginal.offsetLeft
+        : 0;
+      const gap =
+        parseFloat(
+          window.getComputedStyle(track).columnGap ||
+            window.getComputedStyle(track).gap ||
+            "20"
+        ) || 20;
+
+      loopWidth =
+        measuredLoop > 0
+          ? measuredLoop
+          : originals.reduce((sum, el) => sum + el.offsetWidth + gap, 0);
+      step = loopWidth / originals.length;
+
+      // Ensure enough cloned sets to keep the viewport filled on ultrawide screens.
+      let safety = 0;
+      while (loopWidth > 0 && track.scrollWidth < viewport.clientWidth + loopWidth && safety < 3) {
+        appendCloneSet();
+        safety += 1;
       }
-      if (prevBtn) prevBtn.disabled = currentIndex <= 0;
-      if (nextBtn) nextBtn.disabled = currentIndex >= maxIndex;
+
+      if (loopWidth > 0) {
+        offset = ((prevRatio * loopWidth) % loopWidth + loopWidth) % loopWidth;
+      }
+    };
+
+    track.style.transition = "none";
+    if (prevBtn) prevBtn.disabled = false;
+    if (nextBtn) nextBtn.disabled = false;
+    measure();
+
+    const applyTransform = () => {
+      if (loopWidth <= 0) return;
+      offset = ((offset % loopWidth) + loopWidth) % loopWidth;
+      track.style.transform = `translate3d(-${offset.toFixed(2)}px, 0, 0)`;
+      if (progress) {
+        const ratio = offset / loopWidth;
+        progress.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (loopWidth > 0) {
+        if (Math.abs(pendingDelta) > 0.25) {
+          const slice = pendingDelta * (1 - Math.exp(-10 * dt));
+          offset += slice;
+          pendingDelta -= slice;
+        } else {
+          if (pendingDelta !== 0) {
+            offset += pendingDelta;
+            pendingDelta = 0;
+          }
+          if (!prefersReducedMotion && !isHovered && !isFocused && now >= manualPauseUntil) {
+            offset += SPEED_PX_PER_SEC * dt;
+          }
+        }
+        applyTransform();
+      }
+
+      rafId = window.requestAnimationFrame(tick);
     };
 
     const onPrev = () => {
-      currentIndex = Math.max(0, currentIndex - 1);
-      update();
+      pendingDelta -= step;
+      manualPauseUntil = performance.now() + 1200;
     };
+
     const onNext = () => {
-      currentIndex += 1;
-      update();
+      pendingDelta += step;
+      manualPauseUntil = performance.now() + 1200;
+    };
+
+    const onMouseEnter = () => {
+      isHovered = true;
+    };
+    const onMouseLeave = () => {
+      isHovered = false;
+    };
+    const onTouchStart = () => {
+      isHovered = true;
+    };
+    const onTouchEnd = () => {
+      isHovered = false;
+    };
+    const onFocusIn = () => {
+      isFocused = true;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!viewport.contains(event.relatedTarget as Node | null)) {
+        isFocused = false;
+      }
     };
 
     prevBtn?.addEventListener("click", onPrev);
     nextBtn?.addEventListener("click", onNext);
-    window.addEventListener("resize", update, { passive: true });
-    update();
+    viewport.addEventListener("mouseenter", onMouseEnter);
+    viewport.addEventListener("mouseleave", onMouseLeave);
+    viewport.addEventListener("touchstart", onTouchStart, { passive: true });
+    viewport.addEventListener("touchend", onTouchEnd, { passive: true });
+    viewport.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    viewport.addEventListener("focusin", onFocusIn);
+    viewport.addEventListener("focusout", onFocusOut);
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    resizeObserver?.observe(viewport);
+    window.addEventListener("resize", measure, { passive: true });
+
+    applyTransform();
+    rafId = window.requestAnimationFrame(tick);
 
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       prevBtn?.removeEventListener("click", onPrev);
       nextBtn?.removeEventListener("click", onNext);
-      window.removeEventListener("resize", update);
+      viewport.removeEventListener("mouseenter", onMouseEnter);
+      viewport.removeEventListener("mouseleave", onMouseLeave);
+      viewport.removeEventListener("touchstart", onTouchStart);
+      viewport.removeEventListener("touchend", onTouchEnd);
+      viewport.removeEventListener("touchcancel", onTouchEnd);
+      viewport.removeEventListener("focusin", onFocusIn);
+      viewport.removeEventListener("focusout", onFocusOut);
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measure);
+      clones.forEach((clone) => clone.remove());
       track.style.transform = "";
+      track.style.transition = "";
+      if (progress) progress.style.transform = "";
     };
   }, [pathname]);
 }
@@ -804,6 +936,95 @@ function useTimelineDaySwitch() {
   }, [pathname]);
 }
 
+function useDotIcons() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const icons = Array.from(document.querySelectorAll<HTMLElement>("[data-icon-generate]")).filter(
+      (element) => !element.closest(".cursor_wrap")
+    );
+    if (!icons.length) return;
+
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    const animators: DotIconAnimator[] = [];
+    const entryTimers: number[] = [];
+    const hoverCleanups: Array<() => void> = [];
+    const pendingIcons = new Set<HTMLElement>();
+    const scrollTargets = new Map<HTMLElement, { animator: DotIconAnimator; key: string }>();
+
+    let observer: IntersectionObserver | null = null;
+    if (!prefersReducedMotion && "IntersectionObserver" in window) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target as HTMLElement;
+            const item = scrollTargets.get(target);
+            if (!item) return;
+            pendingIcons.delete(target);
+            item.animator.play(item.key, { guardWhilePlaying: true });
+            observer?.unobserve(target);
+            scrollTargets.delete(target);
+          });
+        },
+        { threshold: 0.15 }
+      );
+    }
+
+    icons.forEach((iconEl) => {
+      const key = iconEl.dataset.iconGenerate ?? "";
+      if (!DOT_PATTERNS[key]) return;
+
+      const animator = new DotIconAnimator(iconEl, {
+        baseColor: DOT_CONFIG.colors.inlineBase,
+      });
+      animators.push(animator);
+
+      const isEntry = iconEl.matches('[data-enter="icon"]');
+      const isScroll = iconEl.hasAttribute("data-scroll-icon");
+
+      if (prefersReducedMotion) {
+        animator.setDirect(key);
+      } else if (isEntry) {
+        const delaySec = Number(iconEl.getAttribute("data-enter-delay") || 0);
+        const delayMs = Number.isFinite(delaySec) ? Math.max(0, delaySec * 1000) : 0;
+        pendingIcons.add(iconEl);
+        animator.clearToBase();
+        const timer = window.setTimeout(() => {
+          pendingIcons.delete(iconEl);
+          animator.play(key, { guardWhilePlaying: true });
+        }, delayMs);
+        entryTimers.push(timer);
+      } else if (isScroll && observer) {
+        pendingIcons.add(iconEl);
+        animator.clearToBase();
+        scrollTargets.set(iconEl, { animator, key });
+        observer.observe(iconEl);
+      } else {
+        animator.setDirect(key);
+      }
+
+      if (canHover) {
+        const onMouseEnter = () => {
+          if (pendingIcons.has(iconEl)) return;
+          animator.play(key, { guardWhilePlaying: true });
+        };
+        iconEl.addEventListener("mouseenter", onMouseEnter);
+        hoverCleanups.push(() => iconEl.removeEventListener("mouseenter", onMouseEnter));
+      }
+    });
+
+    return () => {
+      observer?.disconnect();
+      entryTimers.forEach((timer) => window.clearTimeout(timer));
+      hoverCleanups.forEach((cleanup) => cleanup());
+      animators.forEach((animator) => animator.stop());
+    };
+  }, [pathname]);
+}
+
 export function useSiteInteractions() {
   useLiveClock();
   useActiveNav();
@@ -814,6 +1035,8 @@ export function useSiteInteractions() {
   useHomeProjectSync();
   useTestimonialsSlider();
   useCursorBubble();
+  useDotIcons();
+  useAboutCursorTrail();
   useSocialModal();
   useFilters();
   useBackToTop();

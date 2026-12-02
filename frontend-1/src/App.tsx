@@ -43,6 +43,12 @@ function AppEffects() {
     scrollToTop();
   }, [pathname]);
 
+  useEffect(() => {
+    if (typeof document !== "undefined" && "fonts" in document) {
+      void document.fonts.load('400 16px "Digital Dismay"').catch(() => undefined);
+    }
+  }, []);
+
   return null;
 }
 

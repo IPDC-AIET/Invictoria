@@ -60,20 +60,18 @@ export const usePageTransition = () => useContext(PageTransitionContext);
 const ORANGE_COLOR = "#FF4500";
 const BLACK_COLOR = "#161716";
 
-const EASE = "power2.inOut";
+const COVER_EASE = "power3.inOut";
+const REVEAL_EASE = "power3.inOut";
 
-const ORANGE_IN_DURATION = 0.5;
-const BLACK_IN_OFFSET = 0.14;
-const BLACK_IN_DURATION = 0.5;
-/** Moment the black panel has swallowed the viewport — page change happens here. */
-const COVER_AT = BLACK_IN_OFFSET + BLACK_IN_DURATION; // 0.64s
+const ORANGE_IN_DURATION = 0.46;
+const BLACK_IN_OFFSET = 0.12;
+const BLACK_IN_DURATION = 0.46;
 
-const BLACK_OUT_DURATION = 0.44;
+const BLACK_OUT_DURATION = 0.46;
 const ORANGE_OUT_OFFSET = 0.1;
-const ORANGE_OUT_DURATION = 0.44;
-/** Moment the new page becomes visible — input is released here. */
-const UNBLOCK_AT = COVER_AT + ORANGE_OUT_OFFSET; // 0.74s
-const WIPE_DURATION = UNBLOCK_AT + ORANGE_OUT_DURATION; // 1.18s
+const ORANGE_OUT_DURATION = 0.46;
+const WIPE_DURATION =
+  BLACK_IN_OFFSET + BLACK_IN_DURATION + ORANGE_OUT_OFFSET + ORANGE_OUT_DURATION;
 
 const OFFSCREEN_LEFT = -100;
 const COVERING = 0;
@@ -107,6 +105,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
   const [isTransitioning, setIsTransitioning] = useState(false);
 
   const timelineRef = useRef<ReturnType<typeof gsap.timeline> | null>(null);
+  const revealRafRef = useRef<number | null>(null);
   const failsafeRef = useRef<number | null>(null);
   const busyRef = useRef(false);
   /** Did the "commit the route" callback run? Guards the finish() fallback. */
@@ -143,6 +142,13 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const clearRevealRaf = useCallback(() => {
+    if (revealRafRef.current !== null) {
+      window.cancelAnimationFrame(revealRafRef.current);
+      revealRafRef.current = null;
+    }
+  }, []);
+
   const clearFailsafe = useCallback(() => {
     if (failsafeRef.current !== null) {
       window.clearTimeout(failsafeRef.current);
@@ -157,6 +163,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
    */
   const finish = useCallback(() => {
     clearFailsafe();
+    clearRevealRaf();
 
     const timeline = timelineRef.current;
     timelineRef.current = null;
@@ -175,6 +182,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
         y: 0,
         xPercent: OFFSCREEN_LEFT,
         yPercent: 0,
+        force3D: true,
       });
     }
 
@@ -205,7 +213,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
     const pending = pendingRef.current;
     pendingRef.current = null;
     if (pending) startRef.current(pending.to, pending.options);
-  }, [clearFailsafe, navigate, setBlocking]);
+  }, [clearFailsafe, clearRevealRaf, navigate, setBlocking]);
 
   /**
    * STEP 3 — PAGE CHANGE. Runs at exactly `COVER_AT`, i.e. on the frame the
@@ -253,6 +261,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
       }
 
       clearFailsafe();
+      clearRevealRaf();
       timelineRef.current?.kill();
 
       busyRef.current = true;
@@ -275,55 +284,95 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
         y: 0,
         xPercent: OFFSCREEN_LEFT,
         yPercent: 0,
+        force3D: true,
       });
 
-      // STEP 2 — COVER. One timeline, one time origin: the two panels cannot
-      // drift apart or start/finish independently anymore.
-      const timeline = gsap.timeline({
-        // STEP 5 — COMPLETE. Firing when the *last* panel has left the
-        // viewport, so the overlay never disappears mid-animation.
-        onComplete: () => finishRef.current(),
+      // STEP 2 — COVER. Sweep both panels in to cover the viewport, then commit
+      // the route and wait 2 paint frames behind the opaque curtain so heavy
+      // destination mounts (like BlindHero + sticky cards on /timeline) finish
+      // layout, resize, and GPU layer prep before the reveal begins.
+      const coverTimeline = gsap.timeline({
+        onComplete: () => {
+          swapRoute(nextPath, options);
+          revealRafRef.current = window.requestAnimationFrame(() => {
+            if (!busyRef.current) {
+              revealRafRef.current = null;
+              return;
+            }
+            revealRafRef.current = window.requestAnimationFrame(() => {
+              revealRafRef.current = null;
+              if (!busyRef.current) return;
+
+              const revealTimeline = gsap.timeline({
+                onComplete: () => finishRef.current(),
+              });
+
+              revealTimeline.to(
+                black,
+                {
+                  xPercent: OFFSCREEN_RIGHT,
+                  duration: BLACK_OUT_DURATION,
+                  ease: REVEAL_EASE,
+                  force3D: true,
+                },
+                0
+              );
+              revealTimeline.to(
+                orange,
+                {
+                  xPercent: OFFSCREEN_RIGHT,
+                  duration: ORANGE_OUT_DURATION,
+                  ease: REVEAL_EASE,
+                  force3D: true,
+                },
+                ORANGE_OUT_OFFSET
+              );
+              revealTimeline.call(() => setBlocking(false), [], ORANGE_OUT_OFFSET);
+
+              timelineRef.current = revealTimeline;
+            });
+          });
+        },
       });
 
-      timeline.to(
+      coverTimeline.to(
         orange,
-        { xPercent: COVERING, duration: ORANGE_IN_DURATION, ease: EASE },
+        {
+          xPercent: COVERING,
+          duration: ORANGE_IN_DURATION,
+          ease: COVER_EASE,
+          force3D: true,
+        },
         0
       );
-      timeline.to(
+      coverTimeline.to(
         black,
-        { xPercent: COVERING, duration: BLACK_IN_DURATION, ease: EASE },
+        {
+          xPercent: COVERING,
+          duration: BLACK_IN_DURATION,
+          ease: COVER_EASE,
+          force3D: true,
+        },
         BLACK_IN_OFFSET
       );
 
-      // STEP 3 — PAGE CHANGE (see swapRoute).
-      timeline.call(() => swapRoute(nextPath, options), [], COVER_AT);
-
-      // STEP 4 — REVEAL. Starts on the very next tick after the route swap,
-      // with no hold, no rAF, no timer — the dark pause is gone.
-      timeline.to(
-        black,
-        { xPercent: OFFSCREEN_RIGHT, duration: BLACK_OUT_DURATION, ease: EASE },
-        COVER_AT
-      );
-      timeline.to(
-        orange,
-        { xPercent: OFFSCREEN_RIGHT, duration: ORANGE_OUT_DURATION, ease: EASE },
-        UNBLOCK_AT
-      );
-      timeline.call(() => setBlocking(false), [], UNBLOCK_AT);
-
-      timelineRef.current = timeline;
+      timelineRef.current = coverTimeline;
 
       failsafeRef.current = window.setTimeout(() => {
         failsafeRef.current = null;
         // GSAP timelines only stop forever if something killed them; this
         // unlocks the app in that case. A healthy (even background-tab
         // throttled) timeline reports `isActive()` and is left alone.
-        if (busyRef.current && !timeline.isActive()) finishRef.current();
+        if (
+          busyRef.current &&
+          !timelineRef.current?.isActive() &&
+          revealRafRef.current === null
+        ) {
+          finishRef.current();
+        }
       }, FAILSAFE_MS);
     },
-    [clearFailsafe, navigate, setBlocking, swapRoute]
+    [clearFailsafe, clearRevealRaf, navigate, setBlocking, swapRoute]
   );
 
   // Keep the refs pointing at the latest closures without re-creating them.
@@ -378,7 +427,13 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
       (panel): panel is HTMLDivElement => panel !== null
     );
     if (panels.length) {
-      gsap.set(panels, { x: 0, y: 0, xPercent: OFFSCREEN_LEFT, yPercent: 0 });
+      gsap.set(panels, {
+        x: 0,
+        y: 0,
+        xPercent: OFFSCREEN_LEFT,
+        yPercent: 0,
+        force3D: true,
+      });
     }
     setBlocking(false);
   }, [setBlocking]);
@@ -386,6 +441,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
   useEffect(
     () => () => {
       clearFailsafe();
+      clearRevealRaf();
       const timeline = timelineRef.current;
       timelineRef.current = null;
       if (timeline) timeline.kill();
@@ -397,7 +453,7 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
       fromUrlRef.current = null;
       unlockScroll();
     },
-    [clearFailsafe, setBlocking]
+    [clearFailsafe, clearRevealRaf, setBlocking]
   );
 
   return (
@@ -415,6 +471,8 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
           transform: "translate3d(-100%, 0, 0)",
           zIndex: 99998,
           backgroundColor: ORANGE_COLOR,
+          backfaceVisibility: "hidden",
+          contain: "strict",
         }}
       />
 
@@ -427,6 +485,8 @@ export function PageTransitionOverlay({ children }: { children: ReactNode }) {
           transform: "translate3d(-100%, 0, 0)",
           zIndex: 99999,
           backgroundColor: BLACK_COLOR,
+          backfaceVisibility: "hidden",
+          contain: "strict",
         }}
       />
     </PageTransitionContext.Provider>

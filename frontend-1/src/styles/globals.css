@@ -173,6 +173,27 @@ body {
   overflow: clip;
 }
 
+.cta_about_medias {
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.cta_about_medias img.cta_about_trail_img {
+  position: absolute;
+  width: clamp(135px, 11.5vw, 225px);
+  height: auto;
+  object-fit: cover;
+  border-radius: 0.25rem;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  box-shadow:
+    0 14px 30px rgba(22, 23, 22, 0.22),
+    0 3px 8px rgba(22, 23, 22, 0.12);
+}
+
 [data-bunny-lightbox-status="not-active"],
 [data-bunny-lightbox-status="not-active"] .bunny-lightbox__dark,
 [data-bunny-lightbox-status="not-active"] .bunny-lightbox__calc,

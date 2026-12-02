@@ -18,7 +18,9 @@
   overflow: hidden;
   user-select: none;
   transform-origin: center center;
-  transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity;
+  contain: layout style;
+  transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .zoomOutStage {
@@ -114,6 +116,8 @@
   align-items: center;
   user-select: none;
   transform-origin: center center;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
   transition: transform 1.2s cubic-bezier(0.25, 0.1, 0.25, 1),
               opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -141,6 +145,12 @@
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
   mask-position: center;
+  transform: translateZ(0);
+}
+
+.zoomOutStage .maskOrangeColor,
+.zoomOutStage .maskBlackColor {
+  filter: none;
 }
 
 .maskBaseColor {
@@ -162,7 +172,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  transition: clip-path 0.08s ease-out;
+  will-change: clip-path;
   pointer-events: none;
 }
 
@@ -219,7 +229,7 @@
   position: absolute;
   inset: 0;
   display: inline-flex;
-  transition: clip-path 0.08s ease-out;
+  will-change: clip-path;
   pointer-events: none;
 }
 
@@ -254,7 +264,7 @@
   position: absolute;
   inset: 0;
   display: inline-flex;
-  transition: clip-path 0.08s ease-out;
+  will-change: clip-path;
   pointer-events: none;
 }
 

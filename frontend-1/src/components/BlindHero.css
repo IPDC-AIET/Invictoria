@@ -23,6 +23,7 @@
   width: 100%;
   margin: clamp(22px, 3vw, 38px) 0 clamp(38px, 4.5vw, 64px);
   font-family: var(--blind-body);
+  contain: layout style;
 }
 
 /* ---------------------------------------------------------------- stage */
@@ -85,7 +86,6 @@
   top: calc(var(--slat-index) * -100%);
   width: 100%;
   height: calc(var(--blind-slats) * 100%);
-  will-change: transform;
 }
 
 /* Fixed hairlines that flash orange at the slat seams while turning. */
