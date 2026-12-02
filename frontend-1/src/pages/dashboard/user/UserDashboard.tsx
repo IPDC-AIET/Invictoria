@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   Award,
@@ -531,17 +532,34 @@ export default function UserDashboard() {
           {/* Participant Sub-Navigation Bar */}
           <div className="ud-subbar">
             <nav className="ud-nav" aria-label="Participant dashboard navigation">
-              {navTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => selectTab(tab.id)}
-                  className={`ud-nav__btn ${activeTab === tab.id ? "is-active" : ""}`}
-                >
-                  {activeTab === tab.id ? <span className="ud-dot" /> : null}
-                  <span>{tab.label}</span>
-                </button>
-              ))}
+              {navTabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => selectTab(tab.id)}
+                    className={`ud-nav__btn ${isActive ? "is-active" : ""}`}
+                  >
+                    {isActive ? (
+                      <motion.span
+                        layoutId="ud-nav-pill"
+                        aria-hidden="true"
+                        className="ud-nav__pill"
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 34,
+                        }}
+                      />
+                    ) : null}
+                    <span className="ud-nav__label">
+                      {isActive ? <span className="ud-dot" /> : null}
+                      <span>{tab.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </nav>
 
             <div className="ud-subbar__actions">

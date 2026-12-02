@@ -757,6 +757,53 @@ function useNavbarWaveButton() {
   }, [pathname]);
 }
 
+function useTimelineDaySwitch() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const switcher = document.querySelector<HTMLElement>("[data-timeline-switcher]");
+    const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-timeline-tab]"));
+    const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-timeline-panel]"));
+    const dateLabel = document.querySelector<HTMLElement>("[data-timeline-date-label]");
+    if (!switcher || !tabs.length || !panels.length) return;
+
+    const DAY_DATES: Record<string, string> = {
+      day1: "4TH DECEMBER 2026 (FRIDAY)",
+      day2: "5TH DECEMBER 2026 (SATURDAY)",
+    };
+
+    const setActiveDay = (day: string) => {
+      switcher.dataset.activeDay = day;
+      tabs.forEach((tab) => {
+        const isCurrent = tab.dataset.timelineTab === day;
+        tab.classList.toggle("is-active", isCurrent);
+        tab.setAttribute("aria-selected", isCurrent ? "true" : "false");
+      });
+      panels.forEach((panel) => {
+        panel.classList.toggle("is-active", panel.dataset.timelinePanel === day);
+      });
+      if (dateLabel && DAY_DATES[day]) {
+        dateLabel.textContent = DAY_DATES[day];
+      }
+    };
+
+    const handlers = tabs.map((tab) => {
+      const handler = () => {
+        const day = tab.dataset.timelineTab;
+        if (day) setActiveDay(day);
+      };
+      tab.addEventListener("click", handler);
+      return { tab, handler };
+    });
+
+    setActiveDay(switcher.dataset.activeDay || "day1");
+
+    return () => {
+      handlers.forEach(({ tab, handler }) => tab.removeEventListener("click", handler));
+    };
+  }, [pathname]);
+}
+
 export function useSiteInteractions() {
   useLiveClock();
   useActiveNav();
@@ -771,5 +818,6 @@ export function useSiteInteractions() {
   useFilters();
   useBackToTop();
   useNavbarWaveButton();
+  useTimelineDaySwitch();
   useInternalLinks();
 }

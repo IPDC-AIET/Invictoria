@@ -494,6 +494,13 @@ body[data-social-status="is-open"] {
   cursor: pointer;
 }
 
+.dashboard-root button.text-white,
+.dashboard-root a.text-white,
+.dashboard-root button.hover\:text-white:hover,
+.dashboard-root a.hover\:text-white:hover {
+  color: #ffffff;
+}
+
 /* Navbar wave toggle button */
 .navbar_bg {
   z-index: 0;

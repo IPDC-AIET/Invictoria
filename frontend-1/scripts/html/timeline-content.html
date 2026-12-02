@@ -51,16 +51,108 @@
     }
 
     .timeline_day_section {
-      margin-bottom: 90px;
+      display: none;
+      margin-bottom: 50px;
+      animation: timelinePanelFade 0.35s cubic-bezier(0.625, 0.05, 0, 1);
     }
 
-    .timeline_day_header {
+    .timeline_day_section.is-active {
+      display: block;
+    }
+
+    @keyframes timelinePanelFade {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .timeline_day_switcher_wrap {
       display: flex;
-      align-items: baseline;
-      gap: 18px;
-      border-bottom: 2.5px solid #161716;
-      padding-bottom: 16px;
-      margin-bottom: 40px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 36px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #cccccc;
+    }
+
+    .timeline_day_switcher {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background-color: #eae9e5;
+      border: 1px solid #cccccc;
+      border-radius: 9999px;
+      padding: 4px;
+      width: min(100%, 440px);
+    }
+
+    .timeline_day_thumb {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      height: calc(100% - 8px);
+      background-color: #161716;
+      border-radius: 9999px;
+      transition: transform 0.45s cubic-bezier(0.625, 0.05, 0, 1);
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .timeline_day_switcher[data-active-day="day2"] .timeline_day_thumb {
+      transform: translateX(100%);
+    }
+
+    .timeline_day_tab {
+      position: relative;
+      z-index: 1;
+      border: none;
+      background: transparent;
+      padding: 12px 18px;
+      border-radius: 9999px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #161716;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: color 0.35s cubic-bezier(0.625, 0.05, 0, 1);
+    }
+
+    .timeline_day_tab.is-active {
+      color: #fefcf6;
+    }
+
+    .timeline_day_dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background-color: #ff4500;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .timeline_day_tab.is-active .timeline_day_dot {
+      opacity: 1;
+    }
+
+    .timeline_day_date_label {
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: #817f79;
+      text-transform: uppercase;
     }
 
     /* Stacking Layer Animation Cards Deck */
@@ -264,16 +356,24 @@
   <!-- Timeline Cards Section (Wide Container with Layer Animation) -->
   <section class="timeline_container">
 
-    <!-- DAY 1 -->
-    <div class="timeline_day_section">
-      <div class="timeline_day_header">
-        <h2 style="font-size: clamp(2.2rem, 4vw, 3.2rem); font-weight: 800; letter-spacing: -0.03em; color: #161716; margin: 0;">
-          Day 1
-        </h2>
-        <span style="font-family: monospace; font-size: clamp(1.05rem, 1.35vw, 1.3rem); color: #ff4500; font-weight: 700;">
-          — 4th November 2026 (Friday)
-        </span>
+    <!-- Day 1 / Day 2 Sliding Switcher -->
+    <div class="timeline_day_switcher_wrap">
+      <div class="timeline_day_switcher" data-timeline-switcher="" data-active-day="day1" role="tablist" aria-label="Schedule day">
+        <span aria-hidden="true" class="timeline_day_thumb"></span>
+        <button type="button" role="tab" aria-selected="true" class="timeline_day_tab is-active" data-timeline-tab="day1">
+          <span aria-hidden="true" class="timeline_day_dot"></span>
+          <span>Day 1</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="timeline_day_tab" data-timeline-tab="day2">
+          <span aria-hidden="true" class="timeline_day_dot"></span>
+          <span>Day 2</span>
+        </button>
       </div>
+      <span class="timeline_day_date_label" data-timeline-date-label="">4TH DECEMBER 2026 (FRIDAY)</span>
+    </div>
+
+    <!-- DAY 1 -->
+    <div class="timeline_day_section is-active" data-timeline-panel="day1">
 
       <!-- Schedule Items: Sticky Stacking Layer Cards Deck -->
       <div class="timeline_day_cards">
@@ -392,15 +492,7 @@
     </div>
 
     <!-- DAY 2 -->
-    <div class="timeline_day_section" style="margin-bottom: 50px;">
-      <div class="timeline_day_header">
-        <h2 style="font-size: clamp(2.2rem, 4vw, 3.2rem); font-weight: 800; letter-spacing: -0.03em; color: #161716; margin: 0;">
-          Day 2
-        </h2>
-        <span style="font-family: monospace; font-size: clamp(1.05rem, 1.35vw, 1.3rem); color: #ff4500; font-weight: 700;">
-          — 5th November 2026 (Saturday)
-        </span>
-      </div>
+    <div class="timeline_day_section" data-timeline-panel="day2">
 
       <!-- Day 2 Cards: Sticky Stacking Layer Cards Deck -->
       <div class="timeline_day_cards">

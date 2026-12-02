@@ -40,6 +40,7 @@
 }
 
 .ud-nav__btn {
+  position: relative;
   border: none;
   background: transparent;
   color: #161716;
@@ -61,8 +62,29 @@
 }
 
 .ud-nav__btn.is-active {
-  background-color: #131313;
+  background: transparent;
   color: #fefcf6;
+}
+
+.ud-nav__btn.is-active:hover {
+  background: transparent;
+}
+
+.ud-nav__pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background-color: #131313;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.ud-nav__label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .ud-subbar__actions {
