@@ -454,11 +454,25 @@ class AdminUserDetailView(APIView):
                     "role": target_user.role,
                 },
             )
-            # The production database is owned outside Django and does not have
-            # Django's ``django_admin_log`` table. The default collector follows
-            # ``LogEntry.user`` and crashes on that missing table, so delete the
-            # row directly. Database FKs still enforce the same protections we
-            # checked above and cascade/set-null the remaining relations.
+            from django.db import connection
+
+            existing_tables = set(connection.introspection.table_names())
+            if "token_blacklist_outstandingtoken" in existing_tables:
+                from rest_framework_simplejwt.token_blacklist.models import (
+                    BlacklistedToken,
+                    OutstandingToken,
+                )
+
+                BlacklistedToken.objects.filter(token__user_id=target_user.pk).delete()
+                OutstandingToken.objects.filter(user_id=target_user.pk).delete()
+            if "django_admin_log" in existing_tables:
+                from django.contrib.admin.models import LogEntry
+
+                LogEntry.objects.filter(user_id=target_user.pk).delete()
+
+            # The production database is owned outside Django and may not have
+            # every Django contrib table in all environments. Clean up any
+            # present JWT/admin-log FK rows above, then delete the row directly.
             deleted_count = User.objects.filter(pk=target_user.pk)._raw_delete(
                 using=target_user._state.db or "default"
             )
