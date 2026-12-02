@@ -269,6 +269,14 @@ export default function EventRegisterPage() {
             cache: "no-store",
           });
           if (res.status === 401) {
+            // authFetch already tried to refresh once. If the session is still
+            // present, the refresh failed for a transient reason (for example
+            // the backend was cold-starting), so keep retrying instead of
+            // falsely telling the participant their session expired. A
+            // genuinely rejected refresh token clears the session above.
+            if (getAuthSession()) {
+              throw new Error("Transient authentication failure; retrying.");
+            }
             if (active) setSessionExpired(true);
             return null;
           }

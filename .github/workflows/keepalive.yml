@@ -40,8 +40,8 @@ jobs:
           # Retry a few times so a service that is already waking has time to
           # answer instead of failing this run.
           curl --silent --show-error --fail \
-            --max-time 90 \
-            --retry 3 \
+            --max-time 60 \
+            --retry 2 \
             --retry-delay 10 \
             --retry-all-errors \
             "https://invictoria-api.onrender.com/health"
