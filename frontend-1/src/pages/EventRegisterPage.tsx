@@ -37,6 +37,7 @@ import {
   type PaymentConfigInfo,
   type TeamPaymentRecord,
 } from "@/utils/teamPayment";
+import { timeoutSignal } from "@/utils/fetchTimeout";
 import { isValidEmail } from "@/utils/validation";
 import "./EventRegisterPage.css";
 
@@ -61,6 +62,12 @@ const EVENT_OPTIONS: EventOption[] = [
 ];
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+// Render's free tier can take up to a minute to wake from sleep. Keep
+// retrying for longer than one request timeout so a cold start does not leave
+// the page stuck on "status unavailable".
+const STATUS_CHECK_REQUEST_TIMEOUT_MS = 20000;
+const STATUS_CHECK_TOTAL_BUDGET_MS = 90000;
+const STATUS_CHECK_RETRY_DELAY_MS = 3000;
 
 export default function EventRegisterPage() {
   const { transitionTo } = usePageTransition();
@@ -254,10 +261,11 @@ export default function EventRegisterPage() {
     // than the previous 8s timeout, which used to strand the page on
     // "status could not be confirmed" until the participant reloaded.
     const fetchEvents = async (): Promise<unknown> => {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      const deadline = Date.now() + STATUS_CHECK_TOTAL_BUDGET_MS;
+      while (active && Date.now() < deadline) {
         try {
           const res = await authFetch("/api/v1/events", {
-            signal: AbortSignal.timeout(15000),
+            signal: timeoutSignal(STATUS_CHECK_REQUEST_TIMEOUT_MS),
             cache: "no-store",
           });
           if (res.status === 401) {
@@ -270,11 +278,10 @@ export default function EventRegisterPage() {
           if (active) setSessionExpired(false);
           return await res.json().catch(() => null);
         } catch {
-          if (attempt === 0 && active) {
-            await sleep(1200);
-            continue;
-          }
-          return null;
+          if (!active) return null;
+          const remaining = deadline - Date.now();
+          if (remaining <= STATUS_CHECK_RETRY_DELAY_MS) return null;
+          await sleep(Math.min(STATUS_CHECK_RETRY_DELAY_MS, remaining));
         }
       }
       return null;
@@ -823,7 +830,7 @@ export default function EventRegisterPage() {
                       </span>
                       <p style={{ margin: "6px 0 0", fontSize: 14 }}>
                         {isCheckingRegistration
-                          ? "Contacting the server to confirm that registration is open."
+                          ? "Waking the server and confirming that registration is open. This can take up to a minute on the free tier — you can keep filling the form while we check."
                           : "We could not confirm the registration window with the server. You can keep filling the form — the server verifies your slot when you submit."}
                       </p>
                       {!isCheckingRegistration ? (

@@ -1,3 +1,5 @@
+import { timeoutSignal } from "@/utils/fetchTimeout";
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -176,7 +178,7 @@ export async function logoutSession(): Promise<void> {
           "Content-Type": "application/json",
           ...(session.access ? { Authorization: `Bearer ${session.access}` } : {}),
         },
-        signal: AbortSignal.timeout(4000),
+        signal: timeoutSignal(4000),
         body: JSON.stringify({ refresh: session.refresh }),
       });
     } catch {
@@ -245,7 +247,7 @@ async function postAuthJson(path: string, body: Record<string, unknown>): Promis
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(8000),
+    signal: timeoutSignal(8000),
     body: JSON.stringify(body),
   });
 
@@ -423,7 +425,7 @@ export async function updateAccountProfile(
       "Content-Type": "application/json",
       Authorization: `Bearer ${session.access}`,
     },
-    signal: AbortSignal.timeout(8000),
+    signal: timeoutSignal(8000),
     body: JSON.stringify({
       full_name: fullName,
       usn,

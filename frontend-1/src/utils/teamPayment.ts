@@ -1,4 +1,5 @@
 import { authFetch, getAuthSession } from "@/utils/auth";
+import { timeoutSignal } from "@/utils/fetchTimeout";
 
 export interface TeamPaymentRecord {
   eventId?: string;
@@ -208,7 +209,7 @@ export async function fetchPaymentConfig(
 
   try {
     const response = await authFetch(`/api/v1/payments/qr?payment_type=${paymentType}`, {
-      signal: AbortSignal.timeout(8000),
+      signal: timeoutSignal(8000),
     });
     if (!response.ok) return fallback;
 
@@ -265,7 +266,7 @@ async function tryBackendTeamAndPayment(params: {
     // The free-tier backend can take ~60s to wake up. Registration is a
     // deliberate user action with a visible spinner, so wait longer than the
     // old 8s that used to fail while Gunicorn was still starting.
-    signal: AbortSignal.timeout(75000),
+    signal: timeoutSignal(75000),
     body: JSON.stringify({
       ...(params.eventId ? { event_id: params.eventId } : {}),
       name: params.teamName.trim(),
@@ -292,7 +293,7 @@ async function tryBackendTeamAndPayment(params: {
   const proofRes = await authFetch("/api/v1/payments/submit-proof", {
     method: "POST",
     body: formData,
-    signal: AbortSignal.timeout(75000),
+    signal: timeoutSignal(75000),
   });
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);
@@ -387,10 +388,10 @@ export async function fetchLiveRegistrationState(): Promise<LiveRegistrationStat
   try {
     const [teamRes, payRes] = await Promise.all([
       authFetch("/api/v1/teams/me", {
-        signal: AbortSignal.timeout(8000),
+        signal: timeoutSignal(8000),
       }),
       authFetch("/api/v1/payments/me", {
-        signal: AbortSignal.timeout(8000),
+        signal: timeoutSignal(8000),
       }),
     ]);
 
@@ -453,7 +454,7 @@ export async function submitJoinRequestByName(
     const response = await authFetch("/api/v1/teams/join-requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(30000),
+      signal: timeoutSignal(30000),
       body: JSON.stringify({
         team_name: normalized,
         ...(eventId ? { event_id: eventId } : {}),
@@ -526,7 +527,7 @@ export async function fetchMyJoinRequests(): Promise<JoinRequestItem[]> {
   if (session.access) {
     try {
       const response = await authFetch("/api/v1/teams/join-requests/mine", {
-        signal: AbortSignal.timeout(8000),
+        signal: timeoutSignal(8000),
       });
       if (!response.ok) return [];
       const payload = unwrapEnvelopeData<JoinRequestItem[] | { results?: JoinRequestItem[] }>(
@@ -555,7 +556,7 @@ export async function fetchTeamJoinRequests(
   if (session.access && teamId) {
     try {
       const response = await authFetch(`/api/v1/teams/${teamId}/join-requests/list`, {
-        signal: AbortSignal.timeout(8000),
+        signal: timeoutSignal(8000),
       });
       if (!response.ok) return [];
       const payload = unwrapEnvelopeData<JoinRequestItem[] | { results?: JoinRequestItem[] }>(
@@ -586,7 +587,7 @@ export async function reviewTeamJoinRequest(
     const response = await authFetch(`/api/v1/teams/join-requests/${requestId}/review`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(8000),
+      signal: timeoutSignal(8000),
       body: JSON.stringify(
         status === "REJECTED"
           ? { status, rejection_reason: rejectionReason }
@@ -695,7 +696,7 @@ export async function submitJoinerPaymentProof(params: {
   const proofRes = await authFetch("/api/v1/payments/submit-proof", {
     method: "POST",
     body: formData,
-    signal: AbortSignal.timeout(75000),
+    signal: timeoutSignal(75000),
   });
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);

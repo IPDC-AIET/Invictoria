@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import EventSchedulePanel from "@/components/EventSchedulePanel";
+import { timeoutSignal } from "@/utils/fetchTimeout";
 import { HomeFooter } from "@/components/HomeFooter";
 import { HomeNavbar } from "@/components/HomeNavbar";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
@@ -159,7 +160,7 @@ async function fetchApiJson<T>(url: string, access: string): Promise<T | null> {
   try {
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${access}` },
-      signal: AbortSignal.timeout(4000),
+      signal: timeoutSignal(4000),
     });
     if (!res.ok) return null;
     const payload = await res.json().catch(() => null);
