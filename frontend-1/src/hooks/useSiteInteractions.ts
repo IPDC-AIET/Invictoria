@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAboutCursorTrail } from "@/hooks/useAboutCursorTrail";
+import { useBunnyLightbox } from "@/hooks/useBunnyLightbox";
 import { useCursorBubble } from "@/hooks/useCursorBubble";
 import { useNavAnimations } from "@/hooks/useNavAnimations";
 import { scrollToTop } from "@/utils/scroll";
