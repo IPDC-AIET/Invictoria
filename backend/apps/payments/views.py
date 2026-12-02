@@ -31,6 +31,7 @@ from .serializers import (
     TicketSerializer,
 )
 from .services import (
+    UTR_ONLY_PROOF_PATH,
     PaymentStateError,
     approve_payment,
     current_event,
@@ -208,7 +209,7 @@ class SubmitProofView(APIView):
         try:
             payment = submit_proof(
                 request.user,
-                serializer.validated_data["proof_image"],
+                serializer.validated_data.get("proof_image"),
                 serializer.validated_data.get("payment_reference"),
             )
         except PaymentStateError as exc:
@@ -290,7 +291,7 @@ class MyPaymentProofView(APIView):
         )
         if not allowed:
             raise PermissionDenied("You may not view this payment proof.")
-        if not payment.proof_path:
+        if not payment.proof_path or payment.proof_path == UTR_ONLY_PROOF_PATH:
             raise NotFound("No proof was submitted for this payment.")
         return file_response_for(
             payment.proof_path,
@@ -374,7 +375,7 @@ class AdminPaymentProofView(APIView):
     )
     def get(self, request, pk):
         payment = get_object_or_404(MemberPayment, pk=pk)
-        if not payment.proof_path:
+        if not payment.proof_path or payment.proof_path == UTR_ONLY_PROOF_PATH:
             raise NotFound("No proof was submitted for this payment.")
         return file_response_for(
             payment.proof_path,

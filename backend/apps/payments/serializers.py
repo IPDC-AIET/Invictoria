@@ -8,6 +8,7 @@ from PIL import Image
 from rest_framework import serializers
 
 from .models import MemberPayment, PaymentConfig
+from .services import UTR_ONLY_PROOF_PATH
 
 
 class PaymentConfigSerializer(serializers.ModelSerializer):
@@ -83,7 +84,7 @@ class MemberPaymentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_proof_url(self, obj) -> Optional[str]:
-        if not obj.proof_path:
+        if not obj.proof_path or obj.proof_path == UTR_ONLY_PROOF_PATH:
             return None
         request = self.context.get("request")
         path = reverse("admin-payment-proof", args=[obj.pk])
@@ -184,13 +185,24 @@ def validate_uploaded_image(uploaded):
 
 
 class SubmitProofSerializer(serializers.Serializer):
-    proof_image = serializers.ImageField(required=True)
+    proof_image = serializers.ImageField(required=False, allow_null=True)
     payment_reference = serializers.CharField(
         required=False, allow_blank=True, max_length=120
     )
 
     def validate_proof_image(self, uploaded):
+        if uploaded is None:
+            return None
         return validate_uploaded_image(uploaded)
+
+    def validate(self, attrs):
+        proof_image = attrs.get("proof_image")
+        payment_reference = (attrs.get("payment_reference") or "").strip()
+        if not proof_image and not payment_reference:
+            raise serializers.ValidationError(
+                {"payment_reference": "Enter a UPI / transaction reference (UTR)."}
+            )
+        return attrs
 
 
 class PaymentConfigQrUploadSerializer(serializers.Serializer):

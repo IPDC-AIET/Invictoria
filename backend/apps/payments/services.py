@@ -274,8 +274,11 @@ def _copy_pair_proof_to_members(row, config):
         )
 
 
+UTR_ONLY_PROOF_PATH = "utr-only"
+
+
 @transaction.atomic
-def submit_proof(user, uploaded_file, payment_reference=None):
+def submit_proof(user, uploaded_file=None, payment_reference=None):
     state = get_user_payment_state(user)
     team = state["team"]
     if team is None:
@@ -298,14 +301,35 @@ def submit_proof(user, uploaded_file, payment_reference=None):
     ):
         raise PermissionDenied("The team leader must upload the pair payment proof.")
 
+    cleaned_reference = (payment_reference or "").strip() or None
+    if uploaded_file is None and not cleaned_reference:
+        raise ValidationError(
+            {"payment_reference": "Enter a UPI / transaction reference (UTR)."}
+        )
+    if (
+        cleaned_reference
+        and row.payment_type != PaymentConfig.PaymentType.JOINER
+        and MemberPayment.objects.filter(payment_reference__iexact=cleaned_reference)
+        .exclude(payment_type=PaymentConfig.PaymentType.JOINER)
+        .exclude(pk=row.pk)
+        .exists()
+    ):
+        raise Conflict("This UPI / transaction reference (UTR) has already been submitted.")
+
     config = get_payment_config(team.event, row.payment_type)
-    proof_path = store_proof(uploaded_file, user.pk)
+    # Persist a non-empty sentinel when participants submit UTR-only without an
+    # image so DB payment invariants remain satisfied without changing schema.
+    proof_path = (
+        store_proof(uploaded_file, user.pk)
+        if uploaded_file is not None
+        else UTR_ONLY_PROOF_PATH
+    )
 
     row.status = MemberPayment.Status.SUBMITTED
     row.proof_path = proof_path
     row.proof_amount_paise = config.amount_paise
     row.proof_owner = user
-    row.payment_reference = (payment_reference or "").strip() or None
+    row.payment_reference = cleaned_reference
     row.submitted_at = timezone.now()
     row.reviewed_at = None
     row.reviewed_by_admin = None

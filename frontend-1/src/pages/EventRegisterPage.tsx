@@ -12,7 +12,6 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
-  Upload,
   UserPlus,
 } from "lucide-react";
 import { HomeFooter } from "@/components/HomeFooter";
@@ -61,7 +60,6 @@ const EVENT_OPTIONS: EventOption[] = [
   },
 ];
 
-const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 // Render's free tier can take up to a minute to wake from sleep. Keep
 // retrying for longer than one request timeout so a cold start does not leave
 // the page stuck on "status unavailable".
@@ -101,8 +99,6 @@ export default function EventRegisterPage() {
   const [isRefreshingJoinState, setIsRefreshingJoinState] = useState(false);
 
   const [paymentReference, setPaymentReference] = useState("");
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofPreview, setProofPreview] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfigInfo | null>(() =>
     getFallbackPaymentConfig(teamSize)
@@ -472,29 +468,6 @@ export default function EventRegisterPage() {
     setStatusCheckNonce((nonce) => nonce + 1);
   };
 
-  const handleProofChange = (file: File | null) => {
-    setFormError("");
-    if (!file) {
-      setProofFile(null);
-      setProofPreview(null);
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      setFormError("Please upload a valid image file (PNG, JPG, WEBP).");
-      return;
-    }
-    if (file.size > MAX_PROOF_BYTES) {
-      setFormError("Screenshot size must be under 5 MB.");
-      return;
-    }
-    setProofFile(file);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setProofPreview(typeof reader.result === "string" ? reader.result : null);
-    };
-    reader.readAsDataURL(file);
-  };
-
   const handleStepOneSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sessionExpired || registrationOpen === false) {
@@ -537,10 +510,6 @@ export default function EventRegisterPage() {
       );
       return;
     }
-    if (!proofFile) {
-      setFormError("Please upload your payment proof screenshot to register.");
-      return;
-    }
     if (sessionExpired || registrationOpen === false) {
       setFormError(registrationBlockedMessage);
       return;
@@ -567,7 +536,6 @@ export default function EventRegisterPage() {
           teammateEmail: user.email,
           teammateUsn: user.usn ?? "",
           paymentReference: cleanedRef,
-          proofFile,
           config: activePaymentConfig,
         });
         setAcceptedTeamToPay(null);
@@ -584,7 +552,6 @@ export default function EventRegisterPage() {
           teammateEmail,
           teammateUsn,
           paymentReference: cleanedRef,
-          proofFile,
           config: activePaymentConfig,
         });
         setRegisteredTeam(saved);
@@ -622,7 +589,8 @@ export default function EventRegisterPage() {
             Lock your squad slot for Invictoria.{" "}
             <span className="er-lead__muted">
               Select your competition track, enter your 1–2 member roster, scan the
-              official UPI QR, and upload payment proof for admin verification.
+              official UPI QR, and enter your UPI transaction reference (UTR) for
+              admin verification.
             </span>
           </p>
         </section>
@@ -928,7 +896,7 @@ export default function EventRegisterPage() {
                     {!(acceptedTeamToPay || (registrationMode === "create" && step === 2)) ? (
                       <Lock className="h-3.5 w-3.5" />
                     ) : null}
-                    <span>2. QR Payment &amp; Proof</span>
+                    <span>2. QR Payment &amp; UTR</span>
                   </span>
                 </div>
 
@@ -1276,7 +1244,7 @@ export default function EventRegisterPage() {
                         <ArrowRight className="h-4 w-4" />
                       </button>
                       <span className="er-mono-label">
-                        Slot locks after proof upload
+                        Slot locks after payment submission
                       </span>
                     </div>
                   </form>
@@ -1402,7 +1370,7 @@ export default function EventRegisterPage() {
                       </div>
                     </div>
 
-                    {/* Right: UTR Reference + Screenshot Upload */}
+                    {/* Right: UTR Reference */}
                     <div className="er-form">
                       <div className="er-field">
                         <label htmlFor="er-utr-ref" className="er-label">
@@ -1420,45 +1388,17 @@ export default function EventRegisterPage() {
                           }}
                           className="er-input"
                         />
-                      </div>
-
-                      <div className="er-field">
-                        <span className="er-label">Payment Proof Screenshot</span>
-                        <label className="er-upload-zone">
-                          <span className="flex items-center gap-2 truncate text-sm font-semibold">
-                            <Upload className="h-4 w-4 shrink-0 text-[#ff4500]" />
-                            <span className="truncate">
-                              {proofFile
-                                ? proofFile.name
-                                : "Upload PNG, JPG or WEBP (max 5 MB)"}
-                            </span>
-                          </span>
-                          <span className="er-tag-pill">Browse</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) =>
-                              handleProofChange(e.target.files?.[0] ?? null)
-                            }
-                            className="hidden"
-                          />
-                        </label>
-
-                        {proofPreview ? (
-                          <img
-                            src={proofPreview}
-                            alt="Selected payment proof preview"
-                            style={{
-                              marginTop: 8,
-                              maxHeight: 150,
-                              width: "100%",
-                              objectFit: "contain",
-                              borderRadius: 4,
-                              backgroundColor: "#fefcf6",
-                              border: "1px solid #cccccc",
-                            }}
-                          />
-                        ) : null}
+                        <p
+                          style={{
+                            margin: "6px 0 0",
+                            fontSize: 12.5,
+                            color: "#5f5d58",
+                          }}
+                        >
+                          Enter the UPI Transaction ID / UTR shown in your payment app
+                          after paying {activeAmountLabel}. No screenshot upload
+                          required.
+                        </p>
                       </div>
 
                       {formError ? (
@@ -1601,8 +1541,8 @@ export default function EventRegisterPage() {
               <li>
                 <span className="er-dot" style={{ marginTop: 6 }} />
                 <span>
-                  Static UPI QR only — upload your payment screenshot for admin
-                  verification.
+                  Static UPI QR only — enter your UPI transaction reference (UTR)
+                  for admin verification.
                 </span>
               </li>
               <li>

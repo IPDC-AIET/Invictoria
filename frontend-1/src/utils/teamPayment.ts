@@ -17,7 +17,7 @@ export interface TeamPaymentRecord {
   payeeName: string;
   payeeUpiId: string;
   paymentReference: string;
-  proofFileName: string;
+  proofFileName?: string;
   proofPreviewUrl?: string;
   paymentStatus: "PAID_VERIFIED" | "SUBMITTED";
   registeredAt: string;
@@ -258,6 +258,46 @@ export async function fetchPaymentConfig(
   }
 }
 
+async function readOptionalProofPreview(
+  proofFile?: File | null
+): Promise<string | undefined> {
+  if (!proofFile) return undefined;
+  return new Promise<string | undefined>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? reader.result : undefined);
+    reader.onerror = () => resolve(undefined);
+    reader.readAsDataURL(proofFile);
+  });
+}
+
+async function submitPaymentProofForm(
+  paymentReference: string,
+  proofFile?: File | null
+): Promise<void> {
+  const formData = new FormData();
+  if (proofFile) {
+    formData.append("proof_image", proofFile);
+  }
+  formData.append("payment_reference", paymentReference);
+
+  const proofRes = await authFetch("/api/v1/payments/submit-proof", {
+    method: "POST",
+    body: formData,
+    signal: timeoutSignal(75000),
+  });
+  if (!proofRes.ok) {
+    const payload = await proofRes.json().catch(() => null);
+    throw new Error(
+      extractApiErrorMessage(
+        payload,
+        "Could not submit payment proof. Please try again.",
+        proofRes.status
+      )
+    );
+  }
+}
+
 async function tryBackendTeamAndPayment(params: {
   access: string;
   eventId?: string;
@@ -266,7 +306,7 @@ async function tryBackendTeamAndPayment(params: {
   teamSize: 1 | 2;
   teammateEmail: string;
   paymentReference: string;
-  proofFile: File;
+  proofFile?: File | null;
 }): Promise<boolean> {
   // Send the event id when page bootstrap managed to fetch it. Otherwise omit
   // it entirely: the backend resolves the active event itself, so a cold-start
@@ -312,25 +352,7 @@ async function tryBackendTeamAndPayment(params: {
     }
   }
 
-  const formData = new FormData();
-  formData.append("proof_image", params.proofFile);
-  formData.append("payment_reference", params.paymentReference);
-
-  const proofRes = await authFetch("/api/v1/payments/submit-proof", {
-    method: "POST",
-    body: formData,
-    signal: timeoutSignal(75000),
-  });
-  if (!proofRes.ok) {
-    const payload = await proofRes.json().catch(() => null);
-    throw new Error(
-      extractApiErrorMessage(
-        payload,
-        "Could not submit payment proof. Please try again.",
-        proofRes.status
-      )
-    );
-  }
+  await submitPaymentProofForm(params.paymentReference, params.proofFile);
   return true;
 }
 
@@ -345,7 +367,7 @@ export async function submitPaymentAndRegisterTeam(params: {
   teammateEmail: string;
   teammateUsn: string;
   paymentReference: string;
-  proofFile: File;
+  proofFile?: File | null;
   config: PaymentConfigInfo;
 }): Promise<TeamPaymentRecord> {
   const session = getAuthSession();
@@ -357,13 +379,7 @@ export async function submitPaymentAndRegisterTeam(params: {
     );
   }
 
-  const proofPreviewUrl = await new Promise<string | undefined>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve(typeof reader.result === "string" ? reader.result : undefined);
-    reader.onerror = () => resolve(undefined);
-    reader.readAsDataURL(params.proofFile);
-  });
+  const proofPreviewUrl = await readOptionalProofPreview(params.proofFile);
 
   await tryBackendTeamAndPayment({
     access: session.access,
@@ -389,7 +405,7 @@ export async function submitPaymentAndRegisterTeam(params: {
     payeeName: params.config.payeeName,
     payeeUpiId: params.config.payeeUpiId,
     paymentReference: normalizedRef,
-    proofFileName: params.proofFile.name,
+    proofFileName: params.proofFile?.name,
     proofPreviewUrl,
     paymentStatus: "SUBMITTED",
     registeredAt: new Date().toLocaleDateString("en-US", {
@@ -696,7 +712,7 @@ export async function submitJoinerPaymentProof(params: {
   teammateEmail: string;
   teammateUsn: string;
   paymentReference: string;
-  proofFile: File;
+  proofFile?: File | null;
   config: PaymentConfigInfo;
 }): Promise<TeamPaymentRecord> {
   const session = getAuthSession();
@@ -708,33 +724,8 @@ export async function submitJoinerPaymentProof(params: {
     );
   }
 
-  const proofPreviewUrl = await new Promise<string | undefined>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve(typeof reader.result === "string" ? reader.result : undefined);
-    reader.onerror = () => resolve(undefined);
-    reader.readAsDataURL(params.proofFile);
-  });
-
-  const formData = new FormData();
-  formData.append("proof_image", params.proofFile);
-  formData.append("payment_reference", normalizedRef);
-
-  const proofRes = await authFetch("/api/v1/payments/submit-proof", {
-    method: "POST",
-    body: formData,
-    signal: timeoutSignal(75000),
-  });
-  if (!proofRes.ok) {
-    const payload = await proofRes.json().catch(() => null);
-    throw new Error(
-      extractApiErrorMessage(
-        payload,
-        "Could not submit payment proof. Please try again.",
-        proofRes.status
-      )
-    );
-  }
+  const proofPreviewUrl = await readOptionalProofPreview(params.proofFile);
+  await submitPaymentProofForm(normalizedRef, params.proofFile);
 
   const record: TeamPaymentRecord = {
     eventId: params.eventId,
@@ -752,7 +743,7 @@ export async function submitJoinerPaymentProof(params: {
     payeeName: params.config.payeeName,
     payeeUpiId: params.config.payeeUpiId,
     paymentReference: normalizedRef,
-    proofFileName: params.proofFile.name,
+    proofFileName: params.proofFile?.name,
     proofPreviewUrl,
     paymentStatus: "SUBMITTED",
     registeredAt: new Date().toLocaleDateString("en-US", {

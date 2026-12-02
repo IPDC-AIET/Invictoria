@@ -143,6 +143,99 @@ def test_webp_proof_upload_is_accepted():
     assert response.status_code == 201
 
 
+def test_utr_only_solo_submission_without_screenshot_works():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    payment = make_payment(event, team, leader)
+
+    response = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"payment_reference": "NEF753CBB74217A4296B81F4E17370C65A1"},
+        format="multipart",
+    )
+
+    assert response.status_code == 201
+    assert data(response)["status"] == MemberPayment.Status.SUBMITTED
+    assert data(response)["proof_url"] is None
+    assert data(response)["payment_reference"] == "NEF753CBB74217A4296B81F4E17370C65A1"
+    payment.refresh_from_db()
+    assert payment.status == MemberPayment.Status.SUBMITTED
+    assert payment.payment_reference == "NEF753CBB74217A4296B81F4E17370C65A1"
+
+    proof_download = as_user(make_admin()).get(f"/api/v1/admin/payments/{payment.pk}/proof")
+    assert proof_download.status_code == 404
+
+
+def test_utr_only_pair_submission_verifies_both_members_on_approval():
+    event, team, leader, member, leader_row, member_row = pair_team_with_rows()
+
+    submit = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"payment_reference": "432198765432"},
+        format="multipart",
+    )
+    assert submit.status_code == 201
+
+    leader_row.refresh_from_db()
+    member_row.refresh_from_db()
+    assert leader_row.status == MemberPayment.Status.SUBMITTED
+    assert member_row.status == MemberPayment.Status.SUBMITTED
+    assert member_row.payment_reference == "432198765432"
+
+    approve = as_user(make_admin()).post(
+        f"/api/v1/admin/payments/{leader_row.pk}/approve", {}, format="json"
+    )
+    assert approve.status_code == 200
+    leader_row.refresh_from_db()
+    member_row.refresh_from_db()
+    assert leader_row.status == MemberPayment.Status.VERIFIED
+    assert member_row.status == MemberPayment.Status.VERIFIED
+
+
+def test_submit_proof_requires_reference_when_no_image_is_uploaded():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    team = make_team(event, leader=leader)
+    make_payment(event, team, leader)
+
+    response = as_user(leader).post(
+        "/api/v1/payments/submit-proof",
+        {"payment_reference": "   "},
+        format="multipart",
+    )
+
+    assert response.status_code == 400
+    assert "payment_reference" in error(response)["details"]
+
+
+def test_duplicate_payment_reference_is_rejected_with_conflict():
+    event = make_event()
+    make_payment_configs(event)
+    leader1 = make_user()
+    team1 = make_team(event, leader=leader1, name="Team One")
+    make_payment(event, team1, leader1)
+    leader2 = make_user()
+    team2 = make_team(event, leader=leader2, name="Team Two")
+    make_payment(event, team2, leader2)
+
+    first = as_user(leader1).post(
+        "/api/v1/payments/submit-proof",
+        {"payment_reference": "UTR-UNIQUE-123"},
+        format="multipart",
+    )
+    assert first.status_code == 201
+
+    duplicate = as_user(leader2).post(
+        "/api/v1/payments/submit-proof",
+        {"payment_reference": "utr-unique-123"},
+        format="multipart",
+    )
+    assert duplicate.status_code == 409
+
+
 def test_rejected_proof_can_be_resubmitted():
     event = make_event()
     make_payment_configs(event)
