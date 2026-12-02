@@ -19,6 +19,7 @@ import { HomeFooter } from "@/components/HomeFooter";
 import { HomeNavbar } from "@/components/HomeNavbar";
 import { usePageTransition } from "@/components/PageTransitionOverlay";
 import {
+  authFetch,
   getAuthSession,
   getDashboardPathForRole,
 } from "@/utils/auth";
@@ -26,6 +27,7 @@ import {
   fetchLiveRegistrationState,
   fetchMyJoinRequests,
   fetchPaymentConfig,
+  getFallbackPaymentConfig,
   getPaymentAmountLabel,
   submitJoinerPaymentProof,
   submitJoinRequestByName,
@@ -94,10 +96,13 @@ export default function EventRegisterPage() {
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
-  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigInfo | null>(null);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigInfo | null>(() =>
+    getFallbackPaymentConfig(teamSize)
+  );
   const [joinerPaymentConfig, setJoinerPaymentConfig] =
-    useState<PaymentConfigInfo | null>(null);
+    useState<PaymentConfigInfo | null>(() => getFallbackPaymentConfig("JOINER"));
   const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -231,25 +236,51 @@ export default function EventRegisterPage() {
   ]);
 
   useEffect(() => {
-    if (!session?.access) return undefined;
     let active = true;
-    fetch("/api/v1/events/current", {
-      headers: { Authorization: `Bearer ${session.access}` },
-      signal: AbortSignal.timeout(4000),
+    // Use the authenticated event catalog here. `/events/current` is gated to
+    // users who already belong to an approved, payment-verified team, so it
+    // returns 403 for anyone still registering and would leave the
+    // "registration open" state unknown.
+    //
+    // authFetch refreshes an expired access token and retries once, so a tab
+    // left open past the 30-minute token lifetime does not silently show
+    // "status could not be confirmed" forever.
+    authFetch("/api/v1/events", {
+      signal: AbortSignal.timeout(8000),
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) {
+          if (active && res.status === 401) setSessionExpired(true);
+          return null;
+        }
+        if (active) setSessionExpired(false);
+        return res.json().catch(() => null);
+      })
       .then((payload) => {
         if (!active || !payload) return;
         const data = payload?.data ?? payload;
+        const events: Array<Record<string, unknown>> = Array.isArray(data?.results)
+          ? data.results
+          : Array.isArray(data)
+            ? data
+            : [];
+        const event =
+          events.find((item) => item?.is_completed !== true) ?? events[0];
+        if (!event) {
+          setRegistrationOpen(null);
+          return;
+        }
         const title =
-          typeof data?.title === "string"
-            ? data.title
-            : typeof data?.name === "string"
-              ? data.name
+          typeof event.title === "string"
+            ? event.title
+            : typeof event.name === "string"
+              ? event.name
               : "";
         if (title.trim()) setLiveEventTitle(title.trim());
-        if (typeof data?.registration_is_open === "boolean") {
-          setRegistrationOpen(data.registration_is_open && data.is_completed !== true);
+        if (typeof event.registration_is_open === "boolean") {
+          setRegistrationOpen(
+            event.registration_is_open && event.is_completed !== true
+          );
         } else {
           setRegistrationOpen(null);
         }
@@ -298,8 +329,19 @@ export default function EventRegisterPage() {
     getPaymentAmountLabel(
       registrationMode === "join" || acceptedTeamToPay ? "JOINER" : teamSize
     );
-  const registrationBlockedMessage =
-    registrationOpen === false
+  // Payee QR images shipped with the app: ₹50 solo/joiner and ₹100 duo.
+  // They mirror the server payee (Pushkar singh Baghel · …@okaxis). The
+  // server-provided QR stays as a fallback if a local file cannot be loaded.
+  const isSoloPayment =
+    registrationMode === "join" || acceptedTeamToPay !== null || teamSize === 1;
+  const localQrImage = isSoloPayment ? "/qr-solo.jpg" : "/qr-team.jpg";
+  const qrImageSrc =
+    [localQrImage, activePaymentConfig?.qrImageUrl ?? null]
+      .filter((src): src is string => Boolean(src))
+      .find((src) => src !== failedQrUrl) ?? null;
+  const registrationBlockedMessage = sessionExpired
+    ? "Your sign-in session has expired. Sign in again, then return to this page to continue registration."
+    : registrationOpen === false
       ? "Registration is currently closed for this event. Payments cannot be submitted until an admin reopens registration."
       : registrationOpen === null
         ? "Registration status could not be confirmed with the server. Refresh the page and try again."
@@ -961,7 +1003,7 @@ export default function EventRegisterPage() {
                           type="button"
                           onClick={() => {
                             setTeamSize(2);
-                            setPaymentConfig(null);
+                            setPaymentConfig(getFallbackPaymentConfig(2));
                             setFormError("");
                           }}
                           className={`er-format-btn ${
@@ -979,7 +1021,7 @@ export default function EventRegisterPage() {
                           type="button"
                           onClick={() => {
                             setTeamSize(1);
-                            setPaymentConfig(null);
+                            setPaymentConfig(getFallbackPaymentConfig(1));
                             setFormError("");
                           }}
                           className={`er-format-btn ${
@@ -1201,13 +1243,12 @@ export default function EventRegisterPage() {
                       </span>
 
                       <div className="er-qr-frame">
-                        {activePaymentConfig?.qrImageUrl &&
-                        failedQrUrl !== activePaymentConfig.qrImageUrl ? (
+                        {qrImageSrc ? (
                           <img
-                            src={activePaymentConfig.qrImageUrl}
+                            src={qrImageSrc}
                             alt={`UPI payment QR for ${activeAmountLabel}`}
                             className="h-full w-full object-contain"
-                            onError={() => setFailedQrUrl(activePaymentConfig.qrImageUrl ?? null)}
+                            onError={() => setFailedQrUrl(qrImageSrc)}
                           />
                         ) : (
                           <div className="flex flex-col items-center gap-2 text-[#161716]">

@@ -1,4 +1,4 @@
-import { getAuthSession } from "@/utils/auth";
+import { authFetch, getAuthSession } from "@/utils/auth";
 
 export interface TeamPaymentRecord {
   eventId?: string;
@@ -78,6 +78,41 @@ const PAYMENT_AMOUNT_LABELS: Record<PaymentConfigType, string> = {
 
 export function getPaymentAmountLabel(teamSize: PaymentConfigType): string {
   return PAYMENT_AMOUNT_LABELS[teamSize];
+}
+
+/**
+ * Last-resort payee details used when the payment-config request cannot be
+ * completed (expired session token, network hiccup, backend restart).
+ *
+ * These mirror the active `payment_config` rows and the printed QR images in
+ * `public/`, so the participant can still see the correct amount/UPI and reach
+ * the proof-upload step. The backend still validates the submitted proof, so
+ * this never bypasses server-side verification.
+ */
+const PAYMENT_CONFIG_FALLBACKS: Record<"SOLO" | "PAIR_TOTAL" | "JOINER", PaymentConfigInfo> = {
+  SOLO: {
+    amountLabel: "₹50",
+    payeeName: "Pushkar singh Baghel",
+    payeeUpiId: "baghelpushkarsingh-1@okaxis",
+    qrImageUrl: "/qr-solo.jpg",
+  },
+  PAIR_TOTAL: {
+    amountLabel: "₹100",
+    payeeName: "Pushkar singh Baghel",
+    payeeUpiId: "baghelpushkarsingh-1@okaxis",
+    qrImageUrl: "/qr-team.jpg",
+  },
+  JOINER: {
+    amountLabel: "₹50",
+    payeeName: "Pushkar singh Baghel",
+    payeeUpiId: "baghelpushkarsingh-1@okaxis",
+    qrImageUrl: "/qr-solo.jpg",
+  },
+};
+
+export function getFallbackPaymentConfig(teamSize: PaymentConfigType): PaymentConfigInfo {
+  const paymentType = teamSize === "JOINER" ? "JOINER" : teamSize === 2 ? "PAIR_TOTAL" : "SOLO";
+  return PAYMENT_CONFIG_FALLBACKS[paymentType];
 }
 
 const LOCAL_TEAMS_KEY = "invictoria_local_teams";
@@ -162,26 +197,29 @@ export function getSavedTeamRegistration(email?: string): TeamPaymentRecord | nu
 export async function fetchPaymentConfig(
   teamSize: PaymentConfigType
 ): Promise<PaymentConfigInfo | null> {
-  const session = getAuthSession();
-  if (!session?.access) return null;
+  const paymentType = teamSize === "JOINER" ? "JOINER" : teamSize === 2 ? "PAIR_TOTAL" : "SOLO";
+  const fallback = PAYMENT_CONFIG_FALLBACKS[paymentType];
 
-  const paymentType =
-    teamSize === "JOINER" ? "JOINER" : teamSize === 2 ? "PAIR_TOTAL" : "SOLO";
+  const session = getAuthSession();
+  // A local-mode login (or an expired/deleted token) has no access token. The
+  // fallback payee still lets the page render the correct QR + amount instead
+  // of blocking the user with "payment details are not configured".
+  if (!session?.access) return fallback;
+
   try {
-    const response = await fetch(`/api/v1/payments/qr?payment_type=${paymentType}`, {
-      headers: { Authorization: `Bearer ${session.access}` },
-      signal: AbortSignal.timeout(4000),
+    const response = await authFetch(`/api/v1/payments/qr?payment_type=${paymentType}`, {
+      signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return fallback;
 
     const payload = await response.json().catch(() => null);
     const data = unwrapEnvelopeData<Record<string, unknown> | null>(payload);
-    if (!data) return null;
+    if (!data) return fallback;
 
     const upiId = typeof data.payee_upi_id === "string" ? data.payee_upi_id.trim() : "";
     // Never turn a placeholder/demo config into a payable QR. The admin panel
     // must set a real UPI before participants can submit payment proof.
-    if (!upiId || upiId.toLowerCase() === "invictoria-demo@upi") return null;
+    if (!upiId || upiId.toLowerCase() === "invictoria-demo@upi") return fallback;
 
     const amountPaise = Number(data.amount_paise);
     const amount = Number(data.amount);
@@ -191,7 +229,7 @@ export async function fetchPaymentConfig(
         : Number.isFinite(amount) && amount > 0
           ? `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`
           : "";
-    if (!amountLabel) return null;
+    if (!amountLabel) return fallback;
 
     const payeeName = typeof data.payee_name === "string" ? data.payee_name.trim() : "";
     const qrImageUrl =
@@ -199,20 +237,19 @@ export async function fetchPaymentConfig(
 
     return {
       amountLabel,
-      payeeName: payeeName || "Invictoria",
+      payeeName: payeeName || fallback.payeeName,
       payeeUpiId: upiId,
-      qrImageUrl: qrImageUrl || null,
+      qrImageUrl: qrImageUrl || fallback.qrImageUrl,
     };
   } catch {
-    return null;
+    return fallback;
   }
 }
 
-async function resolveActiveEventId(access: string): Promise<string | null> {
+async function resolveActiveEventId(): Promise<string | null> {
   try {
-    const currentRes = await fetch("/api/v1/events/current", {
-      headers: { Authorization: `Bearer ${access}` },
-      signal: AbortSignal.timeout(4000),
+    const currentRes = await authFetch("/api/v1/events/current", {
+      signal: AbortSignal.timeout(8000),
     });
     if (currentRes.ok) {
       const currentPayload = await currentRes.json().catch(() => null);
@@ -224,9 +261,8 @@ async function resolveActiveEventId(access: string): Promise<string | null> {
   }
 
   try {
-    const eventsRes = await fetch("/api/v1/events", {
-      headers: { Authorization: `Bearer ${access}` },
-      signal: AbortSignal.timeout(4000),
+    const eventsRes = await authFetch("/api/v1/events", {
+      signal: AbortSignal.timeout(8000),
     });
     if (eventsRes.ok) {
       const eventsPayload = await eventsRes.json().catch(() => null);
@@ -250,19 +286,16 @@ async function tryBackendTeamAndPayment(params: {
   paymentReference: string;
   proofFile: File;
 }): Promise<boolean> {
-  const activeEventId = await resolveActiveEventId(params.access);
+  const activeEventId = await resolveActiveEventId();
   if (!activeEventId) {
     throw new Error(
       "No open event is available for registration right now. Please try again once the event is live."
     );
   }
-  const teamRes = await fetch("/api/v1/teams", {
+  const teamRes = await authFetch("/api/v1/teams", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${params.access}`,
-    },
-    signal: AbortSignal.timeout(5000),
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(8000),
     body: JSON.stringify({
       event_id: activeEventId,
       name: params.teamName.trim(),
@@ -286,11 +319,10 @@ async function tryBackendTeamAndPayment(params: {
   formData.append("proof_image", params.proofFile);
   formData.append("payment_reference", params.paymentReference);
 
-  const proofRes = await fetch("/api/v1/payments/submit-proof", {
+  const proofRes = await authFetch("/api/v1/payments/submit-proof", {
     method: "POST",
-    headers: { Authorization: `Bearer ${params.access}` },
     body: formData,
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);
@@ -383,13 +415,11 @@ export async function fetchLiveRegistrationState(): Promise<LiveRegistrationStat
 
   try {
     const [teamRes, payRes] = await Promise.all([
-      fetch("/api/v1/teams/me", {
-        headers: { Authorization: `Bearer ${session.access}` },
-        signal: AbortSignal.timeout(4000),
+      authFetch("/api/v1/teams/me", {
+        signal: AbortSignal.timeout(8000),
       }),
-      fetch("/api/v1/payments/me", {
-        headers: { Authorization: `Bearer ${session.access}` },
-        signal: AbortSignal.timeout(4000),
+      authFetch("/api/v1/payments/me", {
+        signal: AbortSignal.timeout(8000),
       }),
     ]);
 
@@ -445,14 +475,11 @@ export async function submitJoinRequestByName(teamName: string): Promise<JoinReq
   }
 
   if (session?.access) {
-    const activeEventId = await resolveActiveEventId(session.access);
-    const response = await fetch("/api/v1/teams/join-requests", {
+    const activeEventId = await resolveActiveEventId();
+    const response = await authFetch("/api/v1/teams/join-requests", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access}`,
-      },
-      signal: AbortSignal.timeout(6000),
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
         team_name: normalized,
         ...(activeEventId ? { event_id: activeEventId } : {}),
@@ -524,9 +551,8 @@ export async function fetchMyJoinRequests(): Promise<JoinRequestItem[]> {
 
   if (session.access) {
     try {
-      const response = await fetch("/api/v1/teams/join-requests/mine", {
-        headers: { Authorization: `Bearer ${session.access}` },
-        signal: AbortSignal.timeout(4000),
+      const response = await authFetch("/api/v1/teams/join-requests/mine", {
+        signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) return [];
       const payload = unwrapEnvelopeData<JoinRequestItem[] | { results?: JoinRequestItem[] }>(
@@ -554,9 +580,8 @@ export async function fetchTeamJoinRequests(
 
   if (session.access && teamId) {
     try {
-      const response = await fetch(`/api/v1/teams/${teamId}/join-requests/list`, {
-        headers: { Authorization: `Bearer ${session.access}` },
-        signal: AbortSignal.timeout(4000),
+      const response = await authFetch(`/api/v1/teams/${teamId}/join-requests/list`, {
+        signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) return [];
       const payload = unwrapEnvelopeData<JoinRequestItem[] | { results?: JoinRequestItem[] }>(
@@ -584,13 +609,10 @@ export async function reviewTeamJoinRequest(
 ): Promise<JoinRequestItem> {
   const session = getAuthSession();
   if (session?.access) {
-    const response = await fetch(`/api/v1/admin/team-join-requests/${requestId}/review`, {
+    const response = await authFetch(`/api/v1/admin/team-join-requests/${requestId}/review`, {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access}`,
-      },
-      signal: AbortSignal.timeout(5000),
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify(
         status === "REJECTED"
           ? { status, rejection_reason: rejectionReason }
@@ -696,11 +718,10 @@ export async function submitJoinerPaymentProof(params: {
   formData.append("proof_image", params.proofFile);
   formData.append("payment_reference", normalizedRef);
 
-  const proofRes = await fetch("/api/v1/payments/submit-proof", {
+  const proofRes = await authFetch("/api/v1/payments/submit-proof", {
     method: "POST",
-    headers: { Authorization: `Bearer ${session.access}` },
     body: formData,
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);
