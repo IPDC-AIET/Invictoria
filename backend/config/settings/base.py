@@ -126,6 +126,14 @@ CORS_ALLOWED_ORIGINS = env.list(
 )
 CORS_ALLOW_CREDENTIALS = False
 
+# Django admin/login CSRF checks need the deployed backend origin (with scheme).
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+# Render injects its public hostname; trust it without hard-coding the URL.
+RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default="")
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Invictoria — Technical Debate Competition Platform API",
     "DESCRIPTION": "Django REST API for the 48-hour MVP. Contract: docs/03-api-contract-v1.md",
@@ -149,7 +157,7 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Private upload storage for manual payment screenshots.
@@ -161,6 +169,22 @@ MEDIA_URL = env("MEDIA_URL", default="/media/")
 PAYMENT_PROOF_MAX_SIZE_MB = env.int("PAYMENT_PROOF_MAX_SIZE_MB", default=5)
 PAYMENT_PROOF_ALLOWED_TYPES = env.list(
     "PAYMENT_PROOF_ALLOWED_TYPES", default=["image/jpeg", "image/png"]
+)
+
+# Private payment files can live on any S3-compatible object store.
+# Set PAYMENT_MEDIA_BACKEND=s3 in production (Cloudflare R2, Supabase Storage, ...).
+# Without it, the filesystem backend is used, which matches local development.
+PAYMENT_MEDIA_BACKEND = env("PAYMENT_MEDIA_BACKEND", default="filesystem").strip().lower()
+R2_ACCOUNT_ID = env("R2_ACCOUNT_ID", default="")
+R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
+R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
+R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
+R2_REGION = env("R2_REGION", default="auto")
+R2_ENDPOINT_URL = env(
+    "R2_ENDPOINT_URL",
+    default=(
+        f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else ""
+    ),
 )
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

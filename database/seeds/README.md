@@ -18,7 +18,6 @@ psql "$env:DATABASE_URL" -f database/schema/004-scores-leaderboard.sql
 psql "$env:DATABASE_URL" -f database/migrations/006-canonical-platform.sql
 psql "$env:DATABASE_URL" -f database/schema/007-indexes.sql
 psql "$env:DATABASE_URL" -f database/migrations/008-medium-priority-fixes.sql
-psql "$env:DATABASE_URL" -f database/migrations/009-super-admin-only.sql
 psql "$env:DATABASE_URL" -f database/migrations/010-admin-role-restored.sql
 psql "$env:DATABASE_URL" -f database/seeds/001-canonical-demo.sql
 ```

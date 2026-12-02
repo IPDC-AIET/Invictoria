@@ -1,7 +1,9 @@
 """Private storage helpers for manually uploaded payment proofs.
 
 Files are never served through Django's public ``MEDIA_URL``. Every read goes
-through a permission-checked view.
+through a permission-checked view. The storage backend is pluggable: local
+development keeps files on disk, while production can use any S3-compatible
+object store (Cloudflare R2, Supabase Storage, AWS S3, ...).
 """
 
 import os
@@ -9,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.storage import FileSystemStorage
 from django.http import FileResponse, Http404
 
@@ -16,11 +19,53 @@ PROOF_FOLDER = "payment-proofs"
 QR_FOLDER = "payment-qr"
 
 
+def _use_object_storage():
+    return settings.PAYMENT_MEDIA_BACKEND == "s3"
+
+
+def _object_storage(location):
+    """Return a private S3-compatible storage scoped to one folder."""
+    missing = [
+        name
+        for name, value in (
+            ("R2_BUCKET_NAME", settings.R2_BUCKET_NAME),
+            ("R2_ENDPOINT_URL", settings.R2_ENDPOINT_URL),
+            ("R2_ACCESS_KEY_ID", settings.R2_ACCESS_KEY_ID),
+            ("R2_SECRET_ACCESS_KEY", settings.R2_SECRET_ACCESS_KEY),
+        )
+        if not value
+    ]
+    if missing:
+        raise ImproperlyConfigured(
+            "PAYMENT_MEDIA_BACKEND=s3 requires: " + ", ".join(missing)
+        )
+
+    from storages.backends.s3 import S3Storage
+
+    return S3Storage(
+        bucket_name=settings.R2_BUCKET_NAME,
+        access_key=settings.R2_ACCESS_KEY_ID,
+        secret_key=settings.R2_SECRET_ACCESS_KEY,
+        endpoint_url=settings.R2_ENDPOINT_URL,
+        region_name=settings.R2_REGION,
+        location=location,
+        default_acl=None,
+        querystring_auth=True,
+        signature_version="s3v4",
+        addressing_style="virtual",
+        file_overwrite=False,
+    )
+
+
 def proof_storage():
+    if _use_object_storage():
+        return _object_storage(PROOF_FOLDER)
     return FileSystemStorage(location=Path(settings.MEDIA_ROOT) / PROOF_FOLDER)
 
 
 def qr_storage():
+    if _use_object_storage():
+        return _object_storage(QR_FOLDER)
     return FileSystemStorage(location=Path(settings.MEDIA_ROOT) / QR_FOLDER)
 
 

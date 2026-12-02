@@ -13,6 +13,7 @@ Index of the project documentation. Detailed structure status is in document 09.
 | 07 | [Testing and release checklist](07-testing-and-release-checklist.md) | Definition of done and current validation status |
 | 08 | [Decision log](08-decision-log.md) | Authoritative decisions and open questions |
 | 09 | [Project structure audit](09-project-structure-audit.md) | Folder-by-folder structure and validation audit |
+| 10 | [Deployment](10-deployment.md) | Render + Neon + Vercel + Cloudflare R2 production setup |
 
 ## Source documents
 

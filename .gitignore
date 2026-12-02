@@ -30,6 +30,7 @@ __pycache__/
 
 # runtime uploads (participant payment proofs / admin QR uploads)
 backend/media/
+backend/staticfiles/
 
 # debug
 npm-debug.log*

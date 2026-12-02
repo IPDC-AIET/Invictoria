@@ -31,10 +31,11 @@ schema/004-scores-leaderboard.sql
 migrations/006-canonical-platform.sql
 schema/007-indexes.sql
 migrations/008-medium-priority-fixes.sql
-migrations/009-super-admin-only.sql
 migrations/010-admin-role-restored.sql
 seeds/001-canonical-demo.sql   ← optional local development data
 ```
+
+`migrations/009-super-admin-only.sql` is historical; skip it on a fresh database.
 
 ## 3. Complete object inventory
 

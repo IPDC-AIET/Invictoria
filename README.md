@@ -45,9 +45,11 @@ schema/000-core.sql → 001-topics-admin.sql → 002-teams.sql → 002-announcem
 → 003-rounds-matches.sql → 004-scores-leaderboard.sql
 → migrations/006-canonical-platform.sql → schema/007-indexes.sql
 → migrations/008-medium-priority-fixes.sql
-→ migrations/009-super-admin-only.sql → migrations/010-admin-role-restored.sql
+→ migrations/010-admin-role-restored.sql
 # optional demo data: seeds/001-canonical-demo.sql
 ```
+
+`migrations/009-super-admin-only.sql` is historical and must be skipped on a fresh database. See [docs/10-deployment.md](docs/10-deployment.md).
 
 Do not apply legacy `schema/001-core.sql` or `migrations/005-team-module.sql` to a fresh database.
 
@@ -85,6 +87,7 @@ Point the UI at the API with `VITE_API_URL` (see `frontend-1/src/utils/auth.ts`)
 | [`docs/06-git-collaboration.md`](docs/06-git-collaboration.md) | Branches, PRs, conflict prevention |
 | [`docs/07-testing-and-release-checklist.md`](docs/07-testing-and-release-checklist.md) | Definition of done and validation status |
 | [`docs/08-decision-log.md`](docs/08-decision-log.md) | Authoritative decisions and open questions |
+| [`docs/10-deployment.md`](docs/10-deployment.md) | Free production deployment: Render, Neon, Vercel, Cloudflare R2 |
 | [`event_competition_management_platform_specification.md`](event_competition_management_platform_specification.md) | Original broad spec — **many statements are stale** |
 
 ## Contributing rules

@@ -24,6 +24,9 @@ DATABASES = {
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
+# Keep tests independent of any developer .env R2 configuration.
+PAYMENT_MEDIA_BACKEND = "filesystem"
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",

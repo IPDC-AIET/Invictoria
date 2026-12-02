@@ -35,8 +35,9 @@ Project-owner-assigned database-wide files: `schema/000-core.sql`, `schema/002-a
 7. `migrations/006-canonical-platform.sql` — compatibility/safety migration for partially applied databases
 8. `schema/007-indexes.sql`
 9. `migrations/008-medium-priority-fixes.sql` — audit, constraint and column fixes that assume the canonical schema above
-10. `migrations/009-super-admin-only.sql` — historical SUPER_ADMIN-only consolidation
-11. `migrations/010-admin-role-restored.sql` — restores `ADMIN` alongside `SUPER_ADMIN`
+10. `migrations/010-admin-role-restored.sql` — restores `ADMIN` alongside `SUPER_ADMIN`
+
+`migrations/009-super-admin-only.sql` is a historical consolidation migration and must be skipped on a fresh database. It requires an existing `superadmin@invictoria.demo` row, so applying it to an empty database aborts. See `../docs/10-deployment.md` for the production apply commands.
 
 Optional local demo data after the canonical schema:
 
