@@ -357,7 +357,14 @@ def admin_update_team(team_id, validated_data, actor):
 
 
 @transaction.atomic
-def admin_delete_team(team_id, actor):
+def admin_delete_team(team_id, actor, *, force=False):
+    from apps.common.permissions import is_super_admin
+    from apps.competition.models import Match
+    from rest_framework.exceptions import PermissionDenied
+
+    if force and not is_super_admin(actor):
+        raise PermissionDenied("Only a SUPER_ADMIN can force-delete a team with linked records.")
+
     team = (
         lock_for_update(
             Team.objects.select_related("event", "leader", "member_2")
@@ -368,14 +375,21 @@ def admin_delete_team(team_id, actor):
     if team is None:
         raise NotFound("Team not found.")
 
-    if Certificate.objects.filter(team=team).exists():
-        raise Conflict("Cannot delete a team with issued participation certificates.")
-    if Score.objects.filter(team=team).exists():
-        raise Conflict("Cannot delete a team that has recorded scores.")
-    if MemberPayment.objects.filter(
-        team=team, status__in=[MemberPayment.Status.SUBMITTED, MemberPayment.Status.VERIFIED]
-    ).exists():
-        raise Conflict("Cannot delete a team with submitted or verified payment records.")
+    if not force:
+        if Certificate.objects.filter(team=team).exists():
+            raise Conflict("Cannot delete a team with issued participation certificates.")
+        if Score.objects.filter(team=team).exists():
+            raise Conflict("Cannot delete a team that has recorded scores.")
+        if MemberPayment.objects.filter(
+            team=team, status__in=[MemberPayment.Status.SUBMITTED, MemberPayment.Status.VERIFIED]
+        ).exists():
+            raise Conflict("Cannot delete a team with submitted or verified payment records.")
+    else:
+        Score.objects.filter(team=team).delete()
+        Certificate.objects.filter(team=team).delete()
+        Match.objects.filter(
+            Q(team_a_id=team.pk) | Q(team_b_id=team.pk) | Q(winner_team_id=team.pk)
+        ).delete()
 
     former_members = [m for m in (team.leader, team.member_2) if m is not None]
     team_name = team.name
@@ -387,7 +401,7 @@ def admin_delete_team(team_id, actor):
 
     record_audit(
         actor,
-        "TEAM_DELETED",
+        "TEAM_FORCE_DELETED" if force else "TEAM_DELETED",
         target_team_id=team_pk,
         changes={"team_id": str(team_pk), "name": team_name, "event_id": event_id},
     )

@@ -1,4 +1,4 @@
-import { authFetch, type AuthUser } from "@/utils/auth";
+import { authFetch, getAuthSession, type AuthUser } from "@/utils/auth";
 import type {
   AdminTeamItem,
   AdminUserItem,
@@ -658,8 +658,13 @@ export async function updateAdminUser(
   });
 }
 
+function isSuperAdminSession(): boolean {
+  return (getAuthSession()?.user?.role ?? "").toUpperCase() === "SUPER_ADMIN";
+}
+
 export async function deleteAdminUser(userId: string): Promise<void> {
-  return requestJson<void>(`/api/v1/admin/users/${userId}`, {
+  const suffix = isSuperAdminSession() ? "?force=true" : "";
+  return requestJson<void>(`/api/v1/admin/users/${userId}${suffix}`, {
     method: "DELETE",
   });
 }
@@ -751,7 +756,8 @@ export async function updateAdminTeam(
 }
 
 export async function deleteAdminTeam(teamId: string): Promise<void> {
-  return requestJson<void>(`/api/v1/admin/teams/${teamId}`, {
+  const suffix = isSuperAdminSession() ? "?force=true" : "";
+  return requestJson<void>(`/api/v1/admin/teams/${teamId}${suffix}`, {
     method: "DELETE",
   });
 }

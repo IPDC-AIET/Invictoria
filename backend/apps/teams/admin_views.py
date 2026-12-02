@@ -51,7 +51,8 @@ class AdminTeamDetailView(APIView):
         responses={204: OpenApiResponse(description="Team deleted")},
     )
     def delete(self, request, pk):
-        admin_delete_team(pk, request.user)
+        force = request.query_params.get("force", "").strip().lower() in {"1", "true", "yes"}
+        admin_delete_team(pk, request.user, force=force)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

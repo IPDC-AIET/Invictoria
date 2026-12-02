@@ -17,7 +17,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.common.exceptions import Conflict
 from apps.common.models import AuditLog, Certificate, Notification
-from apps.common.permissions import IsAdmin, IsSuperAdmin
+from apps.common.permissions import IsAdmin, IsSuperAdmin, is_super_admin
 from apps.common.services import notify_user, record_audit
 
 from .admin_models import Admin
@@ -362,30 +362,66 @@ class AdminUserDetailView(APIView):
         responses={204: OpenApiResponse(description="User deleted")},
     )
     def delete(self, request, pk):
+        from rest_framework.exceptions import PermissionDenied
+
+        from apps.competition.models import Match
         from apps.payments.models import MemberPayment
+        from apps.scores.models import Score
         from apps.teams.models import Team, TeamJoinRequest
+
+        force = request.query_params.get("force", "").strip().lower() in {"1", "true", "yes"}
+        if force and not is_super_admin(request.user):
+            raise PermissionDenied("Only a SUPER_ADMIN can force-delete a user with linked records.")
 
         with transaction.atomic():
             target_user = get_object_or_404(User.objects.select_for_update(), pk=pk)
 
-            if Team.objects.filter(leader_id=target_user.pk).exists():
-                raise Conflict(
-                    "Cannot delete a user who leads a team. Deactivate the account or delete/reassign the team first."
+            if not force:
+                if Team.objects.filter(leader_id=target_user.pk).exists():
+                    raise Conflict(
+                        "Cannot delete a user who leads a team. Deactivate the account or delete/reassign the team first."
+                    )
+                if Team.objects.filter(member_2_id=target_user.pk).exists():
+                    raise Conflict(
+                        "Cannot delete a user who belongs to a team. Remove them from their team or deactivate the account instead."
+                    )
+                if MemberPayment.objects.filter(
+                    Q(user_id=target_user.pk) | Q(proof_owner_id=target_user.pk)
+                ).exists():
+                    raise Conflict(
+                        "Cannot delete a user with payment records. Deactivate the account instead."
+                    )
+                if Certificate.objects.filter(user_id=target_user.pk).exists():
+                    raise Conflict(
+                        "Cannot delete a user with issued certificates. Deactivate the account instead."
+                    )
+            else:
+                led_team_ids = list(
+                    Team.objects.filter(leader_id=target_user.pk).values_list("pk", flat=True)
                 )
-            if Team.objects.filter(member_2_id=target_user.pk).exists():
-                raise Conflict(
-                    "Cannot delete a user who belongs to a team. Remove them from their team or deactivate the account instead."
-                )
-            if MemberPayment.objects.filter(
-                Q(user_id=target_user.pk) | Q(proof_owner_id=target_user.pk)
-            ).exists():
-                raise Conflict(
-                    "Cannot delete a user with payment records. Deactivate the account instead."
-                )
-            if Certificate.objects.filter(user_id=target_user.pk).exists():
-                raise Conflict(
-                    "Cannot delete a user with issued certificates. Deactivate the account instead."
-                )
+                if led_team_ids:
+                    Score.objects.filter(team_id__in=led_team_ids).delete()
+                    Certificate.objects.filter(team_id__in=led_team_ids).delete()
+                    MemberPayment.objects.filter(team_id__in=led_team_ids).delete()
+                    TeamJoinRequest.objects.filter(team_id__in=led_team_ids).delete()
+                    Match.objects.filter(
+                        Q(team_a_id__in=led_team_ids)
+                        | Q(team_b_id__in=led_team_ids)
+                        | Q(winner_team_id__in=led_team_ids)
+                    ).delete()
+                    Team.objects.filter(pk__in=led_team_ids).delete()
+
+                for member_team in Team.objects.select_for_update().filter(
+                    member_2_id=target_user.pk
+                ):
+                    member_team.member_2 = None
+                    member_team.team_size = 1
+                    member_team.save(update_fields=["member_2", "team_size", "updated_at"])
+
+                MemberPayment.objects.filter(
+                    Q(user_id=target_user.pk) | Q(proof_owner_id=target_user.pk)
+                ).delete()
+                Certificate.objects.filter(user_id=target_user.pk).delete()
 
             if target_user.role == User.Role.VOLUNTEER:
                 assigned = list(
@@ -409,7 +445,7 @@ class AdminUserDetailView(APIView):
 
             record_audit(
                 request.user,
-                "USER_DELETED",
+                "USER_FORCE_DELETED" if force else "USER_DELETED",
                 target_user_id=target_user.pk,
                 changes={
                     "email": target_user.email,
