@@ -47,7 +47,10 @@ class MemberSummarySerializer(serializers.ModelSerializer):
 
 
 class TeamRegistrationSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
-    event_id = serializers.UUIDField()
+    # Optional so a participant whose client could not fetch the event catalog
+    # (for example during a Render cold start) can still submit; the service
+    # resolves the single active event on the server.
+    event_id = serializers.UUIDField(required=False)
     name = StrictStringField(max_length=150, trim_whitespace=True)
     institution = StrictStringField(max_length=200, trim_whitespace=True)
     team_size = StrictIntegerField(min_value=1, max_value=2)

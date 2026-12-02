@@ -246,37 +246,6 @@ export async function fetchPaymentConfig(
   }
 }
 
-async function resolveActiveEventId(): Promise<string | null> {
-  try {
-    const currentRes = await authFetch("/api/v1/events/current", {
-      signal: AbortSignal.timeout(8000),
-    });
-    if (currentRes.ok) {
-      const currentPayload = await currentRes.json().catch(() => null);
-      const currentData = currentPayload?.data ?? currentPayload;
-      if (currentData?.id) return String(currentData.id);
-    }
-  } catch {
-    /* fallback below */
-  }
-
-  try {
-    const eventsRes = await authFetch("/api/v1/events", {
-      signal: AbortSignal.timeout(8000),
-    });
-    if (eventsRes.ok) {
-      const eventsPayload = await eventsRes.json().catch(() => null);
-      const eventsData = eventsPayload?.data?.results ?? eventsPayload?.data ?? [];
-      const activeEvent = Array.isArray(eventsData) ? eventsData[0] : null;
-      if (activeEvent?.id) return String(activeEvent.id);
-    }
-  } catch {
-    /* ignore */
-  }
-
-  return null;
-}
-
 async function tryBackendTeamAndPayment(params: {
   access: string;
   eventId?: string;
@@ -287,18 +256,18 @@ async function tryBackendTeamAndPayment(params: {
   paymentReference: string;
   proofFile: File;
 }): Promise<boolean> {
-  const activeEventId = params.eventId ?? (await resolveActiveEventId());
-  if (!activeEventId) {
-    throw new Error(
-      "No open event is available for registration right now. Please try again once the event is live."
-    );
-  }
+  // Send the event id when page bootstrap managed to fetch it. Otherwise omit
+  // it entirely: the backend resolves the active event itself, so a cold-start
+  // failure during page load cannot block an otherwise complete registration.
   const teamRes = await authFetch("/api/v1/teams", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(8000),
+    // The free-tier backend can take ~60s to wake up. Registration is a
+    // deliberate user action with a visible spinner, so wait longer than the
+    // old 8s that used to fail while Gunicorn was still starting.
+    signal: AbortSignal.timeout(75000),
     body: JSON.stringify({
-      event_id: activeEventId,
+      ...(params.eventId ? { event_id: params.eventId } : {}),
       name: params.teamName.trim(),
       institution: params.institution.trim(),
       team_size: params.teamSize,
@@ -323,7 +292,7 @@ async function tryBackendTeamAndPayment(params: {
   const proofRes = await authFetch("/api/v1/payments/submit-proof", {
     method: "POST",
     body: formData,
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(75000),
   });
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);
@@ -480,14 +449,14 @@ export async function submitJoinRequestByName(
   }
 
   if (session?.access) {
-    const activeEventId = eventId ?? (await resolveActiveEventId());
+    // The backend resolves the active event when event_id is absent.
     const response = await authFetch("/api/v1/teams/join-requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(30000),
       body: JSON.stringify({
         team_name: normalized,
-        ...(activeEventId ? { event_id: activeEventId } : {}),
+        ...(eventId ? { event_id: eventId } : {}),
       }),
     });
     const payload = await response.json().catch(() => null);
@@ -726,7 +695,7 @@ export async function submitJoinerPaymentProof(params: {
   const proofRes = await authFetch("/api/v1/payments/submit-proof", {
     method: "POST",
     body: formData,
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(75000),
   });
   if (!proofRes.ok) {
     const payload = await proofRes.json().catch(() => null);

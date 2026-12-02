@@ -35,6 +35,13 @@ class TeamRegistrationSerializerTests(SimpleTestCase):
         assert serializer.is_valid(), serializer.errors
         assert serializer.validated_data["name"] == "Logic Warriors"
 
+    def test_event_id_is_optional_so_server_can_resolve_active_event(self):
+        data = self.payload()
+        data.pop("event_id")
+        serializer = TeamRegistrationSerializer(data=data)
+        assert serializer.is_valid(), serializer.errors
+        assert "event_id" not in serializer.validated_data
+
     def test_pair_registration_requires_member_email(self):
         serializer = TeamRegistrationSerializer(data=self.payload(team_size=2))
         assert not serializer.is_valid()

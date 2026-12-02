@@ -77,7 +77,16 @@ def register_team(validated_data, actor):
     """Create a canonical 1–2 member team owned by the authenticated user."""
     if getattr(actor, "role", None) == User.Role.VOLUNTEER:
         raise PermissionDenied("A volunteer cannot register as a participant.")
-    event = get_event(validated_data["event_id"])
+    event_id = validated_data.get("event_id")
+    if event_id:
+        event = get_event(event_id)
+    else:
+        # The client may not have been able to resolve the event id (cold
+        # start, flaky network). Fall back to the server's active event so a
+        # fully filled registration form is not lost.
+        from apps.payments.services import current_event
+
+        event = current_event()
     ensure_registration_open(event)
 
     if _user_is_in_another_team(actor.pk, event.pk):
