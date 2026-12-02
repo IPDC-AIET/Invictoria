@@ -256,3 +256,123 @@ class JoinRequestSerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+
+class AdminTeamCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    event_id = serializers.UUIDField()
+    name = StrictStringField(max_length=150, trim_whitespace=True)
+    institution = StrictStringField(max_length=200, trim_whitespace=True)
+    leader_id = serializers.UUIDField(required=False, allow_null=True)
+    leader_email = serializers.EmailField(required=False, allow_blank=False)
+    member_2_id = serializers.UUIDField(required=False, allow_null=True)
+    member_email = serializers.EmailField(required=False, allow_blank=False)
+    assigned_volunteer_id = serializers.UUIDField(required=False, allow_null=True)
+    approval_status = serializers.ChoiceField(
+        choices=Team.ApprovalStatus.choices,
+        required=False,
+        default=Team.ApprovalStatus.PENDING,
+    )
+
+    def validate_name(self, value):
+        return normalize_team_name(value)
+
+    def validate_institution(self, value):
+        return require_non_empty(value, "Institution")
+
+    def validate_leader_email(self, value):
+        return normalize_email(value)
+
+    def validate_member_email(self, value):
+        return normalize_email(value)
+
+    def validate(self, attrs):
+        if not attrs.get("leader_id") and not attrs.get("leader_email"):
+            raise serializers.ValidationError(
+                {"leader_id": "A team leader (leader_id or leader_email) is required."}
+            )
+        return attrs
+
+
+class AdminTeamUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    name = StrictStringField(max_length=150, required=False)
+    institution = StrictStringField(max_length=200, required=False)
+    approval_status = serializers.ChoiceField(
+        choices=Team.ApprovalStatus.choices, required=False
+    )
+    assigned_volunteer_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate_name(self, value):
+        cleaned = normalize_team_name(value)
+        if not cleaned:
+            raise serializers.ValidationError("Team name cannot be blank.")
+        return cleaned
+
+    def validate_institution(self, value):
+        return require_non_empty(value, "Institution")
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide at least one field to update."]}
+            )
+        return attrs
+
+
+class AdminParticipantCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    team_id = serializers.UUIDField()
+    user_id = serializers.UUIDField(required=False, allow_null=True)
+    full_name = StrictStringField(max_length=120, required=False)
+    email = serializers.EmailField(required=False)
+    usn = StrictStringField(max_length=20, required=False)
+    department = StrictStringField(max_length=80, required=False)
+    contact_number = StrictStringField(max_length=15, required=False)
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_usn(self, value):
+        cleaned = normalize_usn(value)
+        if not cleaned:
+            raise serializers.ValidationError("USN is required.")
+        return cleaned
+
+    def validate_department(self, value):
+        return require_non_empty(value, "Department")
+
+    def validate_contact_number(self, value):
+        return validate_contact_number(value)
+
+    def validate(self, attrs):
+        if not attrs.get("user_id"):
+            missing = [
+                f
+                for f in ("full_name", "email", "usn", "department", "contact_number")
+                if not attrs.get(f)
+            ]
+            if missing:
+                raise serializers.ValidationError(
+                    {f: "This field is required." for f in missing}
+                )
+        return attrs
+
+
+class AdminParticipantUpdateSerializer(VolunteerParticipantUpdateSerializer):
+    move_to_team_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        editable = {
+            "full_name",
+            "email",
+            "usn",
+            "department",
+            "contact_number",
+            "move_to_team_id",
+        }
+        if not any(field in attrs for field in editable):
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide at least one participant field to update."]}
+            )
+        return attrs

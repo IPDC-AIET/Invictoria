@@ -16,18 +16,23 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.common.exceptions import Conflict
-from apps.common.models import AuditLog
-from apps.common.permissions import IsAdmin
+from apps.common.models import AuditLog, Certificate, Notification
+from apps.common.permissions import IsAdmin, IsSuperAdmin
 from apps.common.services import notify_user, record_audit
 
 from .admin_models import Admin
 from .models import User
 from .serializers import (
     PROFILE_EDIT_AUDIT_ACTION,
+    AdminAccountCreateSerializer,
+    AdminAccountSerializer,
+    AdminAccountUpdateSerializer,
     AdminLoginSerializer,
     AdminSerializer,
+    AdminUserCreateSerializer,
     AdminUserRoleUpdateSerializer,
     AdminUserSerializer,
+    AdminUserUpdateSerializer,
     CustomTokenSerializer,
     InvictoriaTokenRefreshSerializer,
     LogoutSerializer,
@@ -146,7 +151,7 @@ class LogoutView(APIView):
 
 
 class AdminUserListView(APIView):
-    """Admin-only listing of registered users and volunteers."""
+    """Admin-only listing and creation of registered users and volunteers."""
 
     permission_classes = [permissions.IsAuthenticated, IsAdmin]
     serializer_class = AdminUserSerializer
@@ -164,19 +169,261 @@ class AdminUserListView(APIView):
                 raise ValidationError({"role": "Invalid role filter."})
             queryset = queryset.filter(role=role_filter)
 
+        status_filter = (request.query_params.get("is_active") or "").strip().lower()
+        if status_filter in {"true", "1", "active"}:
+            queryset = queryset.filter(is_active=True)
+        elif status_filter in {"false", "0", "inactive"}:
+            queryset = queryset.filter(is_active=False)
+        elif status_filter:
+            raise ValidationError({"is_active": "Invalid account status filter."})
+
         search = (request.query_params.get("search") or "").strip()
         if search:
-            queryset = queryset.filter(
+            search_q = (
                 Q(full_name__icontains=search)
                 | Q(email__icontains=search)
                 | Q(usn__icontains=search)
                 | Q(department__icontains=search)
             )
+            search_nodash = search.replace("-", "").lower()
+            if 4 <= len(search_nodash) <= 32 and all(
+                c in "0123456789abcdef" for c in search_nodash
+            ):
+                matching_ids = [
+                    uid
+                    for uid in queryset.values_list("pk", flat=True)
+                    if search_nodash in str(uid).replace("-", "").lower()
+                ]
+                if matching_ids:
+                    search_q |= Q(pk__in=matching_ids)
+            queryset = queryset.filter(search_q)
 
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         serializer = AdminUserSerializer(page, many=True)
         return paginator.get_paginated_response(serializer.data)
+
+    @extend_schema(
+        summary="Create a user or volunteer account (ADMIN only)",
+        tags=["Users"],
+        request=AdminUserCreateSerializer,
+        responses={201: AdminUserSerializer},
+    )
+    def post(self, request):
+        serializer = AdminUserCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            user = serializer.save()
+            record_audit(
+                request.user,
+                "USER_CREATED",
+                target_user=user,
+                changes={
+                    "email": user.email,
+                    "usn": user.usn,
+                    "role": user.role,
+                    "is_active": user.is_active,
+                },
+            )
+        return Response(AdminUserSerializer(user).data, status=201)
+
+
+class AdminUserDetailView(APIView):
+    """Admin-only view, edit, deactivate, or safe delete for a user account."""
+
+    permission_classes = [permissions.IsAuthenticated, IsAdmin]
+    serializer_class = AdminUserSerializer
+
+    @extend_schema(
+        summary="Get user details (ADMIN only)",
+        tags=["Users"],
+        responses={200: AdminUserSerializer},
+    )
+    def get(self, request, pk):
+        user = get_object_or_404(User, pk=pk)
+        payload = AdminUserSerializer(user).data
+        from apps.common.admin_dashboard import ACTION_LABELS, _actor_name, _activity_detail, _relative_time
+        from apps.teams.models import Team
+
+        led_or_member = (
+            Team.objects.filter(Q(leader_id=user.pk) | Q(member_2_id=user.pk))
+            .select_related("event", "assigned_volunteer")
+            .order_by("-created_at")
+        )
+        payload["teams"] = [
+            {
+                "id": str(t.pk),
+                "name": t.name,
+                "institution": t.institution,
+                "event_id": str(t.event_id),
+                "event_title": t.event.title if t.event else None,
+                "approval_status": t.approval_status,
+                "role_in_team": "LEADER" if t.leader_id == user.pk else "MEMBER_2",
+            }
+            for t in led_or_member
+        ]
+        logs = AuditLog.objects.filter(
+            Q(target_user_id=user.pk) | Q(actor_user_id=user.pk)
+        ).order_by("-created_at")[:15]
+        if payload.get("assigned_teams"):
+            assign_logs = AuditLog.objects.filter(
+                action="VOLUNTEER_ASSIGNED", target_user_id=user.pk
+            ).order_by("-created_at")
+            assigned_at_map = {}
+            for al in assign_logs:
+                if al.target_team_id and str(al.target_team_id) not in assigned_at_map:
+                    assigned_at_map[str(al.target_team_id)] = (
+                        al.created_at.isoformat() if al.created_at else None
+                    )
+            for t_item in payload["assigned_teams"]:
+                t_item["assigned_at"] = assigned_at_map.get(t_item["id"])
+        payload["recent_activity"] = [
+            {
+                "id": str(log.pk),
+                "action": log.action,
+                "title": ACTION_LABELS.get(
+                    log.action, (log.action.replace("_", " ").title(), "neutral")
+                )[0],
+                "detail": _activity_detail(log),
+                "time": _relative_time(log.created_at),
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+                "actor": _actor_name(log),
+            }
+            for log in logs
+        ]
+        return Response(payload)
+
+    @extend_schema(
+        summary="Update user profile or active status (ADMIN only)",
+        tags=["Users"],
+        request=AdminUserUpdateSerializer,
+        responses={200: AdminUserSerializer},
+    )
+    def patch(self, request, pk):
+        with transaction.atomic():
+            target_user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+            serializer = AdminUserUpdateSerializer(
+                target_user, data=request.data, partial=True
+            )
+            serializer.is_valid(raise_exception=True)
+
+            changes = {}
+            for field, new_val in serializer.validated_data.items():
+                old_val = getattr(target_user, field)
+                if old_val != new_val:
+                    changes[field] = {"before": old_val, "after": new_val}
+                    setattr(target_user, field, new_val)
+
+            if changes:
+                target_user.save()
+
+                revoked_team_ids = []
+                if (
+                    "is_active" in changes
+                    and not target_user.is_active
+                    and target_user.role == User.Role.VOLUNTEER
+                ):
+                    from apps.teams.models import Team
+
+                    assigned = list(
+                        Team.objects.select_for_update().filter(
+                            assigned_volunteer_id=target_user.pk
+                        )
+                    )
+                    for team in assigned:
+                        team.assigned_volunteer = None
+                        team.save(update_fields=["assigned_volunteer", "updated_at"])
+                        revoked_team_ids.append(str(team.pk))
+                        record_audit(
+                            request.user,
+                            "VOLUNTEER_UNASSIGNED",
+                            target_team=team,
+                            target_user=target_user,
+                            changes={"reason": "Volunteer account deactivated"},
+                        )
+
+                action = (
+                    "USER_STATUS_CHANGED"
+                    if "is_active" in changes and len(changes) == 1
+                    else "USER_UPDATED"
+                )
+                audit_changes = dict(changes)
+                if revoked_team_ids:
+                    audit_changes["revoked_team_ids"] = revoked_team_ids
+                record_audit(
+                    request.user,
+                    action,
+                    target_user=target_user,
+                    changes=audit_changes,
+                )
+
+        return Response(AdminUserSerializer(target_user).data)
+
+    @extend_schema(
+        summary="Safely delete a user account with no restricting relationships (ADMIN only)",
+        tags=["Users"],
+        responses={204: OpenApiResponse(description="User deleted")},
+    )
+    def delete(self, request, pk):
+        from apps.payments.models import MemberPayment
+        from apps.teams.models import Team, TeamJoinRequest
+
+        with transaction.atomic():
+            target_user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+
+            if Team.objects.filter(leader_id=target_user.pk).exists():
+                raise Conflict(
+                    "Cannot delete a user who leads a team. Deactivate the account or delete/reassign the team first."
+                )
+            if Team.objects.filter(member_2_id=target_user.pk).exists():
+                raise Conflict(
+                    "Cannot delete a user who belongs to a team. Remove them from their team or deactivate the account instead."
+                )
+            if MemberPayment.objects.filter(
+                Q(user_id=target_user.pk) | Q(proof_owner_id=target_user.pk)
+            ).exists():
+                raise Conflict(
+                    "Cannot delete a user with payment records. Deactivate the account instead."
+                )
+            if Certificate.objects.filter(user_id=target_user.pk).exists():
+                raise Conflict(
+                    "Cannot delete a user with issued certificates. Deactivate the account instead."
+                )
+
+            if target_user.role == User.Role.VOLUNTEER:
+                assigned = list(
+                    Team.objects.select_for_update().filter(
+                        assigned_volunteer_id=target_user.pk
+                    )
+                )
+                for team in assigned:
+                    team.assigned_volunteer = None
+                    team.save(update_fields=["assigned_volunteer", "updated_at"])
+                    record_audit(
+                        request.user,
+                        "VOLUNTEER_UNASSIGNED",
+                        target_team=team,
+                        target_user=target_user,
+                        changes={"reason": "Volunteer account deleted"},
+                    )
+
+            TeamJoinRequest.objects.filter(requester_id=target_user.pk).delete()
+            Notification.objects.filter(user_id=target_user.pk).delete()
+
+            record_audit(
+                request.user,
+                "USER_DELETED",
+                target_user_id=target_user.pk,
+                changes={
+                    "email": target_user.email,
+                    "usn": target_user.usn,
+                    "full_name": target_user.full_name,
+                    "role": target_user.role,
+                },
+            )
+            target_user.delete()
+
+        return Response(status=204)
 
 
 class AdminUserRoleUpdateView(APIView):
@@ -277,3 +524,67 @@ class AdminUserRoleUpdateView(APIView):
             )
 
         return Response(AdminUserSerializer(target_user).data)
+
+
+class AdminAccountListCreateView(APIView):
+    """Super-admin-only listing and creation of canonical admin accounts."""
+
+    permission_classes = [permissions.IsAuthenticated, IsSuperAdmin]
+    serializer_class = AdminAccountSerializer
+
+    def get(self, request):
+        admins = Admin.objects.all().order_by("-role", "email")
+        return Response({"results": AdminAccountSerializer(admins, many=True).data})
+
+    def post(self, request):
+        serializer = AdminAccountCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            admin = serializer.save()
+            record_audit(
+                request.user,
+                "ADMIN_CREATED",
+                changes={
+                    "admin_id": str(admin.pk),
+                    "email": admin.email,
+                    "role": admin.role,
+                },
+            )
+        return Response(AdminAccountSerializer(admin).data, status=201)
+
+
+class AdminAccountDetailView(APIView):
+    """Super-admin-only update for other admin accounts (prevents self-modification)."""
+
+    permission_classes = [permissions.IsAuthenticated, IsSuperAdmin]
+    serializer_class = AdminAccountSerializer
+
+    def patch(self, request, pk):
+        with transaction.atomic():
+            target_admin = get_object_or_404(Admin.objects.select_for_update(), pk=pk)
+            if target_admin.pk == getattr(request.user, "pk", None):
+                raise Conflict(
+                    "You cannot modify or deactivate your own administrator account."
+                )
+
+            serializer = AdminAccountUpdateSerializer(
+                target_admin, data=request.data, partial=True
+            )
+            serializer.is_valid(raise_exception=True)
+
+            changes = {}
+            for field, new_val in serializer.validated_data.items():
+                old_val = getattr(target_admin, field)
+                if old_val != new_val:
+                    changes[field] = {"before": old_val, "after": new_val}
+                    setattr(target_admin, field, new_val)
+
+            if changes:
+                target_admin.save()
+                record_audit(
+                    request.user,
+                    "ADMIN_UPDATED",
+                    changes={"admin_id": str(target_admin.pk), **changes},
+                )
+
+        return Response(AdminAccountSerializer(target_admin).data)

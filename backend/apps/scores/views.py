@@ -1,13 +1,22 @@
 """Score entry, exact-score reads, and the privacy-safe public leaderboard."""
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.admin_dashboard import ACTION_LABELS, _actor_name, _activity_detail, _relative_time
+from apps.common.models import AuditLog
 from apps.common.permissions import IsAdmin, IsVolunteer
+from apps.competition.models import Event, Round, RoundCriteria
+from apps.teams.admin_services import serialize_admin_team
+from apps.teams.models import Team
 from apps.teams.volunteer_services import (
+    _payment_maps,
+    _score_maps,
     _serialize_rounds_for_events,
     get_assigned_team_or_403,
     list_volunteer_teams,
@@ -30,6 +39,157 @@ class AdminScoreCreateView(APIView):
     serializer_class = ScoreWriteSerializer
 
     @extend_schema(
+        summary="List all scores across teams with scoring metadata & history (ADMIN only)",
+        tags=["Scores"],
+        responses={200: OpenApiResponse(description="Admin global scores")},
+    )
+    def get(self, request):
+        event_id = request.query_params.get("event_id")
+        round_id = request.query_params.get("round_id")
+        team_id = request.query_params.get("team_id")
+        participant_id = request.query_params.get("participant_id")
+        search = (request.query_params.get("search") or "").strip()
+
+        queryset = (
+            Score.objects.select_related(
+                "team",
+                "team__event",
+                "round",
+                "criterion",
+                "updated_by_user",
+                "updated_by_admin",
+                "awarded_by",
+            )
+            .order_by("round__sequence", "team__name", "criterion__sort_order")
+        )
+        if event_id:
+            queryset = queryset.filter(team__event_id=event_id)
+        if round_id:
+            queryset = queryset.filter(round_id=round_id)
+        if team_id:
+            queryset = queryset.filter(team_id=team_id)
+        if participant_id:
+            queryset = queryset.filter(
+                Q(team__leader_id=participant_id) | Q(team__member_2_id=participant_id)
+            )
+        if search:
+            queryset = queryset.filter(
+                Q(team__name__icontains=search)
+                | Q(round__name__icontains=search)
+                | Q(criterion__label__icontains=search)
+                | Q(team__leader__full_name__icontains=search)
+                | Q(team__leader__usn__icontains=search)
+                | Q(team__member_2__full_name__icontains=search)
+                | Q(team__member_2__usn__icontains=search)
+            )
+
+        results = []
+        for s in queryset:
+            item = serialize_score_item(s)
+            item["event_title"] = s.team.event.title if s.team and s.team.event else None
+            item["round_sequence"] = s.round.sequence if s.round else None
+            item["weight"] = float(s.criterion.weight) if s.criterion else 1.0
+            results.append(item)
+
+        teams_qs = Team.objects.select_related(
+            "event", "leader", "member_2", "assigned_volunteer"
+        ).order_by("name")
+        if event_id:
+            teams_qs = teams_qs.filter(event_id=event_id)
+        teams_list = list(teams_qs)
+        member_pay_map, team_pay_map = _payment_maps(teams_list)
+        score_totals, score_counts = _score_maps(teams_list)
+        serialized_teams = [
+            serialize_admin_team(
+                t, member_pay_map, team_pay_map, score_totals, score_counts
+            )
+            for t in teams_list
+        ]
+
+        events_list = [
+            {
+                "id": str(e.pk),
+                "title": e.title,
+                "is_completed": e.is_completed,
+            }
+            for e in Event.objects.all().order_by("is_completed", "-starts_at")
+        ]
+
+        rounds_qs = Round.objects.select_related("event").order_by("event_id", "sequence")
+        if event_id:
+            rounds_qs = rounds_qs.filter(event_id=event_id)
+        rounds_list = list(rounds_qs)
+        criteria_by_round = {}
+        for c in RoundCriteria.objects.filter(round__in=rounds_list, is_active=True).order_by(
+            "sort_order", "label"
+        ):
+            criteria_by_round.setdefault(c.round_id, []).append(
+                {
+                    "id": str(c.pk),
+                    "criterion_key": c.criterion_key,
+                    "label": c.label,
+                    "max_score": float(c.max_score),
+                    "weight": float(c.weight),
+                    "sort_order": c.sort_order,
+                }
+            )
+        now = timezone.now()
+        serialized_rounds = []
+        for r in rounds_list:
+            within_window = (not r.starts_at or now >= r.starts_at) and (
+                not r.ends_at or now <= r.ends_at
+            )
+            serialized_rounds.append(
+                {
+                    "id": str(r.pk),
+                    "event_id": str(r.event_id),
+                    "event_title": r.event.title if r.event else None,
+                    "name": r.name,
+                    "sequence": r.sequence,
+                    "description": r.description,
+                    "status": r.status,
+                    "is_scoring_open": bool(r.is_scoring_open),
+                    "can_score_now": bool(
+                        r.status == Round.Status.PUBLISHED
+                        and r.is_scoring_open
+                        and within_window
+                        and not (r.event and r.event.is_completed)
+                    ),
+                    "starts_at": r.starts_at.isoformat() if r.starts_at else None,
+                    "ends_at": r.ends_at.isoformat() if r.ends_at else None,
+                    "criteria": criteria_by_round.get(r.pk, []),
+                }
+            )
+
+        history_logs = AuditLog.objects.filter(
+            action__in=["SCORE_CREATED", "SCORE_UPDATED"]
+        ).order_by("-created_at")[:25]
+        history = [
+            {
+                "id": str(log.pk),
+                "action": log.action,
+                "title": ACTION_LABELS.get(log.action, (log.action, "info"))[0],
+                "detail": _activity_detail(log),
+                "time": _relative_time(log.created_at),
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+                "actor": _actor_name(log),
+                "team_id": str(log.target_team_id) if log.target_team_id else None,
+                "changes": log.changes_json or {},
+            }
+            for log in history_logs
+        ]
+
+        return Response(
+            {
+                "results": results,
+                "teams": serialized_teams,
+                "events": events_list,
+                "rounds": serialized_rounds,
+                "history": history,
+            }
+        )
+
+    @extend_schema(
         summary="Enter a score",
         tags=["Scores"],
         request=ScoreWriteSerializer,
@@ -39,7 +199,15 @@ class AdminScoreCreateView(APIView):
         serializer = ScoreWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         score = create_score(serializer.validated_data, request.user)
-        return Response(ScoreReadSerializer(score).data, status=201)
+        score = Score.objects.select_related(
+            "team",
+            "round",
+            "criterion",
+            "updated_by_user",
+            "updated_by_admin",
+            "awarded_by",
+        ).get(pk=score.pk)
+        return Response(serialize_score_item(score), status=201)
 
 
 class AdminScoreUpdateView(APIView):
@@ -47,13 +215,24 @@ class AdminScoreUpdateView(APIView):
     serializer_class = ScoreWriteSerializer
 
     def _update(self, request, pk, partial):
-        score = get_object_or_404(Score, pk=pk)
+        score = get_object_or_404(
+            Score.objects.select_related(
+                "team",
+                "round",
+                "criterion",
+                "updated_by_user",
+                "updated_by_admin",
+                "awarded_by",
+            ),
+            pk=pk,
+        )
         serializer = ScoreWriteSerializer(
             score, data=request.data, partial=partial
         )
         serializer.is_valid(raise_exception=True)
         score = update_score(score, serializer.validated_data, request.user)
-        return Response(ScoreReadSerializer(score).data)
+        score.refresh_from_db()
+        return Response(serialize_score_item(score))
 
     @extend_schema(
         summary="Replace a score",

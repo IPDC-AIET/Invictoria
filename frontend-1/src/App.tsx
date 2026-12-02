@@ -65,13 +65,13 @@ export default function App() {
           <Route path="/event-register" element={<EventRegisterPage />} />
           <Route path="/register" element={<Navigate to="/signup" replace />} />
 
-            {/* Frontend-only admin preview: /admin + /admin/* open without credentials in this phase. */}
-            <Route path="/admin/*" element={<AdminPanel />} />
+            {/* Admin Management Dashboard routes (backend + JWT role verified) */}
+            <Route path="/admin/*" element={<AdminPanel basePath="/admin" />} />
 
             <Route path="/dashboard" element={<DashboardIndexPage />} />
             <Route path="/dashboard/user" element={<UserDashboard />} />
-            <Route path="/dashboard/super-admin" element={<SuperAdminDashboardPage />} />
-            <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
+            <Route path="/dashboard/super-admin/*" element={<SuperAdminDashboardPage />} />
+            <Route path="/dashboard/admin/*" element={<AdminDashboardPage />} />
             <Route path="/dashboard/volunteer/*" element={<VolunteerDashboardPage />} />
 
             <Route path="/404" element={<NotFoundPage />} />

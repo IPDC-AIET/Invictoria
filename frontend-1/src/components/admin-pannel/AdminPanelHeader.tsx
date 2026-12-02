@@ -1,24 +1,24 @@
 import { Menu } from "lucide-react";
 import { useLocation } from "react-router-dom";
-import { ADMIN_PANEL_LABEL, ADMIN_PANEL_EYEBROW } from "./adminPannel.constants";
+import { getAuthSession } from "@/utils/auth";
+import {
+  ADMIN_PANEL_EYEBROW,
+  ADMIN_PANEL_LABEL,
+  resolveAdminSectionLabel,
+} from "./adminPannel.constants";
 
-/**
- * Sticky admin header in the public Invictoria style: warm ivory
- * `#fefcf6/90`, hairline `#161716/5`, `backdrop-blur`, Gt Standard,
- * mono uppercase context, `#161716`, `#817f79`, `#ff4500` reserved for
- * action/active.
- */
 export default function AdminPanelHeader({
   onOpenMobileNav,
 }: {
   onOpenMobileNav: () => void;
 }) {
   const { pathname } = useLocation();
-  const sectionLabel = pathname.startsWith("/admin/payments")
-    ? "Payment Approval"
-    : pathname.startsWith("/admin/roles")
-      ? "Role & Volunteer Management"
-      : "Overview";
+  const session = getAuthSession();
+  const sectionLabel = resolveAdminSectionLabel(pathname);
+  const roleLabel =
+    (session?.user?.role ?? "").toUpperCase() === "SUPER_ADMIN"
+      ? "SUPER ADMIN"
+      : ADMIN_PANEL_LABEL;
 
   return (
     <header className="sticky top-0 z-30 flex h-20 items-center gap-3 border-b border-[#161716]/5 bg-[#fefcf6]/90 px-5 backdrop-blur-md sm:gap-4 sm:px-8">
@@ -33,7 +33,7 @@ export default function AdminPanelHeader({
 
       <div className="min-w-0 flex-1">
         <p className="m-0 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
-          {ADMIN_PANEL_LABEL}
+          {roleLabel}
           <span className="px-1">/</span>
           {sectionLabel}
         </p>

@@ -1,47 +1,61 @@
 import {
+  Activity,
+  CalendarDays,
+  ClipboardList,
   LayoutDashboard,
   ReceiptText,
-  Trophy,
-  UserCog,
+  ShieldCheck,
+  UserCheck,
   Users,
+  UsersRound,
 } from "lucide-react";
 import type { IconComponent } from "@/components/dashboard/types";
-
-/**
- * Admin-only configuration for the dedicated Admin Panel shell.
- *
- * No fabricated data. Section entries list the intended Admin Panel structure;
- * only `implemented` sections are working links. Non-implemented sections are
- * rendered honestly (not clickable, no badge) and do NOT create pages.
- */
 
 export interface AdminPanelNavItem {
   label: string;
   icon: IconComponent;
-  /** Route for implemented sections. Omitted for not-yet-implemented sections. */
-  href?: string;
-  /** Whether the section has a real page in this phase. */
-  implemented: boolean;
+  /** Route segment relative to basePath (empty string = index). */
+  segment: string;
 }
 
-/** Subtle admin identifier, consistent with public website mono labels. */
 export const ADMIN_PANEL_LABEL = "ADMIN";
 export const ADMIN_PANEL_EYEBROW = "Admin panel · Operations";
 
-/**
- * Intended Admin Panel sections (admin-only). Exactly these five; no extras.
- * Only Overview is implemented in this correction stage.
- */
-export const ADMIN_PANEL_NAV_ITEMS: AdminPanelNavItem[] = [
-  { label: "Overview", icon: LayoutDashboard, href: "/admin", implemented: true },
-  { label: "Payment Approval", icon: ReceiptText, href: "/admin/payments", implemented: true },
-  { label: "Role Management", icon: UserCog, href: "/admin/roles", implemented: true },
-  { label: "Members", icon: Users, implemented: false },
-  { label: "Leaderboard", icon: Trophy, implemented: false },
+export const ADMIN_NAV_DEFINITIONS: AdminPanelNavItem[] = [
+  { label: "Overview", icon: LayoutDashboard, segment: "" },
+  { label: "Users & Roles", icon: ShieldCheck, segment: "users" },
+  { label: "Volunteers", icon: UserCheck, segment: "volunteers" },
+  { label: "Teams", icon: UsersRound, segment: "teams" },
+  { label: "Participants", icon: Users, segment: "participants" },
+  { label: "Events & Rounds", icon: CalendarDays, segment: "events" },
+  { label: "Scores", icon: ClipboardList, segment: "scores" },
+  { label: "Payments", icon: ReceiptText, segment: "payments" },
+  { label: "Activity Logs", icon: Activity, segment: "activity" },
 ];
 
+export function buildAdminHref(basePath: string, segment: string): string {
+  const cleanBase = basePath.replace(/\/$/, "");
+  return segment ? `${cleanBase}/${segment}` : cleanBase;
+}
+
+export function resolveAdminSectionLabel(pathname: string): string {
+  if (pathname.includes("/users")) return "User & Role Management";
+  if (pathname.includes("/volunteers") || pathname.includes("/roles")) {
+    return "Volunteer & Team Assignments";
+  }
+  if (pathname.includes("/teams/")) return "Team Details";
+  if (pathname.includes("/teams")) return "Team Management";
+  if (pathname.includes("/participants")) return "Participant Management";
+  if (pathname.includes("/events")) return "Event & Round Management";
+  if (pathname.includes("/scores")) return "Score Management";
+  if (pathname.includes("/payments")) return "Payment Approval";
+  if (pathname.includes("/activity")) return "Activity & Audit Logs";
+  return "Overview";
+}
+
 export const ADMIN_PANEL_OVERVIEW = {
-  eyebrow: "Admin panel",
-  title: "Overview",
-  subtitle: "Admin operations overview.",
+  eyebrow: "Admin control center",
+  title: "Operations Overview",
+  subtitle:
+    "Live platform state across registered users, volunteers, teams, participants, events, scores, and audit trails.",
 } as const;

@@ -11,6 +11,12 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, Toke
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.common.models import AuditLog
+from apps.common.validators import (
+    normalize_email,
+    normalize_usn,
+    require_non_empty,
+    validate_contact_number,
+)
 
 from .admin_models import Admin
 from .models import User
@@ -165,16 +171,20 @@ class AdminSerializer(serializers.ModelSerializer):
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
-    """Admin-facing user representation including assigned volunteer teams."""
+    """Admin-facing user representation including assigned volunteer teams and team membership."""
 
     assigned_teams = serializers.SerializerMethodField()
     assigned_teams_count = serializers.SerializerMethodField()
     team_id = serializers.SerializerMethodField()
+    team_name = serializers.SerializerMethodField()
+    team_role = serializers.SerializerMethodField()
+    identifier = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id",
+            "identifier",
             "email",
             "full_name",
             "usn",
@@ -183,6 +193,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
             "role",
             "is_active",
             "team_id",
+            "team_name",
+            "team_role",
             "assigned_teams_count",
             "assigned_teams",
             "created_at",
@@ -190,11 +202,29 @@ class AdminUserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_team_id(self, obj) -> Optional[str]:
-        from apps.teams.services import get_team_for_user
+    def _get_team(self, obj):
+        if not hasattr(obj, "_cached_team"):
+            from apps.teams.services import get_team_for_user
 
-        team = get_team_for_user(obj)
+            obj._cached_team = get_team_for_user(obj)
+        return obj._cached_team
+
+    def get_identifier(self, obj) -> str:
+        return str(obj.pk).split("-")[0].upper()
+
+    def get_team_id(self, obj) -> Optional[str]:
+        team = self._get_team(obj)
         return str(team.pk) if team else None
+
+    def get_team_name(self, obj) -> Optional[str]:
+        team = self._get_team(obj)
+        return team.name if team else None
+
+    def get_team_role(self, obj) -> Optional[str]:
+        team = self._get_team(obj)
+        if team is None:
+            return None
+        return "LEADER" if team.leader_id == obj.pk else "MEMBER_2"
 
     def get_assigned_teams(self, obj):
         if obj.role != User.Role.VOLUNTEER:
@@ -217,6 +247,181 @@ class AdminUserSerializer(serializers.ModelSerializer):
         if obj.role != User.Role.VOLUNTEER:
             return 0
         return obj.assigned_teams.count()
+
+
+class AdminUserCreateSerializer(serializers.Serializer):
+    """Admin-only user creation serializer (USER or VOLUNTEER)."""
+
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+    full_name = serializers.CharField(max_length=120)
+    usn = serializers.CharField(max_length=20)
+    department = serializers.CharField(max_length=80)
+    contact_number = serializers.CharField(max_length=15)
+    role = serializers.ChoiceField(
+        choices=[User.Role.USER, User.Role.VOLUNTEER],
+        default=User.Role.USER,
+    )
+    is_active = serializers.BooleanField(default=True)
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        cleaned = normalize_email(value)
+        if User.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError("A user with that email already exists.")
+        return cleaned
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def validate_usn(self, value):
+        cleaned = normalize_usn(value)
+        if not cleaned:
+            raise serializers.ValidationError("USN is required.")
+        if User.objects.filter(usn__iexact=cleaned).exists():
+            raise serializers.ValidationError("A user with that USN already exists.")
+        return cleaned
+
+    def validate_department(self, value):
+        return require_non_empty(value, "Department")
+
+    def validate_contact_number(self, value):
+        return validate_contact_number(value)
+
+    def validate(self, attrs):
+        if attrs.get("role") == User.Role.VOLUNTEER and not attrs.get("is_active", True):
+            raise serializers.ValidationError(
+                {"role": "Inactive users cannot be created as volunteers."}
+            )
+        return attrs
+
+    def create(self, validated_data):
+        return User.objects.create_user(**validated_data)
+
+
+class AdminUserUpdateSerializer(serializers.Serializer):
+    """Admin-only user profile and active-status update serializer."""
+
+    email = serializers.EmailField(required=False)
+    full_name = serializers.CharField(max_length=120, required=False)
+    usn = serializers.CharField(max_length=20, required=False)
+    department = serializers.CharField(max_length=80, required=False)
+    contact_number = serializers.CharField(max_length=15, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        cleaned = normalize_email(value)
+        qs = User.objects.filter(email__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A user with that email already exists.")
+        return cleaned
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def validate_usn(self, value):
+        cleaned = normalize_usn(value)
+        if not cleaned:
+            raise serializers.ValidationError("USN cannot be blank.")
+        qs = User.objects.filter(usn__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A user with that USN already exists.")
+        return cleaned
+
+    def validate_department(self, value):
+        return require_non_empty(value, "Department")
+
+    def validate_contact_number(self, value):
+        return validate_contact_number(value)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide at least one field to update."]}
+            )
+        return attrs
+
+
+class AdminAccountSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Admin
+        fields = ["id", "email", "full_name", "role", "is_active", "created_at", "updated_at"]
+        read_only_fields = fields
+
+
+class AdminAccountCreateSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+    full_name = serializers.CharField(max_length=120)
+    role = serializers.ChoiceField(choices=Admin.Role.choices, default=Admin.Role.ADMIN)
+    is_active = serializers.BooleanField(default=True)
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        cleaned = normalize_email(value)
+        if Admin.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError("An administrator with that email already exists.")
+        return cleaned
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def create(self, validated_data):
+        return Admin.objects.create_admin(**validated_data)
+
+
+class AdminAccountUpdateSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=120, required=False)
+    role = serializers.ChoiceField(choices=Admin.Role.choices, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+    def validate_full_name(self, value):
+        return require_non_empty(value, "Full name")
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide at least one field to update."]}
+            )
+        return attrs
 
 
 class AdminUserRoleUpdateSerializer(serializers.Serializer):

@@ -15,6 +15,7 @@ from apps.common.permissions import IsAdmin, IsParticipant, is_admin, is_volunte
 from .models import Team, TeamJoinRequest
 from .serializers import (
     AdminTeamAssignmentSerializer,
+    AdminTeamCreateSerializer,
     AdminTeamStatusSerializer,
     AdminVolunteerBulkAssignSerializer,
     JoinRequestByNameSerializer,
@@ -119,7 +120,7 @@ class AdminTeamListView(APIView):
                 teams = teams.filter(assigned_volunteer_id=volunteer_filter)
         search = (request.query_params.get("search") or "").strip()
         if search:
-            teams = teams.filter(
+            search_q = (
                 Q(name__icontains=search)
                 | Q(institution__icontains=search)
                 | Q(event__title__icontains=search)
@@ -129,10 +130,46 @@ class AdminTeamListView(APIView):
                 | Q(member_2__full_name__icontains=search)
                 | Q(member_2__usn__icontains=search)
             )
+            search_nodash = search.replace("-", "").lower()
+            if 4 <= len(search_nodash) <= 32 and all(
+                c in "0123456789abcdef" for c in search_nodash
+            ):
+                matching_ids = [
+                    tid
+                    for tid in teams.values_list("pk", flat=True)
+                    if search_nodash in str(tid).replace("-", "").lower()
+                ]
+                if matching_ids:
+                    search_q |= Q(pk__in=matching_ids)
+            teams = teams.filter(search_q)
         paginator = PageNumberPagination()
-        page = paginator.paginate_queryset(teams, request, view=self)
-        serializer = TeamDetailSerializer(page, many=True)
-        return paginator.get_paginated_response(serializer.data)
+        page = list(paginator.paginate_queryset(teams, request, view=self))
+        from .admin_services import serialize_admin_team
+        from .volunteer_services import _payment_maps, _score_maps
+
+        member_pay_map, team_pay_map = _payment_maps(page)
+        score_totals, score_counts = _score_maps(page)
+        serialized = [
+            serialize_admin_team(
+                t, member_pay_map, team_pay_map, score_totals, score_counts
+            )
+            for t in page
+        ]
+        return paginator.get_paginated_response(serialized)
+
+    @extend_schema(
+        summary="Create a team (ADMIN only)",
+        tags=["Teams"],
+        request=AdminTeamCreateSerializer,
+        responses={201: TeamDetailSerializer},
+    )
+    def post(self, request):
+        from .admin_services import admin_create_team, serialize_admin_team
+
+        serializer = AdminTeamCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        team = admin_create_team(serializer.validated_data, request.user)
+        return Response(serialize_admin_team(team), status=status.HTTP_201_CREATED)
 
 
 class AdminTeamStatusView(APIView):

@@ -156,8 +156,12 @@ def update_score(score, validated_data, actor):
     ensure_scoring_open(score.round)
     ensure_team_eligible(score.team, score.round)
 
-    changes = {}
+    changes = {
+        "round_id": str(score.round_id),
+        "criterion": score.criterion.criterion_key,
+    }
     if "points" in validated_data:
+        changes["previous_points"] = str(score.points)
         score.points = _validate_points(score.criterion, validated_data["points"])
         score.marks = int(score.points) if score.points == Decimal(int(score.points)) else None
         changes["points"] = str(score.points)

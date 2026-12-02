@@ -2,6 +2,12 @@
 
 from django.urls import path
 
+from .admin_views import (
+    AdminParticipantDetailView,
+    AdminParticipantListCreateView,
+    AdminTeamDetailView,
+    AdminTeamParticipantDeleteView,
+)
 from .views import (
     AdminJoinRequestReviewView,
     AdminTeamAssignmentView,
@@ -31,6 +37,7 @@ urlpatterns = [
     path("teams/join-requests", JoinRequestByNameCreateView.as_view(), name="join-request-by-name"),
     path("teams/join-requests/mine", MyJoinRequestListView.as_view(), name="my-join-requests"),
     path("admin/teams", AdminTeamListView.as_view(), name="admin-team-list"),
+    path("admin/teams/<uuid:pk>", AdminTeamDetailView.as_view(), name="admin-team-detail"),
     path("admin/teams/<uuid:pk>/status", AdminTeamStatusView.as_view(), name="admin-team-status"),
     path(
         "admin/teams/<uuid:pk>/assign-volunteer",
@@ -41,6 +48,21 @@ urlpatterns = [
         "admin/volunteers/<uuid:pk>/teams",
         AdminVolunteerBulkAssignView.as_view(),
         name="admin-volunteer-bulk-assign",
+    ),
+    path(
+        "admin/participants",
+        AdminParticipantListCreateView.as_view(),
+        name="admin-participant-list-create",
+    ),
+    path(
+        "admin/participants/<uuid:user_id>",
+        AdminParticipantDetailView.as_view(),
+        name="admin-participant-detail",
+    ),
+    path(
+        "admin/teams/<uuid:team_id>/participants/<uuid:user_id>",
+        AdminTeamParticipantDeleteView.as_view(),
+        name="admin-team-participant-delete",
     ),
     path("teams/<uuid:team_id>/join-requests", JoinRequestCreateView.as_view(), name="join-request-create"),
     path("teams/<uuid:team_id>/join-requests/list", JoinRequestListView.as_view(), name="join-request-list"),

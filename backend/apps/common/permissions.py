@@ -19,6 +19,10 @@ def is_admin(actor):
     return getattr(actor, "role", None) in {"ADMIN", "SUPER_ADMIN"}
 
 
+def is_super_admin(actor):
+    return is_admin(actor) and getattr(actor, "role", None) == "SUPER_ADMIN"
+
+
 def is_volunteer(actor):
     if actor is None or not getattr(actor, "is_authenticated", False):
         return False
@@ -52,6 +56,13 @@ class IsAdmin(BasePermission):
 
     def has_permission(self, request, view):
         return is_admin(request.user)
+
+
+class IsSuperAdmin(BasePermission):
+    message = "Super administrator access is required."
+
+    def has_permission(self, request, view):
+        return is_super_admin(request.user)
 
 
 class IsAdminOrVolunteer(BasePermission):

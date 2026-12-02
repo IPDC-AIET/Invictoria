@@ -37,10 +37,12 @@ export interface AdminAssignedTeamSummary {
   approval_status: string;
   event_id: string;
   event_title: string | null;
+  assigned_at?: string | null;
 }
 
 export interface AdminUserItem {
   id: string;
+  identifier?: string;
   email: string;
   full_name: string;
   usn: string;
@@ -203,6 +205,20 @@ export async function fetchAllVolunteers(
   while (true) {
     const res = await fetchAdminUsers({ role: "VOLUNTEER", page }, signal);
     all.push(...res.results);
+    if (!res.next || res.results.length === 0) break;
+    page += 1;
+  }
+  return all;
+}
+
+export async function fetchAllEligibleRegularUsers(
+  signal?: AbortSignal,
+): Promise<AdminUserItem[]> {
+  const all: AdminUserItem[] = [];
+  let page = 1;
+  while (true) {
+    const res = await fetchAdminUsers({ role: "USER", page }, signal);
+    all.push(...res.results.filter((u) => u.is_active));
     if (!res.next || res.results.length === 0) break;
     page += 1;
   }

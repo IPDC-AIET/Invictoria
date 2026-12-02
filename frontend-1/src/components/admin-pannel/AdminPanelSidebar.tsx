@@ -1,70 +1,65 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronLeft, LogOut, X } from "lucide-react";
 import { clearAuthSession, getAuthSession } from "@/utils/auth";
-import { ADMIN_PANEL_LABEL, ADMIN_PANEL_NAV_ITEMS } from "./adminPannel.constants";
+import {
+  ADMIN_NAV_DEFINITIONS,
+  ADMIN_PANEL_LABEL,
+  buildAdminHref,
+} from "./adminPannel.constants";
 
-/**
- * Admin-only sidebar in the public Invictoria style. Uses the real black
- * Invictoria logo (`/logo.png`, verified asset rendered by the public site)
- * — no invented icon/wordmark. No fabricated notifications, demo data, user
- * identity, role switching, `SOON` badges or extra sections.
- *
- * Not-yet-implemented sections are rendered honestly as non-interactive
- * entries (not links, no hover, no badge); only Overview is a working link.
- */
 export default function AdminPanelSidebar({
+  basePath = "/dashboard/admin",
   mobileOpen,
   onCloseMobile,
 }: {
+  basePath?: string;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const session = getAuthSession();
-  const isOverview = pathname === "/admin" || pathname === "/admin/";
+  const cleanBase = basePath.replace(/\/$/, "");
+  const isOverview = pathname === cleanBase || pathname === `${cleanBase}/`;
+
+  const roleBadge =
+    (session?.user?.role ?? "").toUpperCase() === "SUPER_ADMIN"
+      ? "SUPER ADMIN"
+      : ADMIN_PANEL_LABEL;
 
   const brand = (
-    <Link to="/admin" className="flex items-center gap-2 group" aria-label="Invictoria Admin — Overview">
+    <Link
+      to={cleanBase}
+      className="flex items-center gap-2 group"
+      aria-label="Invictoria Admin — Overview"
+    >
       <img
         src="/logo.png"
         alt="Invictoria"
         className="h-9 w-auto shrink-0 object-contain"
       />
       <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
-        {ADMIN_PANEL_LABEL}
+        {roleBadge}
       </span>
     </Link>
   );
 
   const navList = (
     <nav className="space-y-1" aria-label="Admin navigation">
-      {ADMIN_PANEL_NAV_ITEMS.map((item) => {
+      {ADMIN_NAV_DEFINITIONS.map((item) => {
         const Icon = item.icon;
-
-        if (!item.implemented || !item.href) {
-          return (
-            <span
-              key={item.label}
-              aria-disabled="true"
-              title="Not implemented yet"
-              className="flex w-full cursor-default items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#161716]/70"
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="flex-1">{item.label}</span>
-            </span>
-          );
-        }
-
+        const href = buildAdminHref(cleanBase, item.segment);
         const active =
-          item.href === "/admin"
+          item.segment === ""
             ? isOverview
-            : pathname === item.href || pathname.startsWith((item.href ?? "") + "/");
+            : pathname === href ||
+              pathname.startsWith(href + "/") ||
+              (item.segment === "volunteers" && pathname.includes("/roles"));
 
         return (
           <Link
-            key={item.label}
-            to={item.href}
+            key={item.segment || "overview"}
+            to={href}
             onClick={onCloseMobile}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
@@ -120,7 +115,6 @@ export default function AdminPanelSidebar({
 
   return (
     <>
-      {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-[#161716]/10 bg-[#fefcf6] lg:flex">
         <div className="flex h-20 items-center border-b border-[#161716]/10 px-6">
           {brand}
@@ -134,7 +128,6 @@ export default function AdminPanelSidebar({
         {footer}
       </aside>
 
-      {/* Mobile drawer */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-[#161716]/10 bg-[#fefcf6] transition-transform duration-200 lg:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
@@ -151,12 +144,7 @@ export default function AdminPanelSidebar({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
-            Workspace
-          </p>
-          {navList}
-        </div>
+        <div className="flex-1 overflow-y-auto px-4 py-6">{navList}</div>
         {footer}
       </aside>
     </>

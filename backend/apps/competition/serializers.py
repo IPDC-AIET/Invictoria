@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from apps.common.permissions import is_admin
 
-from .models import Event, Round, Topic
+from .models import Event, Round, RoundCriteria, Topic
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -49,14 +49,125 @@ class RoundPublicSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class RoundCriterionSerializer(serializers.ModelSerializer):
+    round_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = RoundCriteria
+        fields = [
+            "id",
+            "round_id",
+            "criterion_key",
+            "label",
+            "max_score",
+            "weight",
+            "sort_order",
+            "is_active",
+        ]
+        read_only_fields = fields
+
+
+class RoundCriterionWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RoundCriteria
+        fields = [
+            "criterion_key",
+            "label",
+            "max_score",
+            "weight",
+            "sort_order",
+            "is_active",
+        ]
+
+    def validate_criterion_key(self, value):
+        cleaned = value.strip().lower()
+        if not cleaned:
+            raise serializers.ValidationError("Criterion key is required.")
+        round_obj = self.context.get("round") or getattr(self.instance, "round", None)
+        if round_obj is not None:
+            qs = RoundCriteria.objects.filter(round=round_obj, criterion_key__iexact=cleaned)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError(
+                    "A criterion with this key already exists for this round."
+                )
+        return cleaned
+
+    def validate_label(self, value):
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            raise serializers.ValidationError("Label is required.")
+        return cleaned
+
+    def validate_max_score(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Max score must be greater than zero.")
+        return value
+
+    def validate_weight(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Weight must be greater than zero.")
+        return value
+
+
+class EventWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Event
+        fields = [
+            "title",
+            "description",
+            "venue",
+            "starts_at",
+            "ends_at",
+            "registration_closes_at",
+            "is_completed",
+            "currency",
+        ]
+
+    def validate_title(self, value):
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            raise serializers.ValidationError("Event title is required.")
+        return cleaned
+
+    def validate_currency(self, value):
+        cleaned = value.strip().upper()
+        if len(cleaned) != 3:
+            raise serializers.ValidationError("Currency must be a 3-letter ISO code.")
+        return cleaned
+
+    def validate(self, attrs):
+        starts_at = attrs.get(
+            "starts_at", getattr(self.instance, "starts_at", None) if self.instance else None
+        )
+        ends_at = attrs.get(
+            "ends_at", getattr(self.instance, "ends_at", None) if self.instance else None
+        )
+        reg_closes = attrs.get(
+            "registration_closes_at",
+            getattr(self.instance, "registration_closes_at", None) if self.instance else None,
+        )
+        if starts_at and ends_at and ends_at <= starts_at:
+            raise serializers.ValidationError({"ends_at": "End time must be after start time."})
+        if starts_at and reg_closes and reg_closes > starts_at:
+            raise serializers.ValidationError(
+                {"registration_closes_at": "Registration deadline must be on or before start time."}
+            )
+        return attrs
+
+
 class AdminRoundSerializer(serializers.ModelSerializer):
     event_id = serializers.UUIDField(read_only=True)
+    event_title = serializers.CharField(source="event.title", read_only=True)
+    criteria = RoundCriterionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Round
         fields = [
             "id",
             "event_id",
+            "event_title",
             "name",
             "sequence",
             "description",
@@ -66,6 +177,7 @@ class AdminRoundSerializer(serializers.ModelSerializer):
             "status",
             "published_at",
             "is_scoring_open",
+            "criteria",
             "created_at",
             "updated_at",
         ]
