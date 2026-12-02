@@ -12,6 +12,7 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.common.models import AuditLog
+from apps.common.services import record_audit
 from apps.common.validators import (
     normalize_email,
     normalize_usn,
@@ -32,6 +33,19 @@ def has_used_one_time_profile_edit(user) -> bool:
         return False
     return AuditLog.objects.filter(
         action=PROFILE_EDIT_AUDIT_ACTION, target_user_id=user_pk
+    ).exists()
+
+
+def _is_unclaimed_provisioned_user(user) -> bool:
+    if user is None:
+        return False
+    has_provisioned = AuditLog.objects.filter(
+        action="PARTICIPANT_PROVISIONED", target_user_id=user.pk
+    ).exists()
+    if not has_provisioned:
+        return False
+    return not AuditLog.objects.filter(
+        action="PARTICIPANT_CLAIMED", target_user_id=user.pk
     ).exists()
 
 
@@ -59,22 +73,55 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         value = value.strip().lower()
-        if User.objects.filter(email__iexact=value).exists():
+        existing = User.objects.filter(email__iexact=value).first()
+        if existing is not None and not _is_unclaimed_provisioned_user(existing):
             raise serializers.ValidationError("A user with that email already exists.")
         return value
 
     def validate_usn(self, value):
         value = value.strip().upper()
-        if User.objects.filter(usn__iexact=value).exists():
-            raise serializers.ValidationError("A user with that USN already exists.")
+        existing = User.objects.filter(usn__iexact=value).first()
+        if existing is not None:
+            submitted_email = str(self.initial_data.get("email", "")).strip().lower()
+            if not (
+                submitted_email
+                and existing.email.lower() == submitted_email
+                and _is_unclaimed_provisioned_user(existing)
+            ):
+                raise serializers.ValidationError("A user with that USN already exists.")
         return value
 
     def validate(self, attrs):
         for field in ("role", "is_active", "is_staff", "is_superuser"):
             attrs.pop(field, None)
+        existing = User.objects.filter(email__iexact=attrs["email"]).first()
+        if existing is not None:
+            if not _is_unclaimed_provisioned_user(existing) or (
+                not existing.usn.startswith("PEND-")
+                and existing.usn.upper() != attrs["usn"].upper()
+            ):
+                raise serializers.ValidationError(
+                    {"email": "A user with that email already exists."}
+                )
+            attrs["_claim_user"] = existing
         return attrs
 
     def create(self, validated_data):
+        claim_user = validated_data.pop("_claim_user", None)
+        if claim_user is not None:
+            claim_user.full_name = validated_data["full_name"]
+            claim_user.usn = validated_data["usn"]
+            claim_user.department = validated_data["department"]
+            claim_user.contact_number = validated_data["contact_number"]
+            claim_user.set_password(validated_data["password"])
+            claim_user.save()
+            record_audit(
+                claim_user,
+                "PARTICIPANT_CLAIMED",
+                target_user=claim_user,
+                changes={"usn": claim_user.usn},
+            )
+            return claim_user
         return User.objects.create_user(role=User.Role.USER, **validated_data)
 
 

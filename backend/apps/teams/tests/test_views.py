@@ -389,3 +389,53 @@ def test_volunteer_join_request_review_is_scoped_to_assigned_teams():
     )
     assert reviewed.status_code == 200
     assert data(reviewed)["status"] == "ACCEPTED"
+
+
+def test_pair_registration_auto_provisions_unregistered_teammate():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user(department="CSE")
+
+    response = as_user(leader).post(
+        "/api/v1/teams",
+        registration_payload(
+            event,
+            name="Pistons",
+            team_size=2,
+            member_email="partner.new@example.com",
+            member_usn="4al23cs114",
+            member_name="Partner One",
+        ),
+        format="json",
+    )
+
+    assert response.status_code == 201
+    team = Team.objects.get(pk=data(response)["id"])
+    partner = User.objects.get(email="partner.new@example.com")
+    assert team.member_2_id == partner.pk
+    assert partner.usn == "4AL23CS114"
+    assert partner.full_name == "Partner One"
+    assert partner.role == User.Role.PARTICIPANT
+    assert MemberPayment.objects.filter(team=team).count() == 2
+
+
+def test_pair_registration_rejects_usn_belonging_to_different_registered_user():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    existing_other = make_user(email="existing.other@example.com", usn="4AL23CS114")
+
+    response = as_user(leader).post(
+        "/api/v1/teams",
+        registration_payload(
+            event,
+            name="Mismatch Squad",
+            team_size=2,
+            member_email="different.email@example.com",
+            member_usn=existing_other.usn,
+        ),
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "member_email" in error(response)["details"]

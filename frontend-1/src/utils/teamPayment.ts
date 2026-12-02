@@ -304,13 +304,17 @@ async function tryBackendTeamAndPayment(params: {
   teamName: string;
   institution: string;
   teamSize: 1 | 2;
+  teammateName?: string;
   teammateEmail: string;
+  teammateUsn: string;
   paymentReference: string;
   proofFile?: File | null;
 }): Promise<boolean> {
   // Send the event id when page bootstrap managed to fetch it. Otherwise omit
   // it entirely: the backend resolves the active event itself, so a cold-start
   // failure during page load cannot block an otherwise complete registration.
+  const trimmedTeammateName = params.teammateName?.trim();
+  const normalizedTeammateUsn = params.teammateUsn.trim().toUpperCase();
   const teamRes = await authFetch("/api/v1/teams", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -324,7 +328,15 @@ async function tryBackendTeamAndPayment(params: {
       institution: params.institution.trim(),
       team_size: params.teamSize,
       ...(params.teamSize === 2
-        ? { member_email: params.teammateEmail.trim().toLowerCase() }
+        ? {
+            member_email: params.teammateEmail.trim().toLowerCase(),
+            ...(normalizedTeammateUsn
+              ? { member_usn: normalizedTeammateUsn }
+              : {}),
+            ...(trimmedTeammateName
+              ? { member_name: trimmedTeammateName }
+              : {}),
+          }
         : {}),
     }),
   });
@@ -387,7 +399,9 @@ export async function submitPaymentAndRegisterTeam(params: {
     teamName: params.teamName,
     institution: params.institution,
     teamSize: params.teamSize,
+    teammateName: params.teammateName,
     teammateEmail: params.teammateEmail,
+    teammateUsn: params.teammateUsn,
     paymentReference: normalizedRef,
     proofFile: params.proofFile,
   });

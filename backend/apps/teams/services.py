@@ -1,5 +1,8 @@
 """Canonical team business logic with explicit ownership and event boundaries."""
 
+import secrets
+import uuid
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -56,13 +59,38 @@ def models_leader_or_member(user_id):
     return Q(leader_id=user_id) | Q(member_2_id=user_id)
 
 
-def _member_user(email, leader):
-    try:
-        member = User.objects.get(email__iexact=email)
-    except User.DoesNotExist as exc:
-        raise ValidationError(
-            {"member_email": "No registered user with that email address."}
-        ) from exc
+def _member_user(email, leader, *, member_name="", member_usn=""):
+    member = User.objects.filter(email__iexact=email).first()
+    if member is None:
+        cleaned_usn = (member_usn or "").strip().upper()
+        if cleaned_usn:
+            existing_by_usn = User.objects.filter(usn__iexact=cleaned_usn).first()
+            if existing_by_usn is not None:
+                if existing_by_usn.pk == leader.pk:
+                    raise ValidationError(
+                        {"member_usn": "Your teammate's USN cannot be the same as yours."}
+                    )
+                raise ValidationError(
+                    {
+                        "member_email": (
+                            f"USN {cleaned_usn} is already registered under a different email. "
+                            "Ask your teammate for their registered email."
+                        )
+                    }
+                )
+        cleaned_name = (member_name or "").strip() or email.split("@", 1)[0][:120]
+        member = User.objects.create_user(
+            email=email,
+            password=secrets.token_urlsafe(18),
+            full_name=cleaned_name[:120],
+            usn=cleaned_usn or f"PEND-{uuid.uuid4().hex[:8].upper()}",
+            department=(getattr(leader, "department", "") or "").strip() or "General",
+            contact_number="0000000000",
+            role=User.Role.PARTICIPANT,
+        )
+        member._auto_provisioned = True
+        return member
+
     if not member.is_active:
         raise ValidationError({"member_email": "That user account is inactive."})
     if member.pk == leader.pk:
@@ -98,7 +126,12 @@ def register_team(validated_data, actor):
 
     member = None
     if validated_data["team_size"] == 2:
-        member = _member_user(validated_data["member_email"], actor)
+        member = _member_user(
+            validated_data["member_email"],
+            actor,
+            member_name=validated_data.get("member_name", ""),
+            member_usn=validated_data.get("member_usn", ""),
+        )
         if _user_is_in_another_team(member.pk, event.pk):
             raise Conflict("The second member already belongs to a team for this event.")
 
@@ -110,6 +143,15 @@ def register_team(validated_data, actor):
         leader=actor,
         member_2=member,
     )
+
+    if member is not None and getattr(member, "_auto_provisioned", False):
+        record_audit(
+            actor,
+            "PARTICIPANT_PROVISIONED",
+            target_user=member,
+            target_team=team,
+            changes={"email": member.email, "usn": member.usn},
+        )
 
     for user in (actor, member):
         if user is not None and user.role != User.Role.PARTICIPANT:

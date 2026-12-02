@@ -466,3 +466,60 @@ def test_normal_user_participant_and_volunteer_auth_preserved():
             HTTP_AUTHORIZATION=f"Bearer {tokens['access']}",
         )
         assert admin_res.status_code == 403
+
+
+def test_provisioned_teammate_can_claim_account_with_matching_email_and_usn():
+    from tests.factories import make_event, make_payment_configs, make_user
+
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+
+    leader_client = APIClient()
+    leader_client.force_authenticate(user=leader)
+    team_res = leader_client.post(
+        "/api/v1/teams",
+        {
+            "event_id": str(event.pk),
+            "name": "Claim Squad",
+            "institution": "AIET",
+            "team_size": 2,
+            "member_email": "teammate.claim@example.com",
+            "member_usn": "4AL23CS114",
+        },
+        format="json",
+    )
+    assert team_res.status_code == 201
+
+    client = APIClient()
+    # Wrong USN cannot hijack the provisioned account
+    bad_claim = client.post(
+        "/api/v1/auth/register",
+        register_payload(
+            email="teammate.claim@example.com",
+            usn="4AL23CS999",
+        ),
+        format="json",
+    )
+    assert bad_claim.status_code == 400
+
+    # Matching email + USN claims the account and keeps PARTICIPANT role
+    claim = client.post(
+        "/api/v1/auth/register",
+        register_payload(
+            email="teammate.claim@example.com",
+            usn="4AL23CS114",
+            full_name="Teammate Real Name",
+        ),
+        format="json",
+    )
+    assert claim.status_code == 201
+    assert data(claim)["role"] == User.Role.PARTICIPANT
+
+    login_res = client.post(
+        "/api/v1/auth/login",
+        {"email": "teammate.claim@example.com", "password": PASSWORD},
+        format="json",
+    )
+    assert login_res.status_code == 200
+    assert data(login_res)["user"]["team_id"] == data(team_res)["id"]

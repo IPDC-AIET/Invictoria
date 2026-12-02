@@ -1181,7 +1181,7 @@ export default function EventRegisterPage() {
                               htmlFor="er-teammate-email"
                               className="er-label"
                             >
-                              Teammate Registered Email
+                              Teammate Email
                             </label>
                             <input
                               id="er-teammate-email"

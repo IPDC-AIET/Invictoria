@@ -55,6 +55,12 @@ class TeamRegistrationSerializer(RejectUnknownFieldsMixin, serializers.Serialize
     institution = StrictStringField(max_length=200, trim_whitespace=True)
     team_size = StrictIntegerField(min_value=1, max_value=2)
     member_email = serializers.EmailField(required=False, allow_blank=False)
+    member_name = StrictStringField(
+        max_length=120, required=False, allow_blank=True, trim_whitespace=True
+    )
+    member_usn = StrictStringField(
+        max_length=20, required=False, allow_blank=True, trim_whitespace=True
+    )
 
     def validate_name(self, value):
         return normalize_team_name(value)
@@ -62,12 +68,18 @@ class TeamRegistrationSerializer(RejectUnknownFieldsMixin, serializers.Serialize
     def validate_member_email(self, value):
         return normalize_email(value)
 
+    def validate_member_usn(self, value):
+        cleaned = normalize_usn(value)
+        return cleaned or ""
+
     def validate(self, attrs):
         if attrs["team_size"] == 2 and not attrs.get("member_email"):
             raise serializers.ValidationError(
                 {"member_email": "A second member email is required for a two-member team."}
             )
-        if attrs["team_size"] == 1 and attrs.get("member_email"):
+        if attrs["team_size"] == 1 and (
+            attrs.get("member_email") or attrs.get("member_name") or attrs.get("member_usn")
+        ):
             raise serializers.ValidationError(
                 {"member_email": "A solo team cannot include a second member."}
             )
