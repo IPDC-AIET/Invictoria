@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from rest_framework.exceptions import NotFound, ValidationError
 
+from apps.common.db_context import lock_for_update
 from apps.common.exceptions import Conflict
 from apps.common.models import Certificate
 from apps.common.services import notify_team_members, notify_user, record_audit
@@ -315,9 +316,15 @@ def get_admin_team_detail(team_id):
 
 @transaction.atomic
 def admin_update_team(team_id, validated_data, actor):
-    team = Team.objects.select_for_update().select_related(
-        "event", "leader", "member_2", "assigned_volunteer"
-    ).filter(pk=team_id).first()
+    team = (
+        lock_for_update(
+            Team.objects.select_related(
+                "event", "leader", "member_2", "assigned_volunteer"
+            )
+        )
+        .filter(pk=team_id)
+        .first()
+    )
     if team is None:
         raise NotFound("Team not found.")
 
@@ -351,9 +358,13 @@ def admin_update_team(team_id, validated_data, actor):
 
 @transaction.atomic
 def admin_delete_team(team_id, actor):
-    team = Team.objects.select_for_update().select_related(
-        "event", "leader", "member_2"
-    ).filter(pk=team_id).first()
+    team = (
+        lock_for_update(
+            Team.objects.select_related("event", "leader", "member_2")
+        )
+        .filter(pk=team_id)
+        .first()
+    )
     if team is None:
         raise NotFound("Team not found.")
 
@@ -464,8 +475,9 @@ def list_admin_participants(
 @transaction.atomic
 def admin_add_participant(validated_data, actor):
     team = (
-        Team.objects.select_for_update()
-        .select_related("event", "leader", "member_2")
+        lock_for_update(
+            Team.objects.select_related("event", "leader", "member_2")
+        )
         .filter(pk=validated_data["team_id"])
         .first()
     )
@@ -552,8 +564,9 @@ def admin_update_participant(user_id, validated_data, actor):
     team_id = validated_data.get("team_id")
     if team_id:
         team = (
-            Team.objects.select_for_update()
-            .select_related("event", "leader", "member_2")
+            lock_for_update(
+                Team.objects.select_related("event", "leader", "member_2")
+            )
             .filter(pk=team_id)
             .first()
         )
@@ -561,9 +574,10 @@ def admin_update_participant(user_id, validated_data, actor):
             raise NotFound("Participant does not belong to the specified team.")
     else:
         team = (
-            Team.objects.select_for_update()
-            .filter(Q(leader_id=user_id) | Q(member_2_id=user_id))
-            .select_related("event", "leader", "member_2")
+            lock_for_update(
+                Team.objects.filter(Q(leader_id=user_id) | Q(member_2_id=user_id))
+                .select_related("event", "leader", "member_2")
+            )
             .order_by("-created_at")
             .first()
         )
@@ -611,8 +625,9 @@ def admin_update_participant(user_id, validated_data, actor):
                 "Cannot move a team leader to another team. Reassign or remove the second member instead."
             )
         target_team = (
-            Team.objects.select_for_update()
-            .select_related("event", "leader", "member_2")
+            lock_for_update(
+                Team.objects.select_related("event", "leader", "member_2")
+            )
             .filter(pk=move_to_team_id)
             .first()
         )
@@ -670,8 +685,9 @@ def admin_update_participant(user_id, validated_data, actor):
 @transaction.atomic
 def admin_remove_participant(team_id, user_id, actor):
     team = (
-        Team.objects.select_for_update()
-        .select_related("event", "leader", "member_2")
+        lock_for_update(
+            Team.objects.select_related("event", "leader", "member_2")
+        )
         .filter(pk=team_id)
         .first()
     )

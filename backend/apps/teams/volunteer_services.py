@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from apps.common.admin_dashboard import ACTION_LABELS, _actor_name, _activity_detail, _relative_time
+from apps.common.db_context import lock_for_update
 from apps.common.exceptions import Conflict
 from apps.common.models import AuditLog
 from apps.common.services import record_audit
@@ -465,8 +466,10 @@ def list_volunteer_participants(
 @transaction.atomic
 def add_participant_to_assigned_team(team_id, validated_data, volunteer):
     team = get_assigned_team_or_403(team_id, volunteer)
-    team = Team.objects.select_for_update().select_related(
-        "event", "leader", "member_2", "assigned_volunteer"
+    team = lock_for_update(
+        Team.objects.select_related(
+            "event", "leader", "member_2", "assigned_volunteer"
+        )
     ).get(pk=team.pk)
 
     if team.team_size >= 2 or team.member_2_id is not None:
@@ -601,8 +604,8 @@ def update_assigned_participant(user_id, validated_data, volunteer):
 @transaction.atomic
 def delete_assigned_participant(team_id, user_id, volunteer):
     team = get_assigned_team_or_403(team_id, volunteer)
-    team = Team.objects.select_for_update().select_related(
-        "event", "leader", "member_2"
+    team = lock_for_update(
+        Team.objects.select_related("event", "leader", "member_2")
     ).get(pk=team.pk)
 
     if user_id not in {team.leader_id, team.member_2_id}:

@@ -442,3 +442,116 @@ def test_pair_registration_rejects_usn_belonging_to_different_registered_user():
 
     assert response.status_code == 400
     assert "member_email" in error(response)["details"]
+
+
+def test_admin_can_patch_team_details_status_and_volunteer():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    volunteer = make_user(role=User.Role.VOLUNTEER)
+    admin = make_admin()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Original Name"), format="json"
+    )
+    team_id = data(created)["id"]
+
+    updated = as_user(admin).patch(
+        f"/api/v1/admin/teams/{team_id}",
+        {
+            "name": "Updated Name",
+            "institution": "New Institute",
+            "approval_status": "APPROVED",
+            "assigned_volunteer_id": str(volunteer.pk),
+        },
+        format="json",
+    )
+    assert updated.status_code == 200
+    body = data(updated)
+    assert body["name"] == "Updated Name"
+    assert body["institution"] == "New Institute"
+    assert body["approval_status"] == "APPROVED"
+    assert body["assigned_volunteer"]["id"] == str(volunteer.pk)
+
+    unassigned = as_user(admin).patch(
+        f"/api/v1/admin/teams/{team_id}",
+        {"assigned_volunteer_id": None},
+        format="json",
+    )
+    assert unassigned.status_code == 200
+    assert data(unassigned)["assigned_volunteer"] is None
+
+
+def test_admin_can_approve_team_when_volunteer_already_assigned():
+    from apps.common.models import AuditLog
+
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    volunteer = make_user(role=User.Role.VOLUNTEER)
+    admin = make_admin()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Pistons"), format="json"
+    )
+    team_id = data(created)["id"]
+
+    as_user(admin).patch(
+        f"/api/v1/admin/teams/{team_id}",
+        {"assigned_volunteer_id": str(volunteer.pk)},
+        format="json",
+    )
+    audit_count_before = AuditLog.objects.filter(
+        target_team_id=team_id, action="VOLUNTEER_ASSIGNED"
+    ).count()
+
+    approved = as_user(admin).patch(
+        f"/api/v1/admin/teams/{team_id}",
+        {
+            "name": "Pistons",
+            "institution": "AIET",
+            "approval_status": "APPROVED",
+            "assigned_volunteer_id": str(volunteer.pk),
+        },
+        format="json",
+    )
+    assert approved.status_code == 200
+    assert data(approved)["approval_status"] == "APPROVED"
+    assert (
+        AuditLog.objects.filter(
+            target_team_id=team_id, action="VOLUNTEER_ASSIGNED"
+        ).count()
+        == audit_count_before
+    )
+
+
+def test_lock_for_update_restricts_postgres_lock_to_root_table(monkeypatch):
+    from django.db import connection
+    from django.db.backends.postgresql.base import DatabaseWrapper
+
+    from apps.common.db_context import lock_for_update
+
+    pg_wrapper = DatabaseWrapper(
+        {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": "x",
+            "USER": "x",
+            "PASSWORD": "x",
+            "HOST": "x",
+            "PORT": "5432",
+            "OPTIONS": {},
+            "TIME_ZONE": "UTC",
+            "CONN_HEALTH_CHECKS": False,
+            "CONN_MAX_AGE": 0,
+            "AUTOCOMMIT": True,
+            "ATOMIC_REQUESTS": False,
+        }
+    )
+    pg_wrapper.get_autocommit = lambda: False
+
+    monkeypatch.setattr(connection.features, "has_select_for_update_of", True)
+    qs = lock_for_update(
+        Team.objects.select_related("event", "leader", "member_2", "assigned_volunteer")
+    ).filter(pk="00000000-0000-0000-0000-000000000000")
+    sql = qs.query.get_compiler(connection=pg_wrapper).as_sql()[0]
+
+    assert "LEFT OUTER JOIN" in sql
+    assert sql.endswith('FOR UPDATE OF "teams"')

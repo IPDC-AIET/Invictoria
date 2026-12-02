@@ -57,6 +57,20 @@ def clear_postgres_actor() -> None:
         pass
 
 
+def lock_for_update(queryset):
+    """Lock only the root table when the DB backend supports FOR UPDATE OF.
+
+    PostgreSQL rejects bare ``SELECT ... FOR UPDATE`` whenever
+    ``select_related`` adds a ``LEFT OUTER JOIN`` for nullable foreign keys
+    (such as ``Team.member_2`` or ``Team.assigned_volunteer``). Restricting
+    the lock to ``self`` avoids ``NotSupportedError`` on PostgreSQL while
+    preserving plain ``select_for_update()`` on backends like SQLite.
+    """
+    if connection.features.has_select_for_update_of:
+        return queryset.select_for_update(of=("self",))
+    return queryset.select_for_update()
+
+
 class PostgresActorContextMiddleware:
     """Ensure PostgreSQL actor GUCs never leak across pooled requests."""
 
