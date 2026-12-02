@@ -8,6 +8,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.exceptions import AuthenticationFailed, TokenError
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.common.models import AuditLog
@@ -418,7 +419,14 @@ class AdminLoginSerializer(TokenObtainPairSerializer):
 
     @classmethod
     def get_token(cls, admin):
-        token = super().get_token(admin)
+        # Build the token directly instead of calling RefreshToken.for_user().
+        # With the token_blacklist app enabled (production) for_user() writes an
+        # OutstandingToken row whose user FK points at the canonical users table;
+        # an admin id is not a user id, so that insert crashes the login with a
+        # 500. Logout still blacklists admin tokens: BlacklistMixin.blacklist()
+        # tolerates a user id that is absent from the users table.
+        token = RefreshToken()
+        token[api_settings.USER_ID_CLAIM] = str(getattr(admin, api_settings.USER_ID_FIELD))
         token["actor_type"] = "admin"
         token["role"] = admin.role
         return token
