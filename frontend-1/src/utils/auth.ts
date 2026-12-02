@@ -324,7 +324,16 @@ export async function loginAccount(
             email: normalizedEmail,
             password: payload.password,
           })) as typeof tokenData;
-        } catch {
+        } catch (adminLoginErr) {
+          // Surface the admin attempt's failure instead of the participant-login
+          // error, which otherwise reads "No active account found..." even when
+          // the email belongs to an administrator.
+          const adminStatus = (adminLoginErr as { status?: number })?.status;
+          if (adminStatus === 401) {
+            throw new Error("Invalid email or password.", {
+              cause: adminLoginErr,
+            });
+          }
           throw userLoginErr;
         }
       } else {

@@ -112,7 +112,24 @@ deployment.
 
 ## 5. First production accounts and data
 
-Create the first administrator by opening a Render shell for `invictoria-api`:
+The backend runs `python manage.py ensure_admin` on every start. Set these
+variables on the `invictoria-api` Render service (**Environment**):
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DJANGO_SUPERUSER_EMAIL` | Yes | Email for the bootstrap administrator. |
+| `DJANGO_SUPERUSER_PASSWORD` | Yes | Password for the bootstrap administrator (8+ characters). |
+| `DJANGO_SUPERUSER_FULL_NAME` | No | Display name. Defaults to `Administrator`. |
+| `DJANGO_SUPERUSER_ROLE` | No | `ADMIN` or `SUPER_ADMIN`. Defaults to `SUPER_ADMIN`. |
+
+The command only creates the account when it is missing; an existing account
+is left untouched, so restarts and redeploys are safe. When both variables are
+unset the command is a no-op.
+
+`ADMIN` accounts require `database/migrations/010-admin-role-restored.sql` to
+have been applied. Use `SUPER_ADMIN` (the default) if you are unsure.
+
+Alternatively, create the first administrator from a Render shell:
 
 ```bash
 python manage.py shell -c "from apps.users.admin_models import Admin; Admin.objects.create_admin(email='admin@yourdomain.com', password='<strong-password>', full_name='Administrator', role='SUPER_ADMIN')"
