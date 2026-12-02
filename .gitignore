@@ -28,6 +28,9 @@
 __pycache__/
 *.pyc
 
+# runtime uploads (participant payment proofs / admin QR uploads)
+backend/media/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
