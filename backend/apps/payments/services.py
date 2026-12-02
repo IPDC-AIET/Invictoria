@@ -56,15 +56,24 @@ def _build_payment(
     payment_type=None,
     proof_amount_paise=None,
 ):
+    resolved_type = payment_type or config.payment_type
+    # PostgreSQL trigger invictoria_enforce_payment_invariants requires all
+    # PAIR_TOTAL and JOINER rows to have proof_owner_user_id = team.leader_id.
+    resolved_proof_owner = (
+        team.leader
+        if resolved_type
+        in {PaymentConfig.PaymentType.PAIR_TOTAL, PaymentConfig.PaymentType.JOINER}
+        else member
+    )
     return MemberPayment(
         event=event,
         team=team,
         user=member,
         amount_paise=_member_amount(config),
         currency=config.currency,
-        payment_type=payment_type or config.payment_type,
+        payment_type=resolved_type,
         proof_amount_paise=proof_amount_paise or config.amount_paise,
-        proof_owner=member,
+        proof_owner=resolved_proof_owner,
         status=MemberPayment.Status.NOT_SUBMITTED,
     )
 
@@ -160,9 +169,7 @@ def handle_joiner_payment(team, joiner):
         joiner,
         joiner_config,
         payment_type=PaymentConfig.PaymentType.JOINER,
-        proof_amount_paise=(
-            pair_config.amount_paise if leader_unpaid else joiner_config.amount_paise
-        ),
+        proof_amount_paise=pair_config.amount_paise,
     )
     payment.save()
     return payment
@@ -317,6 +324,17 @@ def submit_proof(user, uploaded_file=None, payment_reference=None):
         raise Conflict("This UPI / transaction reference (UTR) has already been submitted.")
 
     config = get_payment_config(team.event, row.payment_type)
+    expected_proof_amount = (
+        get_payment_config(team.event, PaymentConfig.PaymentType.PAIR_TOTAL).amount_paise
+        if row.payment_type == PaymentConfig.PaymentType.JOINER
+        else config.amount_paise
+    )
+    resolved_proof_owner = (
+        team.leader
+        if row.payment_type
+        in {PaymentConfig.PaymentType.PAIR_TOTAL, PaymentConfig.PaymentType.JOINER}
+        else user
+    )
     # Persist a non-empty sentinel when participants submit UTR-only without an
     # image so DB payment invariants remain satisfied without changing schema.
     proof_path = (
@@ -327,8 +345,8 @@ def submit_proof(user, uploaded_file=None, payment_reference=None):
 
     row.status = MemberPayment.Status.SUBMITTED
     row.proof_path = proof_path
-    row.proof_amount_paise = config.amount_paise
-    row.proof_owner = user
+    row.proof_amount_paise = expected_proof_amount
+    row.proof_owner = resolved_proof_owner
     row.payment_reference = cleaned_reference
     row.submitted_at = timezone.now()
     row.reviewed_at = None
@@ -389,6 +407,12 @@ def _fresh_replacement_row(rows, user):
     previous = next((row for row in rows if row.user_id == user.pk), None)
     if previous is None or previous.status != MemberPayment.Status.REJECTED:
         raise PaymentStateError("No active payment obligation is available for resubmission.")
+    resolved_owner = (
+        previous.team.leader
+        if previous.payment_type
+        in {PaymentConfig.PaymentType.PAIR_TOTAL, PaymentConfig.PaymentType.JOINER}
+        else previous.user
+    )
     return MemberPayment.objects.create(
         event=previous.event,
         team=previous.team,
@@ -397,7 +421,7 @@ def _fresh_replacement_row(rows, user):
         currency=previous.currency,
         payment_type=previous.payment_type,
         proof_amount_paise=previous.proof_amount_paise,
-        proof_owner=previous.user,
+        proof_owner=resolved_owner,
         status=MemberPayment.Status.NOT_SUBMITTED,
     )
 
@@ -413,14 +437,19 @@ def _pair_proof_rows(payment):
         or payment.proof_owner_id != payment.team.leader_id
     ):
         return [payment]
-    return list(
-        MemberPayment.objects.filter(
-            event=payment.event,
-            team=payment.team,
-            proof_path=payment.proof_path,
-            status=MemberPayment.Status.SUBMITTED,
-        ).order_by("user_id", "-created_at")
+    qs = MemberPayment.objects.filter(
+        event=payment.event,
+        team=payment.team,
+        payment_type__in={
+            PaymentConfig.PaymentType.PAIR_TOTAL,
+            PaymentConfig.PaymentType.JOINER,
+        },
+        proof_path=payment.proof_path,
+        status=MemberPayment.Status.SUBMITTED,
     )
+    if payment.payment_reference is not None:
+        qs = qs.filter(payment_reference=payment.payment_reference)
+    return list(qs.order_by("user_id", "-created_at"))
 
 
 @transaction.atomic

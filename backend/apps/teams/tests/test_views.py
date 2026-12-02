@@ -416,7 +416,10 @@ def test_pair_registration_auto_provisions_unregistered_teammate():
     assert partner.usn == "4AL23CS114"
     assert partner.full_name == "Partner One"
     assert partner.role == User.Role.PARTICIPANT
-    assert MemberPayment.objects.filter(team=team).count() == 2
+    rows = MemberPayment.objects.filter(team=team)
+    assert rows.count() == 2
+    assert all(row.proof_owner_id == leader.pk for row in rows)
+    assert all(row.proof_amount_paise == 10000 for row in rows)
 
 
 def test_pair_registration_rejects_usn_belonging_to_different_registered_user():

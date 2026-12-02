@@ -11,6 +11,7 @@ from apps.common.exceptions import Conflict
 from apps.common.permissions import is_admin, is_volunteer
 from apps.common.services import notify_team_members, notify_user, record_audit
 from apps.competition.models import Event
+from apps.users.admin_models import Admin
 from apps.users.models import User
 
 from .models import Team, TeamJoinRequest
@@ -62,6 +63,10 @@ def models_leader_or_member(user_id):
 def _member_user(email, leader, *, member_name="", member_usn=""):
     member = User.objects.filter(email__iexact=email).first()
     if member is None:
+        if Admin.objects.filter(email__iexact=email).exists():
+            raise ValidationError(
+                {"member_email": "An administrator email cannot be added as a team member."}
+            )
         cleaned_usn = (member_usn or "").strip().upper()
         if cleaned_usn:
             existing_by_usn = User.objects.filter(usn__iexact=cleaned_usn).first()
