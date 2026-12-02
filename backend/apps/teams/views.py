@@ -52,9 +52,15 @@ class TeamRegistrationView(APIView):
         responses={201: TeamDetailSerializer, 400: OpenApiResponse(description="Validation error")},
     )
     def post(self, request):
+        from apps.common.exceptions import Conflict
+        from apps.payments.services import PaymentStateError
+
         serializer = TeamRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        team = register_team(serializer.validated_data, request.user)
+        try:
+            team = register_team(serializer.validated_data, request.user)
+        except PaymentStateError as exc:
+            raise Conflict(str(exc)) from exc
         return Response(TeamDetailSerializer(team).data, status=status.HTTP_201_CREATED)
 
 

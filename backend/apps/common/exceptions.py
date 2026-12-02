@@ -1,8 +1,12 @@
 """Shared DRF exception handler — owners D1 + D6."""
+import logging
+
 from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
+
+logger = logging.getLogger(__name__)
 
 
 class Conflict(APIException):
@@ -45,6 +49,12 @@ def _error_payload(code, message, details):
 def api_exception_handler(exc, context):
     response = exception_handler(exc, context)
     if response is None:
+        view = context.get("view")
+        logger.exception(
+            "Unhandled API exception in %s",
+            view.__class__.__name__ if view is not None else "unknown view",
+            exc_info=exc,
+        )
         return Response(
             _error_payload(
                 "SERVER_ERROR",
