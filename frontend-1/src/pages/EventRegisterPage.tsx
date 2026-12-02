@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -25,8 +26,7 @@ import {
   fetchLiveRegistrationState,
   fetchMyJoinRequests,
   fetchPaymentConfig,
-  getDefaultPaymentConfig,
-  getSavedTeamRegistration,
+  getPaymentAmountLabel,
   submitJoinerPaymentProof,
   submitJoinRequestByName,
   submitPaymentAndRegisterTeam,
@@ -67,9 +67,9 @@ export default function EventRegisterPage() {
 
   const [selectedEventId, setSelectedEventId] = useState<string>(EVENT_OPTIONS[0].id);
   const [liveEventTitle, setLiveEventTitle] = useState<string | null>(null);
-  const [registeredTeam, setRegisteredTeam] = useState<TeamPaymentRecord | null>(
-    () => (user ? getSavedTeamRegistration(user.email) : null)
-  );
+  // Registration and payment state is server-authoritative. A stale browser
+  // record must never make a team/payment look confirmed after a reload.
+  const [registeredTeam, setRegisteredTeam] = useState<TeamPaymentRecord | null>(null);
 
   const [registrationMode, setRegistrationMode] = useState<"create" | "join">("create");
   const [step, setStep] = useState<1 | 2>(1);
@@ -94,11 +94,11 @@ export default function EventRegisterPage() {
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
-  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigInfo>(() =>
-    getDefaultPaymentConfig(2)
-  );
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigInfo | null>(null);
   const [joinerPaymentConfig, setJoinerPaymentConfig] =
-    useState<PaymentConfigInfo>(() => getDefaultPaymentConfig("JOINER"));
+    useState<PaymentConfigInfo | null>(null);
+  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+  const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -158,11 +158,13 @@ export default function EventRegisterPage() {
             teammateUsn: team.member_2?.usn ?? "",
             amountLabel: liveState.amountPaise
               ? `₹${Math.round(liveState.amountPaise / 100)}`
-              : isJoiner
-                ? joinerPaymentConfig.amountLabel
-                : paymentConfig.amountLabel,
-            payeeName: paymentConfig.payeeName,
-            payeeUpiId: paymentConfig.payeeUpiId,
+              : getPaymentAmountLabel(isJoiner ? "JOINER" : teamSize),
+            payeeName: isJoiner
+              ? joinerPaymentConfig?.payeeName ?? ""
+              : paymentConfig?.payeeName ?? "",
+            payeeUpiId: isJoiner
+              ? joinerPaymentConfig?.payeeUpiId ?? ""
+              : paymentConfig?.payeeUpiId ?? "",
             paymentReference: liveState.paymentReference ?? "SUBMITTED",
             proofFileName: "Submitted on server",
             paymentStatus:
@@ -191,11 +193,12 @@ export default function EventRegisterPage() {
       setRegistrationMode("join");
     }
   }, [
-    joinerPaymentConfig.amountLabel,
+    joinerPaymentConfig?.payeeName,
+    joinerPaymentConfig?.payeeUpiId,
     liveEventTitle,
-    paymentConfig.amountLabel,
-    paymentConfig.payeeName,
-    paymentConfig.payeeUpiId,
+    paymentConfig?.payeeName,
+    paymentConfig?.payeeUpiId,
+    teamSize,
     user?.email,
   ]);
 
@@ -238,11 +241,22 @@ export default function EventRegisterPage() {
       .then((payload) => {
         if (!active || !payload) return;
         const data = payload?.data ?? payload;
-        if (typeof data?.name === "string" && data.name.trim()) {
-          setLiveEventTitle(data.name.trim());
+        const title =
+          typeof data?.title === "string"
+            ? data.title
+            : typeof data?.name === "string"
+              ? data.name
+              : "";
+        if (title.trim()) setLiveEventTitle(title.trim());
+        if (typeof data?.registration_is_open === "boolean") {
+          setRegistrationOpen(data.registration_is_open && data.is_completed !== true);
+        } else {
+          setRegistrationOpen(null);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setRegistrationOpen(null);
+      });
 
     return () => {
       active = false;
@@ -279,8 +293,26 @@ export default function EventRegisterPage() {
     registrationMode === "join" || acceptedTeamToPay
       ? joinerPaymentConfig
       : paymentConfig;
+  const activeAmountLabel =
+    activePaymentConfig?.amountLabel ??
+    getPaymentAmountLabel(
+      registrationMode === "join" || acceptedTeamToPay ? "JOINER" : teamSize
+    );
+  const registrationBlockedMessage =
+    registrationOpen === false
+      ? "Registration is currently closed for this event. Payments cannot be submitted until an admin reopens registration."
+      : registrationOpen === null
+        ? "Registration status could not be confirmed with the server. Refresh the page and try again."
+        : "";
+  const paymentConfigBlockedMessage = activePaymentConfig
+    ? ""
+    : "Official UPI payment details are not configured on the server. Ask an admin to set the active payment configuration before paying.";
 
   const handleCopyUpi = async () => {
+    if (!activePaymentConfig?.payeeUpiId) {
+      setFormError(paymentConfigBlockedMessage);
+      return;
+    }
     try {
       await navigator.clipboard.writeText(activePaymentConfig.payeeUpiId);
       setCopiedUpi(true);
@@ -295,6 +327,10 @@ export default function EventRegisterPage() {
 
   const handleJoinRequestSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (registrationOpen !== true) {
+      setFormError(registrationBlockedMessage);
+      return;
+    }
     const cleaned = joinTeamName.trim();
     if (!cleaned) {
       setFormError("Please enter your friend's team name.");
@@ -353,6 +389,10 @@ export default function EventRegisterPage() {
 
   const handleStepOneSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (registrationOpen !== true) {
+      setFormError(registrationBlockedMessage);
+      return;
+    }
     if (!teamName.trim()) {
       setFormError("Please enter a team name.");
       return;
@@ -393,6 +433,14 @@ export default function EventRegisterPage() {
       setFormError("Please upload your payment proof screenshot to register.");
       return;
     }
+    if (registrationOpen !== true) {
+      setFormError(registrationBlockedMessage);
+      return;
+    }
+    if (!activePaymentConfig) {
+      setFormError(paymentConfigBlockedMessage);
+      return;
+    }
 
     setIsSubmitting(true);
     setFormError("");
@@ -429,7 +477,7 @@ export default function EventRegisterPage() {
           teammateUsn,
           paymentReference: cleanedRef,
           proofFile,
-          config: paymentConfig,
+          config: activePaymentConfig,
         });
         setRegisteredTeam(saved);
       }
@@ -650,9 +698,15 @@ export default function EventRegisterPage() {
                     <h2 className="er-card__title">{resolvedEventTitle}</h2>
                   </div>
                   <span className="er-tag-pill er-tag-pill--dark">
-                    Fee: {activePaymentConfig.amountLabel}
+                    Fee: {activeAmountLabel}
                   </span>
                 </div>
+
+                {registrationBlockedMessage ? (
+                  <p role="alert" className="er-error">
+                    {registrationBlockedMessage}
+                  </p>
+                ) : null}
 
                 {/* Registration Mode Selector: Create New Team vs Join Friend's Team */}
                 {!acceptedTeamToPay && step === 1 ? (
@@ -690,7 +744,7 @@ export default function EventRegisterPage() {
                           Join Friend&apos;s Team
                         </span>
                         <span className="er-format-btn__fee">
-                          Send request by team name · {joinerPaymentConfig.amountLabel}
+                          Send request by team name · {getPaymentAmountLabel("JOINER")}
                         </span>
                       </button>
                     </div>
@@ -791,7 +845,7 @@ export default function EventRegisterPage() {
                           has been sent. Ask your friend to open their{" "}
                           <strong>Dashboard → My Team &amp; Pass</strong> and
                           accept your request. Once accepted, you can pay{" "}
-                          <strong>{joinerPaymentConfig.amountLabel}</strong> right
+                          <strong>{getPaymentAmountLabel("JOINER")}</strong> right
                           here to complete your registration.
                         </p>
 
@@ -880,7 +934,7 @@ export default function EventRegisterPage() {
                           >
                             <button
                               type="submit"
-                              disabled={isSendingRequest}
+                              disabled={isSendingRequest || registrationOpen !== true}
                               className="er-btn-primary"
                             >
                               <UserPlus className="h-4 w-4" />
@@ -891,7 +945,7 @@ export default function EventRegisterPage() {
                               </span>
                             </button>
                             <span className="er-mono-label">
-                              Pay {joinerPaymentConfig.amountLabel} after friend accepts
+                              Pay {getPaymentAmountLabel("JOINER")} after friend accepts
                             </span>
                           </div>
                         </form>
@@ -907,7 +961,7 @@ export default function EventRegisterPage() {
                           type="button"
                           onClick={() => {
                             setTeamSize(2);
-                            setPaymentConfig(getDefaultPaymentConfig(2));
+                            setPaymentConfig(null);
                             setFormError("");
                           }}
                           className={`er-format-btn ${
@@ -925,7 +979,7 @@ export default function EventRegisterPage() {
                           type="button"
                           onClick={() => {
                             setTeamSize(1);
-                            setPaymentConfig(getDefaultPaymentConfig(1));
+                            setPaymentConfig(null);
                             setFormError("");
                           }}
                           className={`er-format-btn ${
@@ -1059,9 +1113,13 @@ export default function EventRegisterPage() {
                         paddingTop: 4,
                       }}
                     >
-                      <button type="submit" className="er-btn-primary">
+                      <button
+                        type="submit"
+                        disabled={registrationOpen !== true}
+                        className="er-btn-primary"
+                      >
                         <span>
-                          Continue to Payment ({paymentConfig.amountLabel})
+                          Continue to Payment ({getPaymentAmountLabel(teamSize)})
                         </span>
                         <ArrowRight className="h-4 w-4" />
                       </button>
@@ -1072,6 +1130,37 @@ export default function EventRegisterPage() {
                   </form>
                 ) : (
                   <form onSubmit={handleFinalSubmit} className="er-payment-grid">
+                    {registrationBlockedMessage || paymentConfigBlockedMessage ? (
+                      <div
+                        role="alert"
+                        className="er-card er-card--low"
+                        style={{
+                          gridColumn: "1 / -1",
+                          padding: 14,
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 10,
+                        }}
+                      >
+                        <AlertCircle className="h-5 w-5 shrink-0 text-[#ba1a1a]" />
+                        <div>
+                          <span className="er-mono-label" style={{ color: "#ba1a1a" }}>
+                            Payment unavailable
+                          </span>
+                          {registrationBlockedMessage ? (
+                            <p style={{ margin: "6px 0 0", fontSize: 14 }}>
+                              {registrationBlockedMessage}
+                            </p>
+                          ) : null}
+                          {paymentConfigBlockedMessage ? (
+                            <p style={{ margin: "6px 0 0", fontSize: 14 }}>
+                              {paymentConfigBlockedMessage}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+
                     {acceptedTeamToPay ? (
                       <div
                         className="er-card er-card--low"
@@ -1100,7 +1189,7 @@ export default function EventRegisterPage() {
                           </div>
                         </div>
                         <span className="er-tag-pill er-tag-pill--live">
-                          Pay {activePaymentConfig.amountLabel} to confirm
+                          Pay {activeAmountLabel} to confirm
                         </span>
                       </div>
                     ) : null}
@@ -1108,48 +1197,42 @@ export default function EventRegisterPage() {
                     {/* Left: Official UPI QR Card */}
                     <div className="er-qr-box">
                       <span className="er-tag-pill er-tag-pill--live">
-                        Scan &amp; Pay {activePaymentConfig.amountLabel}
+                        Scan &amp; Pay {activeAmountLabel}
                       </span>
 
                       <div className="er-qr-frame">
-                        {activePaymentConfig.qrImageUrl ? (
+                        {activePaymentConfig?.qrImageUrl &&
+                        failedQrUrl !== activePaymentConfig.qrImageUrl ? (
                           <img
                             src={activePaymentConfig.qrImageUrl}
-                            alt={`UPI payment QR for ${activePaymentConfig.amountLabel}`}
+                            alt={`UPI payment QR for ${activeAmountLabel}`}
                             className="h-full w-full object-contain"
-                            onError={(event) => {
-                              const fallbackUrl = getDefaultPaymentConfig(
-                                acceptedTeamToPay ? "JOINER" : teamSize
-                              ).qrImageUrl;
-                              if (
-                                fallbackUrl &&
-                                !event.currentTarget.src.endsWith(fallbackUrl)
-                              ) {
-                                event.currentTarget.src = fallbackUrl;
-                              }
-                            }}
+                            onError={() => setFailedQrUrl(activePaymentConfig.qrImageUrl ?? null)}
                           />
                         ) : (
                           <div className="flex flex-col items-center gap-2 text-[#161716]">
                             <QrCode className="h-28 w-28 stroke-[1.5]" />
                             <span className="er-mono-label">
-                              UPI · {activePaymentConfig.amountLabel}
+                              {activePaymentConfig
+                                ? `UPI · ${activeAmountLabel}`
+                                : "Payment details unavailable"}
                             </span>
                           </div>
                         )}
                       </div>
 
                       <div style={{ fontSize: 14, fontWeight: 600 }}>
-                        {activePaymentConfig.payeeName}
+                        {activePaymentConfig?.payeeName ?? "Payee not configured"}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <span className="er-mono-label" style={{ color: "#161716" }}>
-                          {activePaymentConfig.payeeUpiId}
+                          {activePaymentConfig?.payeeUpiId ?? "—"}
                         </span>
                         <button
                           type="button"
                           onClick={handleCopyUpi}
+                          disabled={!activePaymentConfig?.payeeUpiId}
                           className="er-btn-secondary"
                           style={{ height: 28, padding: "0 10px", fontSize: 12 }}
                         >
@@ -1258,7 +1341,11 @@ export default function EventRegisterPage() {
 
                         <button
                           type="submit"
-                          disabled={isSubmitting}
+                          disabled={
+                            isSubmitting ||
+                            registrationOpen !== true ||
+                            !activePaymentConfig
+                          }
                           className="er-btn-primary"
                         >
                           <span>
@@ -1346,7 +1433,7 @@ export default function EventRegisterPage() {
               <div className="er-summary-row">
                 <dt>Entry Fee</dt>
                 <dd style={{ color: "#ff4500" }}>
-                  {registeredTeam?.amountLabel ?? activePaymentConfig.amountLabel}
+                  {registeredTeam?.amountLabel ?? activeAmountLabel}
                 </dd>
               </div>
             </dl>

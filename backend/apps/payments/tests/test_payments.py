@@ -88,6 +88,18 @@ def test_payment_config_is_server_managed_and_private_qr_url_is_generated():
     assert data(response)["payee_upi_id"] == "invictoria@example"
 
 
+def test_payment_config_endpoint_rejects_demo_payee_upi():
+    event = make_event()
+    config = make_payment_configs(event)["SOLO"]
+    config.payee_upi_id = "invictoria-demo@upi"
+    config.save(update_fields=["payee_upi_id"])
+
+    response = as_user(make_user()).get("/api/v1/payments/qr?payment_type=SOLO")
+
+    assert response.status_code == 409
+    assert "not configured" in error(response)["message"]
+
+
 def test_solo_proof_upload_marks_row_submitted():
     event = make_event()
     make_payment_configs(event)

@@ -35,10 +35,8 @@ import {
 } from "@/utils/auth";
 import {
   fetchTeamJoinRequests,
-  getSavedTeamRegistration,
   reviewTeamJoinRequest,
   type JoinRequestItem,
-  type TeamPaymentRecord,
 } from "@/utils/teamPayment";
 import "./UserDashboard.css";
 
@@ -197,9 +195,6 @@ export default function UserDashboard() {
   const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
-  const [localTeam, setLocalTeam] = useState<TeamPaymentRecord | null>(() =>
-    user ? getSavedTeamRegistration(user.email) : null
-  );
   const [liveTeam, setLiveTeam] = useState<LiveTeamData | null>(null);
   const [livePayment, setLivePayment] = useState<LivePaymentData | null>(null);
   const [liveTicket, setLiveTicket] = useState<LiveTicketData | null>(null);
@@ -229,11 +224,6 @@ export default function UserDashboard() {
     let active = true;
 
     if (!access) {
-      if (localTeam?.teamName) {
-        fetchTeamJoinRequests(undefined, localTeam.teamName).then((reqs) => {
-          if (active) setJoinRequests(reqs);
-        });
-      }
       return () => {
         active = false;
       };
@@ -338,33 +328,29 @@ export default function UserDashboard() {
     return () => {
       active = false;
     };
-  }, [session?.access, localTeam?.teamName, user?.email, refreshTick]);
+  }, [session?.access, user?.email, refreshTick]);
 
   if (!user) {
     return <Navigate to="/signin" replace />;
   }
 
   const firstName = getFirstName(user.full_name);
-  const hasRegisteredTeam = Boolean(liveTeam || localTeam);
+  const hasRegisteredTeam = Boolean(liveTeam);
 
-  const teamName = liveTeam?.name ?? localTeam?.teamName ?? "No Team Registered";
+  const teamName = liveTeam?.name ?? "No Team Registered";
   const teamInstitution =
-    liveTeam?.institution ??
-    localTeam?.institution ??
-    "Alva's Institute of Engineering & Technology";
-  const teamSize: 1 | 2 = liveTeam?.team_size ?? localTeam?.teamSize ?? 2;
-  const teamApproval = liveTeam?.approval_status ?? (localTeam ? "SUBMITTED" : "PENDING");
+    liveTeam?.institution ?? "Alva's Institute of Engineering & Technology";
+  const teamSize: 1 | 2 = liveTeam?.team_size ?? 2;
+  const teamApproval = liveTeam?.approval_status ?? "PENDING";
   const latestPaymentRow = livePayment?.payments?.[0];
   const paymentStatus =
     livePayment?.active_status ??
     livePayment?.status ??
     latestPaymentRow?.status ??
-    localTeam?.paymentStatus ??
     "NOT_SUBMITTED";
   const paymentRef =
     livePayment?.payment_reference ??
     latestPaymentRow?.payment_reference ??
-    localTeam?.paymentReference ??
     "—";
   const feePaise = latestPaymentRow?.amount_paise;
   const feeLabel =
@@ -372,7 +358,7 @@ export default function UserDashboard() {
       ? `₹${livePayment.amount}`
       : typeof feePaise === "number"
         ? `₹${Math.round(feePaise / 100)}`
-        : localTeam?.amountLabel ?? (teamSize === 2 ? "₹300" : "₹150");
+        : "—";
 
   const teamLeaderName = liveTeam?.leader?.full_name ?? user.full_name;
   const teamLeaderEmail = liveTeam?.leader?.email ?? user.email;
@@ -390,9 +376,7 @@ export default function UserDashboard() {
     teamSize === 2
       ? liveTeam?.member_2?.email
         ? `${liveTeam.member_2.full_name ?? ""} (${liveTeam.member_2.email})`.trim()
-        : localTeam?.teammateEmail
-          ? `${localTeam.teammateName ? `${localTeam.teammateName} · ` : ""}${localTeam.teammateEmail} (${localTeam.teammateUsn})`
-          : "Partner details pending"
+        : "Partner details pending"
       : "Solo Entry (1 Member)";
 
   const visibleRounds = rounds.filter((r) => {
@@ -425,8 +409,7 @@ export default function UserDashboard() {
         if (refreshedPay) setLivePayment(refreshedPay);
         setJoinRequests(refreshedReqs);
       } else {
-        setLocalTeam(getSavedTeamRegistration(user.email));
-        const refreshedReqs = await fetchTeamJoinRequests(undefined, localTeam?.teamName);
+        const refreshedReqs = await fetchTeamJoinRequests(undefined, updated.team_name);
         setJoinRequests(refreshedReqs);
       }
 
@@ -728,7 +711,7 @@ export default function UserDashboard() {
                             : `REF #${paymentRef}`}
                         </span>
                         <span className="ud-mono" style={{ color: "#eae9e5" }}>
-                          {localTeam?.eventTitle ?? "Invictoria Debate Championship"}
+                          {liveTicket?.event ?? "Invictoria Debate Championship"}
                         </span>
                       </div>
                     </div>
@@ -1022,9 +1005,7 @@ export default function UserDashboard() {
                     <div className="ud-dl__item">
                       <dt>Event</dt>
                       <dd>
-                        {localTeam?.eventTitle ??
-                          liveTicket?.event ??
-                          "Invictoria Debate Championship"}
+                        {liveTicket?.event ?? "Invictoria Debate Championship"}
                       </dd>
                     </div>
                     <div className="ud-dl__item">
@@ -1093,38 +1074,18 @@ export default function UserDashboard() {
                 </div>
               </div>
 
-              {localTeam?.proofPreviewUrl ? (
-                <div>
-                  <p className="ud-mono" style={{ marginTop: 0 }}>
-                    File: {localTeam.proofFileName}
-                  </p>
-                  <img
-                    src={localTeam.proofPreviewUrl}
-                    alt="Uploaded payment proof"
-                    style={{
-                      maxHeight: 260,
-                      width: "100%",
-                      objectFit: "contain",
-                      borderRadius: 4,
-                      backgroundColor: "#fefcf6",
-                      border: "1px solid #cccccc",
-                    }}
-                  />
-                </div>
-              ) : (
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "#817f79",
-                  }}
-                >
-                  {hasRegisteredTeam
-                    ? "Payment proof is stored on the server for admin review."
-                    : "No payment proof uploaded yet."}
-                </p>
-              )}
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: "#817f79",
+                }}
+              >
+                {paymentStatus === "SUBMITTED" || paymentStatus === "VERIFIED"
+                  ? "Payment proof is stored on the server for admin review."
+                  : "No payment proof uploaded yet."}
+              </p>
             </div>
 
             {hasRegisteredTeam && isTeamLeader ? (

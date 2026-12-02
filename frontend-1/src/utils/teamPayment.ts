@@ -70,29 +70,14 @@ export interface LiveRegistrationState {
 
 export type PaymentConfigType = 1 | 2 | "JOINER";
 
-const DEFAULT_CONFIG: Record<PaymentConfigType, PaymentConfigInfo> = {
-  1: {
-    amountLabel: "₹50",
-    payeeName: "Pushkar singh Baghel",
-    payeeUpiId: "baghelpushkarsingh-1@okaxis",
-    qrImageUrl: "/qr-solo.jpg",
-  },
-  2: {
-    amountLabel: "₹100",
-    payeeName: "Pushkar singh Baghel",
-    payeeUpiId: "baghelpushkarsingh-1@okaxis",
-    qrImageUrl: "/qr-team.jpg",
-  },
-  JOINER: {
-    amountLabel: "₹50",
-    payeeName: "Pushkar singh Baghel",
-    payeeUpiId: "baghelpushkarsingh-1@okaxis",
-    qrImageUrl: "/qr-solo.jpg",
-  },
+const PAYMENT_AMOUNT_LABELS: Record<PaymentConfigType, string> = {
+  1: "₹50",
+  2: "₹100",
+  JOINER: "₹50",
 };
 
-export function getDefaultPaymentConfig(teamSize: PaymentConfigType): PaymentConfigInfo {
-  return DEFAULT_CONFIG[teamSize];
+export function getPaymentAmountLabel(teamSize: PaymentConfigType): string {
+  return PAYMENT_AMOUNT_LABELS[teamSize];
 }
 
 const LOCAL_TEAMS_KEY = "invictoria_local_teams";
@@ -174,10 +159,11 @@ export function getSavedTeamRegistration(email?: string): TeamPaymentRecord | nu
   }
 }
 
-export async function fetchPaymentConfig(teamSize: PaymentConfigType): Promise<PaymentConfigInfo> {
+export async function fetchPaymentConfig(
+  teamSize: PaymentConfigType
+): Promise<PaymentConfigInfo | null> {
   const session = getAuthSession();
-  const fallback = DEFAULT_CONFIG[teamSize];
-  if (!session?.access) return fallback;
+  if (!session?.access) return null;
 
   const paymentType =
     teamSize === "JOINER" ? "JOINER" : teamSize === 2 ? "PAIR_TOTAL" : "SOLO";
@@ -186,24 +172,39 @@ export async function fetchPaymentConfig(teamSize: PaymentConfigType): Promise<P
       headers: { Authorization: `Bearer ${session.access}` },
       signal: AbortSignal.timeout(4000),
     });
-    if (!response.ok) return fallback;
-    const envelope = await response.json();
-    const data = envelope?.data ?? envelope;
-    if (!data || data.payee_upi_id === "invictoria-demo@upi") return fallback;
-    const numericAmount = data.amount !== undefined ? Number(data.amount) : NaN;
-    const amountLabel = Number.isFinite(numericAmount)
-      ? `₹${Number.isInteger(numericAmount) ? numericAmount : numericAmount.toFixed(2)}`
-      : data.amount
-        ? `₹${data.amount}`
-        : fallback.amountLabel;
+    if (!response.ok) return null;
+
+    const payload = await response.json().catch(() => null);
+    const data = unwrapEnvelopeData<Record<string, unknown> | null>(payload);
+    if (!data) return null;
+
+    const upiId = typeof data.payee_upi_id === "string" ? data.payee_upi_id.trim() : "";
+    // Never turn a placeholder/demo config into a payable QR. The admin panel
+    // must set a real UPI before participants can submit payment proof.
+    if (!upiId || upiId.toLowerCase() === "invictoria-demo@upi") return null;
+
+    const amountPaise = Number(data.amount_paise);
+    const amount = Number(data.amount);
+    const amountLabel =
+      Number.isFinite(amountPaise) && amountPaise > 0
+        ? `₹${Number.isInteger(amountPaise / 100) ? amountPaise / 100 : (amountPaise / 100).toFixed(2)}`
+        : Number.isFinite(amount) && amount > 0
+          ? `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`
+          : "";
+    if (!amountLabel) return null;
+
+    const payeeName = typeof data.payee_name === "string" ? data.payee_name.trim() : "";
+    const qrImageUrl =
+      typeof data.qr_image_url === "string" ? data.qr_image_url.trim() : "";
+
     return {
       amountLabel,
-      payeeName: data.payee_name || fallback.payeeName,
-      payeeUpiId: data.payee_upi_id || fallback.payeeUpiId,
-      qrImageUrl: data.qr_image_url || fallback.qrImageUrl,
+      payeeName: payeeName || "Invictoria",
+      payeeUpiId: upiId,
+      qrImageUrl: qrImageUrl || null,
     };
   } catch {
-    return fallback;
+    return null;
   }
 }
 
@@ -250,32 +251,35 @@ async function tryBackendTeamAndPayment(params: {
   proofFile: File;
 }): Promise<boolean> {
   const activeEventId = await resolveActiveEventId(params.access);
-  if (activeEventId) {
-    const teamRes = await fetch("/api/v1/teams", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${params.access}`,
-      },
-      signal: AbortSignal.timeout(5000),
-      body: JSON.stringify({
-        event_id: activeEventId,
-        name: params.teamName.trim(),
-        institution: params.institution.trim(),
-        team_size: params.teamSize,
-        ...(params.teamSize === 2
-          ? { member_email: params.teammateEmail.trim().toLowerCase() }
-          : {}),
-      }),
-    });
-    // 409 means the user's team already exists; submitting the proof below is
-    // still valid. Any other failure must be surfaced instead of faked locally.
-    if (!teamRes.ok && teamRes.status !== 409) {
-      const payload = await teamRes.json().catch(() => null);
-      throw new Error(
-        extractApiErrorMessage(payload, "Could not register your team. Please try again.")
-      );
-    }
+  if (!activeEventId) {
+    throw new Error(
+      "No open event is available for registration right now. Please try again once the event is live."
+    );
+  }
+  const teamRes = await fetch("/api/v1/teams", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${params.access}`,
+    },
+    signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({
+      event_id: activeEventId,
+      name: params.teamName.trim(),
+      institution: params.institution.trim(),
+      team_size: params.teamSize,
+      ...(params.teamSize === 2
+        ? { member_email: params.teammateEmail.trim().toLowerCase() }
+        : {}),
+    }),
+  });
+  // 409 means the user's team already exists; submitting the proof below is
+  // still valid. Any other failure must be surfaced instead of faked locally.
+  if (!teamRes.ok && teamRes.status !== 409) {
+    const payload = await teamRes.json().catch(() => null);
+    throw new Error(
+      extractApiErrorMessage(payload, "Could not register your team. Please try again.")
+    );
   }
 
   const formData = new FormData();
@@ -317,6 +321,12 @@ export async function submitPaymentAndRegisterTeam(params: {
   const session = getAuthSession();
   const normalizedRef = params.paymentReference.trim().toUpperCase();
 
+  if (!session?.access) {
+    throw new Error(
+      "Your session is not connected to the server. Sign in again before submitting payment proof so the admin panel receives it."
+    );
+  }
+
   const proofPreviewUrl = await new Promise<string | undefined>((resolve) => {
     const reader = new FileReader();
     reader.onload = () =>
@@ -325,17 +335,15 @@ export async function submitPaymentAndRegisterTeam(params: {
     reader.readAsDataURL(params.proofFile);
   });
 
-  const submittedToApi = session?.access
-    ? await tryBackendTeamAndPayment({
-      access: session.access,
-      teamName: params.teamName,
-      institution: params.institution,
-      teamSize: params.teamSize,
-      teammateEmail: params.teammateEmail,
-      paymentReference: normalizedRef,
-      proofFile: params.proofFile,
-    })
-    : false;
+  await tryBackendTeamAndPayment({
+    access: session.access,
+    teamName: params.teamName,
+    institution: params.institution,
+    teamSize: params.teamSize,
+    teammateEmail: params.teammateEmail,
+    paymentReference: normalizedRef,
+    proofFile: params.proofFile,
+  });
 
   const record: TeamPaymentRecord = {
     eventId: params.eventId,
@@ -352,7 +360,7 @@ export async function submitPaymentAndRegisterTeam(params: {
     paymentReference: normalizedRef,
     proofFileName: params.proofFile.name,
     proofPreviewUrl,
-    paymentStatus: submittedToApi ? "SUBMITTED" : "PAID_VERIFIED",
+    paymentStatus: "SUBMITTED",
     registeredAt: new Date().toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
@@ -362,69 +370,15 @@ export async function submitPaymentAndRegisterTeam(params: {
 
   persistTeamRecord(params.userEmail ?? session?.user?.email, record);
 
-  if (!submittedToApi && session?.user) {
-    const localTeams = readLocalList<LocalTeamEntry>(LOCAL_TEAMS_KEY).filter(
-      (t) => t.name.toLowerCase() !== record.teamName.toLowerCase()
-    );
-    localTeams.push({
-      id: `local-team-${Date.now()}`,
-      name: record.teamName,
-      institution: record.institution,
-      teamSize: record.teamSize,
-      leaderEmail: session.user.email.toLowerCase(),
-      leaderName: session.user.full_name,
-      member2Email: record.teamSize === 2 ? record.teammateEmail : undefined,
-      member2Name: record.teamSize === 2 ? record.teammateName : undefined,
-      member2Usn: record.teamSize === 2 ? record.teammateUsn : undefined,
-      eventTitle: record.eventTitle,
-    });
-    writeLocalList(LOCAL_TEAMS_KEY, localTeams);
-  }
-
   return record;
 }
 
 export async function fetchLiveRegistrationState(): Promise<LiveRegistrationState | null> {
   const session = getAuthSession();
   if (!session?.access) {
-    const userEmail = session?.user?.email?.toLowerCase();
-    if (!userEmail) return null;
-    const localTeam = readLocalList<LocalTeamEntry>(LOCAL_TEAMS_KEY).find(
-      (t) =>
-        t.leaderEmail.toLowerCase() === userEmail ||
-        t.member2Email?.toLowerCase() === userEmail
-    );
-    if (!localTeam) return null;
-    const saved = getSavedTeamRegistration(userEmail);
-    return {
-      team: {
-        id: localTeam.id,
-        event_id: "local-event",
-        name: localTeam.name,
-        institution: localTeam.institution,
-        team_size: localTeam.teamSize,
-        approval_status: "PENDING",
-        leader: {
-          id: localTeam.leaderEmail,
-          email: localTeam.leaderEmail,
-          full_name: localTeam.leaderName,
-        },
-        member_2: localTeam.member2Email
-          ? {
-              id: localTeam.member2Email,
-              email: localTeam.member2Email,
-              full_name: localTeam.member2Name || localTeam.member2Email,
-              usn: localTeam.member2Usn,
-            }
-          : null,
-      },
-      activeStatus: saved
-        ? saved.paymentStatus === "PAID_VERIFIED"
-          ? "VERIFIED"
-          : "SUBMITTED"
-        : "NOT_SUBMITTED",
-      paymentReference: saved?.paymentReference ?? null,
-    };
+    // Payments are server-authoritative. Never surface a browser-only
+    // registration/payment as if an admin could see it.
+    return null;
   }
 
   try {
@@ -724,6 +678,12 @@ export async function submitJoinerPaymentProof(params: {
   const session = getAuthSession();
   const normalizedRef = params.paymentReference.trim().toUpperCase();
 
+  if (!session?.access) {
+    throw new Error(
+      "Your session is not connected to the server. Sign in again before submitting payment proof so the admin panel receives it."
+    );
+  }
+
   const proofPreviewUrl = await new Promise<string | undefined>((resolve) => {
     const reader = new FileReader();
     reader.onload = () =>
@@ -732,25 +692,21 @@ export async function submitJoinerPaymentProof(params: {
     reader.readAsDataURL(params.proofFile);
   });
 
-  let submittedToApi = false;
-  if (session?.access) {
-    const formData = new FormData();
-    formData.append("proof_image", params.proofFile);
-    formData.append("payment_reference", normalizedRef);
+  const formData = new FormData();
+  formData.append("proof_image", params.proofFile);
+  formData.append("payment_reference", normalizedRef);
 
-    const proofRes = await fetch("/api/v1/payments/submit-proof", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${session.access}` },
-      body: formData,
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!proofRes.ok) {
-      const payload = await proofRes.json().catch(() => null);
-      throw new Error(
-        extractApiErrorMessage(payload, "Could not submit payment proof. Please try again.")
-      );
-    }
-    submittedToApi = true;
+  const proofRes = await fetch("/api/v1/payments/submit-proof", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.access}` },
+    body: formData,
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!proofRes.ok) {
+    const payload = await proofRes.json().catch(() => null);
+    throw new Error(
+      extractApiErrorMessage(payload, "Could not submit payment proof. Please try again.")
+    );
   }
 
   const record: TeamPaymentRecord = {
@@ -771,7 +727,7 @@ export async function submitJoinerPaymentProof(params: {
     paymentReference: normalizedRef,
     proofFileName: params.proofFile.name,
     proofPreviewUrl,
-    paymentStatus: submittedToApi ? "SUBMITTED" : "PAID_VERIFIED",
+    paymentStatus: "SUBMITTED",
     registeredAt: new Date().toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",

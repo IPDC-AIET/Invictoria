@@ -336,7 +336,17 @@ export default function PaymentApprovalPage() {
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <ClipboardCheck className="h-6 w-6 text-[#ff4500]" />
               <p className="m-0 text-sm font-semibold text-[#161716]">No payment submissions</p>
-              <p className="m-0 max-w-md text-xs text-[#817f79]">No payments match your current filters. Submitted proofs will appear here.</p>
+              <p className="m-0 max-w-md text-xs text-[#817f79]">
+                No payments match your current filters. A payment appears here only after a participant
+                submits proof through the site while signed in. This list refreshes automatically every
+                10 seconds.
+              </p>
+              {statusFilter === "ALL" && typeFilter === "ALL" && !search.trim() ? (
+                <p className="m-0 max-w-md text-xs text-[#817f79]">
+                  If a participant says they paid but no row appears, their proof never reached the
+                  server. Ask them to sign in again and resubmit the payment reference and screenshot.
+                </p>
+              ) : null}
             </div>
           ) : (
             <>

@@ -63,6 +63,11 @@ class PaymentConfigView(APIView):
             config = get_payment_config(event, payment_type)
         except PaymentStateError as exc:
             raise _state_error(exc) from exc
+        payee_upi_id = (config.payee_upi_id or "").strip()
+        if not payee_upi_id or payee_upi_id.lower() == "invictoria-demo@upi":
+            raise Conflict(
+                "Official payment details are not configured for this event yet."
+            )
         return Response(
             PaymentConfigSerializer(config, context={"request": request}).data
         )
