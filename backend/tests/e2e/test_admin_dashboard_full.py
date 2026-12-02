@@ -35,7 +35,7 @@ def as_user(user):
 
 
 def test_admin_user_lifecycle_role_transitions_and_super_admin_guard():
-    admin = make_admin(role=Admin.Role.ADMIN)
+    admin = make_admin(role=Admin.Role.SUPER_ADMIN)
     super_admin = make_admin(role=Admin.Role.SUPER_ADMIN)
 
     # 1. Admin creates a user
@@ -129,25 +129,14 @@ def test_admin_user_lifecycle_role_transitions_and_super_admin_guard():
     assert user_del.status_code == 204
     assert not User.objects.filter(pk=created_id).exists()
 
-    # 6. Super Admin management of admin accounts & self-modification guard
-    assert as_user(admin).get("/api/v1/admin/admins").status_code == 403
-    assert as_user(super_admin).get("/api/v1/admin/admins").status_code == 200
-
-    self_demote = as_user(super_admin).patch(
-        f"/api/v1/admin/admins/{super_admin.pk}",
-        {"role": "ADMIN"},
+    # 6. Administrator-account creation/management is REMOVED; endpoint gone.
+    assert as_user(super_admin).get("/api/v1/admin/admins").status_code == 404
+    create_admin_res = as_user(super_admin).post(
+        "/api/v1/admin/admins",
+        {"email": "x@example.com", "password": "StrongPassword123!", "full_name": "X", "role": "SUPER_ADMIN"},
         format="json",
     )
-    assert self_demote.status_code == 409
-
-    other_update = as_user(super_admin).patch(
-        f"/api/v1/admin/admins/{admin.pk}",
-        {"role": "SUPER_ADMIN"},
-        format="json",
-    )
-    assert other_update.status_code == 200
-    admin.refresh_from_db()
-    assert admin.role == Admin.Role.SUPER_ADMIN
+    assert create_admin_res.status_code == 404
 
 
 def test_admin_team_and_global_participant_management():
@@ -370,7 +359,6 @@ def test_non_admins_cannot_access_any_admin_endpoint():
         ("get", "/api/v1/admin/events"),
         ("post", "/api/v1/admin/events"),
         ("get", "/api/v1/admin/scores"),
-        ("get", "/api/v1/admin/admins"),
     ]
 
     for method, url in admin_endpoints:
@@ -551,7 +539,8 @@ def test_user_delete_supports_both_admin_roles_and_rejects_related_records(monke
 
     from apps.common.models import Certificate
 
-    admin = make_admin(role=Admin.Role.ADMIN)
+    # Canonical model: SUPER_ADMIN is the sole administrator role (no `Role.ADMIN`).
+    admin = make_admin(role=Admin.Role.SUPER_ADMIN)
     super_admin = make_admin(role=Admin.Role.SUPER_ADMIN)
 
     def fail_model_delete(*args, **kwargs):

@@ -363,66 +363,6 @@ class AdminUserUpdateSerializer(serializers.Serializer):
         return attrs
 
 
-class AdminAccountSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Admin
-        fields = ["id", "email", "full_name", "role", "is_active", "created_at", "updated_at"]
-        read_only_fields = fields
-
-
-class AdminAccountCreateSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, validators=[validate_password])
-    full_name = serializers.CharField(max_length=120)
-    role = serializers.ChoiceField(choices=Admin.Role.choices, default=Admin.Role.ADMIN)
-    is_active = serializers.BooleanField(default=True)
-
-    def to_internal_value(self, data):
-        if hasattr(data, "keys"):
-            unknown = set(data) - set(self.fields)
-            if unknown:
-                raise serializers.ValidationError(
-                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
-                )
-        return super().to_internal_value(data)
-
-    def validate_email(self, value):
-        cleaned = normalize_email(value)
-        if Admin.objects.filter(email__iexact=cleaned).exists():
-            raise serializers.ValidationError("An administrator with that email already exists.")
-        return cleaned
-
-    def validate_full_name(self, value):
-        return require_non_empty(value, "Full name")
-
-    def create(self, validated_data):
-        return Admin.objects.create_admin(**validated_data)
-
-
-class AdminAccountUpdateSerializer(serializers.Serializer):
-    full_name = serializers.CharField(max_length=120, required=False)
-    role = serializers.ChoiceField(choices=Admin.Role.choices, required=False)
-    is_active = serializers.BooleanField(required=False)
-
-    def to_internal_value(self, data):
-        if hasattr(data, "keys"):
-            unknown = set(data) - set(self.fields)
-            if unknown:
-                raise serializers.ValidationError(
-                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
-                )
-        return super().to_internal_value(data)
-
-    def validate_full_name(self, value):
-        return require_non_empty(value, "Full name")
-
-    def validate(self, attrs):
-        if not attrs:
-            raise serializers.ValidationError(
-                {"non_field_errors": ["Provide at least one field to update."]}
-            )
-        return attrs
-
 
 class AdminUserRoleUpdateSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=User.Role.choices)
@@ -464,6 +404,8 @@ class AdminLoginSerializer(TokenObtainPairSerializer):
             raise AuthenticationFailed("Unable to log in with provided credentials.")
         if not admin.is_active:
             raise AuthenticationFailed("Admin account is disabled.")
+        if admin.role != Admin.Role.SUPER_ADMIN:
+            raise AuthenticationFailed("Only SUPER_ADMIN administrator accounts may sign in.")
 
         self.user = admin
         refresh = self.get_token(admin)
@@ -505,9 +447,13 @@ class InvictoriaTokenRefreshSerializer(TokenRefreshSerializer):
             raise AuthenticationFailed("Token contains no user identifier.")
 
         if actor_type == "admin":
-            admin = Admin.objects.filter(pk=user_id, is_active=True).first()
+            if refresh.get("role") != Admin.Role.SUPER_ADMIN:
+                raise AuthenticationFailed("Only SUPER_ADMIN administrator tokens can be refreshed.")
+            admin = Admin.objects.filter(
+                pk=user_id, is_active=True, role=Admin.Role.SUPER_ADMIN
+            ).first()
             if admin is None:
-                raise AuthenticationFailed("Admin account not found or inactive.")
+                raise AuthenticationFailed("Super administrator account not found or inactive.")
         else:
             user = User.objects.filter(pk=user_id, is_active=True).first()
             if user is None:

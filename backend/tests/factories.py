@@ -34,7 +34,7 @@ def make_user(role=User.Role.PARTICIPANT, password=PASSWORD, **kwargs):
     return User.objects.create_user(password=password, **defaults)
 
 
-def make_admin(role=Admin.Role.ADMIN, password=PASSWORD, **kwargs):
+def make_admin(role=Admin.Role.SUPER_ADMIN, password=PASSWORD, **kwargs):
     suffix = unique_id()
     defaults = {
         "email": f"admin-{suffix}@example.com",

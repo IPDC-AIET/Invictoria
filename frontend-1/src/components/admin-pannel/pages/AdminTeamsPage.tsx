@@ -18,7 +18,9 @@ import {
 import { Panel, StatusPill } from "@/components/dashboard/ui";
 import type { StatusTone } from "@/components/dashboard/types";
 import { buildAdminHref } from "../adminPannel.constants";
+import { AdminButton, AdminLinkButton } from "../components/AdminButton";
 import AdminConfirmDialog from "../components/AdminConfirmDialog";
+import { useDocumentScrollLock } from "../components/useDocumentScrollLock";
 import {
   createAdminTeam,
   deleteAdminTeam,
@@ -56,7 +58,7 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 export default function AdminTeamsPage({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
 }: {
   basePath?: string;
 }) {
@@ -106,8 +108,14 @@ export default function AdminTeamsPage({
         setEvents(evRes.results);
         setVolunteers(vols);
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load events or volunteers.",
+          );
+        }
       });
 
     return () => {
@@ -168,22 +176,19 @@ export default function AdminTeamsPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={refresh}
-            className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-          >
+          <AdminButton variant="secondary" size="lg" onClick={refresh}>
             <RefreshCw className="h-4 w-4 text-[#ff4500]" />
             Refresh
-          </button>
-          <button
-            type="button"
+          </AdminButton>
+          <AdminButton
+            variant="primary"
+            size="lg"
+            accentDot
             onClick={() => setFormModal({ mode: "create" })}
-            className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500]"
           >
             <Plus className="h-4 w-4" />
             Create Team
-          </button>
+          </AdminButton>
         </div>
       </header>
 
@@ -393,23 +398,25 @@ export default function AdminTeamsPage({
                     </td>
                     <td className="px-3 py-3.5 pr-0 align-top text-right">
                       <div className="flex flex-wrap justify-end gap-1.5">
-                        <Link
+                        <AdminLinkButton
                           to={buildAdminHref(basePath, `teams/${team.id}`)}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] no-underline hover:bg-[#eae9e5]"
+                          variant="outline"
+                          size="sm"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Details
-                        </Link>
-                        <button
-                          type="button"
+                        </AdminLinkButton>
+                        <AdminButton
+                          variant="outline"
+                          size="sm"
                           onClick={() => setFormModal({ mode: "edit", team })}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Edit
-                        </button>
-                        <button
-                          type="button"
+                        </AdminButton>
+                        <AdminButton
+                          variant="destructive"
+                          size="sm"
                           onClick={() =>
                             setConfirmState({
                               title: `Delete team ${team.name}?`,
@@ -426,10 +433,9 @@ export default function AdminTeamsPage({
                             })
                           }
                           aria-label={`Delete ${team.name}`}
-                          className="inline-flex h-8 items-center rounded border border-[#ba1a1a]/25 bg-[#fefcf6] px-2 text-xs font-semibold text-[#ba1a1a] hover:bg-[#ffdad6]/50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        </AdminButton>
                       </div>
                     </td>
                   </tr>
@@ -444,22 +450,22 @@ export default function AdminTeamsPage({
             {teamsPage?.count ?? 0} total · page {page} of {totalPages}
           </span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" /> Prev
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               Next <ChevronRight className="h-4 w-4" />
-            </button>
+            </AdminButton>
           </div>
         </div>
       </Panel>
@@ -508,6 +514,7 @@ function TeamFormModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  useDocumentScrollLock(true);
   const [eventId, setEventId] = useState(
     team?.event_id ?? events.find((e) => !e.is_completed)?.id ?? events[0]?.id ?? "",
   );
@@ -575,7 +582,8 @@ function TeamFormModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "create" ? "Create Team" : "Edit Team"}
-        className="w-full max-w-lg rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -717,22 +725,12 @@ function TeamFormModal({
           ) : null}
 
           <div className="flex justify-end gap-2 border-t border-[#161716]/10 pt-4">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
               {mode === "create" ? "Create Team" : "Save Changes"}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

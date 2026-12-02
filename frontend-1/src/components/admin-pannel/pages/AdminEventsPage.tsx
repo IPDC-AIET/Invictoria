@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { Panel, StatusPill } from "@/components/dashboard/ui";
 import { buildAdminHref } from "../adminPannel.constants";
+import { AdminButton } from "../components/AdminButton";
+import { useDocumentScrollLock } from "../components/useDocumentScrollLock";
 import {
   createAdminEvent,
   createAdminRound,
@@ -47,7 +49,7 @@ function toDatetimeLocal(iso: string | null | undefined): string {
 }
 
 export default function AdminEventsPage({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
 }: {
   basePath?: string;
 }) {
@@ -83,16 +85,20 @@ export default function AdminEventsPage({
   const [detailEventId, setDetailEventId] = useState<string | null>(null);
   const [detailData, setDetailData] = useState<AdminEventDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  useDocumentScrollLock(Boolean(detailEventId));
 
   const openEventDetail = useCallback((eventId: string) => {
     setDetailEventId(eventId);
     setDetailData(null);
+    setDetailError(null);
     setDetailLoading(true);
   }, []);
 
   const closeEventDetail = useCallback(() => {
     setDetailEventId(null);
     setDetailData(null);
+    setDetailError(null);
     setDetailLoading(false);
   }, []);
 
@@ -134,8 +140,12 @@ export default function AdminEventsPage({
       .then((res) => {
         if (!cancelled) setDetailData(res);
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setDetailError(
+            err instanceof Error ? err.message : "Failed to load event details.",
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setDetailLoading(false);
@@ -191,22 +201,19 @@ export default function AdminEventsPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={refresh}
-            className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-          >
+          <AdminButton variant="secondary" size="lg" onClick={refresh}>
             <RefreshCw className="h-4 w-4 text-[#ff4500]" />
             Refresh
-          </button>
-          <button
-            type="button"
+          </AdminButton>
+          <AdminButton
+            variant="primary"
+            size="lg"
+            accentDot
             onClick={() => setEventModal({ mode: "create" })}
-            className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500]"
           >
             <Plus className="h-4 w-4" />
             Create Event
-          </button>
+          </AdminButton>
         </div>
       </header>
 
@@ -317,29 +324,31 @@ export default function AdminEventsPage({
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
+                  <AdminButton
+                    variant="outline"
+                    size="sm"
                     onClick={() => openEventDetail(ev.id)}
-                    className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                   >
                     <Eye className="h-3.5 w-3.5" /> Details
-                  </button>
-                  <button
-                    type="button"
+                  </AdminButton>
+                  <AdminButton
+                    variant="outline"
+                    size="sm"
                     onClick={() => setEventModal({ mode: "edit", event: ev })}
-                    className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                   >
                     <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                  <button
-                    type="button"
+                  </AdminButton>
+                  <AdminButton
+                    variant="outline"
+                    size="sm"
                     onClick={() => handleToggleEventCompleted(ev)}
-                    className="inline-flex h-8 items-center rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                   >
                     {ev.is_completed ? "Reopen Event" : "Mark Completed"}
-                  </button>
-                  <button
-                    type="button"
+                  </AdminButton>
+                  <AdminButton
+                    variant="primary"
+                    size="sm"
+                    accentDot
                     onClick={() =>
                       setRoundModal({
                         mode: "create",
@@ -350,10 +359,9 @@ export default function AdminEventsPage({
                             : 1,
                       })
                     }
-                    className="inline-flex h-8 items-center gap-1 rounded bg-[#161716] px-3 text-xs font-semibold text-[#fefcf6] hover:bg-[#ff4500]"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add Round
-                  </button>
+                  </AdminButton>
                 </div>
               </div>
 
@@ -483,14 +491,15 @@ export default function AdminEventsPage({
       {/* Event Detail Drawer */}
       {detailEventId ? (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#161716]/40"
+          className="fixed inset-0 z-50 flex justify-end bg-[#161716]/40"
           onClick={closeEventDetail}
         >
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="Event details"
-            className="h-full w-full max-w-lg overflow-y-auto border-l border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
+            className="h-full w-full max-w-lg overflow-y-auto overscroll-contain border-l border-[#161716]/10 bg-[#fefcf6] p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -506,9 +515,17 @@ export default function AdminEventsPage({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {detailLoading || !detailData ? (
+            {detailLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-[#817f79]">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+              </div>
+            ) : detailError || !detailData ? (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-[#ba1a1a]/25 bg-[#ffdad6]/50 px-4 py-3 text-sm font-medium text-[#410002]"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#ba1a1a]" />
+                <span>{detailError ?? "Event details unavailable."}</span>
               </div>
             ) : (
               <div className="mt-4 space-y-5">
@@ -706,6 +723,7 @@ function EventFormModal({
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
+  useDocumentScrollLock(true);
   const [title, setTitle] = useState(event?.title ?? "");
   const [venue, setVenue] = useState(event?.venue ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
@@ -761,7 +779,8 @@ function EventFormModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "create" ? "Create Event" : "Edit Event"}
-        className="w-full max-w-lg rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -862,22 +881,12 @@ function EventFormModal({
             </p>
           ) : null}
           <div className="flex justify-end gap-2 border-t border-[#161716]/10 pt-4">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
               {mode === "create" ? "Create Event" : "Save Changes"}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>
@@ -900,6 +909,7 @@ function RoundFormModal({
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
+  useDocumentScrollLock(true);
   const [name, setName] = useState(round?.name ?? "");
   const [sequence, setSequence] = useState(
     String(round?.sequence ?? nextSequence),
@@ -952,7 +962,8 @@ function RoundFormModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "create" ? "Create Round" : "Edit Round"}
-        className="w-full max-w-lg rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -1064,22 +1075,12 @@ function RoundFormModal({
             </p>
           ) : null}
           <div className="flex justify-end gap-2 border-t border-[#161716]/10 pt-4">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
               {mode === "create" ? "Create Round" : "Save Round"}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>
@@ -1104,6 +1105,7 @@ function CriterionFormModal({
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
+  useDocumentScrollLock(true);
   const [label, setLabel] = useState(criterion?.label ?? "");
   const [key, setKey] = useState(criterion?.criterion_key ?? "");
   const [maxScore, setMaxScore] = useState(
@@ -1156,7 +1158,8 @@ function CriterionFormModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "edit" ? "Edit Round Criterion" : "Add Round Criterion"}
-        className="w-full max-w-md rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -1259,22 +1262,12 @@ function CriterionFormModal({
             </p>
           ) : null}
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
               {mode === "edit" ? "Save Criterion" : "Add Criterion"}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

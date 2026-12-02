@@ -31,6 +31,39 @@ export function unlockScroll(): void {
   if (scrollLockCount === 0) getLenis()?.start();
 }
 
+let docScrollLockCount = 0;
+let savedBodyOverflow = "";
+let savedHtmlOverflow = "";
+
+/**
+ * Locks both Lenis smooth scrolling and native document scrolling while a
+ * mobile navigation drawer, modal, or detail drawer is open. Ref-counted so
+ * stacked overlays never prematurely re-enable background scrolling.
+ */
+export function lockDocumentScroll(): () => void {
+  if (typeof document === "undefined") return () => {};
+  if (docScrollLockCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    savedHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+  }
+  docScrollLockCount += 1;
+  lockScroll();
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    unlockScroll();
+    docScrollLockCount = Math.max(0, docScrollLockCount - 1);
+    if (docScrollLockCount === 0) {
+      document.body.style.overflow = savedBodyOverflow;
+      document.documentElement.style.overflow = savedHtmlOverflow;
+    }
+  };
+}
+
 /**
  * Scroll helpers that always go through Lenis when it is active.
  *

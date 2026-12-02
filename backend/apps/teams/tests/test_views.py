@@ -280,7 +280,7 @@ def test_join_request_by_name_leader_accept_and_my_requests():
     assert data(mine)[0]["id"] == data(join_res)["id"]
 
     accept = as_user(leader).patch(
-        f"/api/v1/admin/team-join-requests/{data(join_res)['id']}/review",
+        f"/api/v1/teams/join-requests/{data(join_res)['id']}/review",
         {"status": "ACCEPTED"},
         format="json",
     )
@@ -291,3 +291,101 @@ def test_join_request_by_name_leader_accept_and_my_requests():
     assert requester_team.status_code == 200
     assert data(requester_team)["id"] == data(created)["id"]
     assert data(requester_team)["team_size"] == 2
+
+
+def test_admin_join_request_review_rejects_non_super_admin_and_unauthenticated():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    requester = make_user()
+    other_participant = make_user(role=User.Role.PARTICIPANT)
+    base_user = make_user(role=User.Role.USER)
+    assigned_volunteer = make_user(role=User.Role.VOLUNTEER)
+    super_admin = make_admin()
+    inactive_super_admin = make_admin(is_active=False)
+
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Gatekeepers"), format="json"
+    )
+    team = Team.objects.get(pk=data(created)["id"])
+    team.assigned_volunteer = assigned_volunteer
+    team.save(update_fields=["assigned_volunteer"])
+
+    join_res = as_user(requester).post(
+        f"/api/v1/teams/{team.pk}/join-requests", {}, format="json"
+    )
+    assert join_res.status_code == 201
+    jr_id = data(join_res)["id"]
+    admin_url = f"/api/v1/admin/team-join-requests/{jr_id}/review"
+
+    # Unauthenticated -> 401
+    assert APIClient().patch(admin_url, {"status": "ACCEPTED"}, format="json").status_code == 401
+
+    # USER / PARTICIPANT / VOLUNTEER (even assigned) / team leader -> 403
+    for actor in (base_user, other_participant, requester, assigned_volunteer, leader):
+        res = as_user(actor).patch(admin_url, {"status": "ACCEPTED"}, format="json")
+        assert res.status_code == 403, f"Expected 403 for {actor.role} ({actor.email})"
+
+    # Inactive SUPER_ADMIN -> 403
+    assert (
+        as_user(inactive_super_admin)
+        .patch(admin_url, {"status": "ACCEPTED"}, format="json")
+        .status_code
+        == 403
+    )
+
+    # Non-leader cannot use leader review endpoint -> 403
+    leader_url = f"/api/v1/teams/join-requests/{jr_id}/review"
+    for actor in (base_user, other_participant, requester, assigned_volunteer):
+        assert (
+            as_user(actor)
+            .patch(leader_url, {"status": "ACCEPTED"}, format="json")
+            .status_code
+            == 403
+        )
+
+    # Active SUPER_ADMIN -> 200
+    ok = as_user(super_admin).patch(admin_url, {"status": "ACCEPTED"}, format="json")
+    assert ok.status_code == 200
+    assert data(ok)["status"] == "ACCEPTED"
+
+
+def test_volunteer_join_request_review_is_scoped_to_assigned_teams():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    requester = make_user()
+    assigned_volunteer = make_user(role=User.Role.VOLUNTEER)
+    other_volunteer = make_user(role=User.Role.VOLUNTEER)
+
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Volunteer Scope"), format="json"
+    )
+    team = Team.objects.get(pk=data(created)["id"])
+    team.assigned_volunteer = assigned_volunteer
+    team.save(update_fields=["assigned_volunteer"])
+
+    join_res = as_user(requester).post(
+        f"/api/v1/teams/{team.pk}/join-requests", {}, format="json"
+    )
+    jr_id = data(join_res)["id"]
+    vol_url = f"/api/v1/volunteer/team-join-requests/{jr_id}/review"
+
+    assert APIClient().patch(vol_url, {"status": "ACCEPTED"}, format="json").status_code == 401
+    assert as_user(leader).patch(vol_url, {"status": "ACCEPTED"}, format="json").status_code == 403
+    assert (
+        as_user(other_volunteer)
+        .patch(vol_url, {"status": "ACCEPTED"}, format="json")
+        .status_code
+        == 403
+    )
+
+    # Existing volunteer endpoints remain intact
+    assert as_user(assigned_volunteer).get("/api/v1/volunteer/dashboard").status_code == 200
+    assert as_user(assigned_volunteer).get(f"/api/v1/volunteer/teams/{team.pk}").status_code == 200
+
+    reviewed = as_user(assigned_volunteer).patch(
+        vol_url, {"status": "ACCEPTED"}, format="json"
+    )
+    assert reviewed.status_code == 200
+    assert data(reviewed)["status"] == "ACCEPTED"

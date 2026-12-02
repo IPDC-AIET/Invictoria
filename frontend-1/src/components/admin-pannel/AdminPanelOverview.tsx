@@ -19,6 +19,7 @@ import { ActivityFeed, Panel, StatusPill } from "@/components/dashboard/ui";
 import EventSchedulePanel from "@/components/EventSchedulePanel";
 import type { IconComponent, StatusTone } from "@/components/dashboard/types";
 import { ADMIN_PANEL_OVERVIEW, buildAdminHref } from "./adminPannel.constants";
+import { AdminButton } from "./components/AdminButton";
 import {
   fetchAdminActivityLogs,
   fetchAdminDashboardSummary,
@@ -84,7 +85,7 @@ function StatTile({
 }
 
 export default function AdminPanelOverview({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
 }: {
   basePath?: string;
 }) {
@@ -146,14 +147,10 @@ export default function AdminPanelOverview({
             {ADMIN_PANEL_OVERVIEW.subtitle}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5]"
-        >
+        <AdminButton variant="secondary" size="lg" onClick={refresh}>
           <RefreshCw className="h-4 w-4 text-[#ff4500]" />
           Refresh
-        </button>
+        </AdminButton>
       </header>
 
       {error ? (

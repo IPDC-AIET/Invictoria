@@ -14,6 +14,7 @@ from apps.common.permissions import IsAdmin, IsParticipant, is_admin, is_volunte
 
 from .models import Team, TeamJoinRequest
 from .serializers import (
+    AdminJoinRequestSerializer,
     AdminTeamAssignmentSerializer,
     AdminTeamCreateSerializer,
     AdminTeamStatusSerializer,
@@ -309,24 +310,94 @@ class JoinRequestListView(APIView):
         )
 
 
-class AdminJoinRequestReviewView(APIView):
+class AdminJoinRequestListView(APIView):
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = AdminJoinRequestSerializer
+
+    @extend_schema(
+        summary="List team join requests globally (ADMIN only)",
+        tags=["Teams"],
+        responses={200: AdminJoinRequestSerializer(many=True)},
+    )
+    def get(self, request):
+        queryset = TeamJoinRequest.objects.select_related(
+            "team",
+            "team__event",
+            "team__leader",
+            "event",
+            "requester",
+            "reviewed_by_user",
+        ).order_by("-created_at")
+
+        status_filter = (request.query_params.get("status") or "").strip().upper()
+        if status_filter in set(TeamJoinRequest.Status.values):
+            queryset = queryset.filter(status=status_filter)
+
+        event_id = (request.query_params.get("event_id") or "").strip()
+        if event_id:
+            queryset = queryset.filter(event_id=event_id)
+
+        team_id = (request.query_params.get("team_id") or "").strip()
+        if team_id:
+            queryset = queryset.filter(team_id=team_id)
+
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(team__name__icontains=search)
+                | Q(team__institution__icontains=search)
+                | Q(team__leader__full_name__icontains=search)
+                | Q(requester__full_name__icontains=search)
+                | Q(requester__email__icontains=search)
+                | Q(requester__usn__icontains=search)
+            )
+
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(
+            AdminJoinRequestSerializer(page, many=True).data
+        )
+
+
+class JoinRequestReviewView(APIView):
+    """Allow a solo team's leader to accept or reject a join request."""
+
     permission_classes = [IsAuthenticated]
     serializer_class = JoinRequestReviewSerializer
 
     @extend_schema(
-        summary="Accept or reject a join request",
+        summary="Accept or reject a join request as team leader",
         tags=["Teams"],
         request=JoinRequestReviewSerializer,
         responses={200: JoinRequestSerializer},
     )
     def patch(self, request, pk):
         join_request = get_object_or_404(TeamJoinRequest, pk=pk)
-        if not (
-            is_admin(request.user)
-            or is_volunteer(request.user)
-            or join_request.team.leader_id == request.user.pk
-        ):
-            raise PermissionDenied("You may not review this join request.")
+        if join_request.team.leader_id != request.user.pk:
+            raise PermissionDenied("Only the team leader may review this join request.")
+        serializer = JoinRequestReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        join_request = review_join_request(
+            join_request,
+            serializer.validated_data["status"],
+            request.user,
+            serializer.validated_data.get("rejection_reason", ""),
+        )
+        return Response(JoinRequestSerializer(join_request).data)
+
+
+class AdminJoinRequestReviewView(APIView):
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = JoinRequestReviewSerializer
+
+    @extend_schema(
+        summary="Accept or reject a join request (SUPER_ADMIN only)",
+        tags=["Teams"],
+        request=JoinRequestReviewSerializer,
+        responses={200: JoinRequestSerializer},
+    )
+    def patch(self, request, pk):
+        join_request = get_object_or_404(TeamJoinRequest, pk=pk)
         serializer = JoinRequestReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         join_request = review_join_request(

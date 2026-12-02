@@ -5,17 +5,17 @@
 - **Change:** ALTER
 - **Reason:** Support both admin and volunteer announcement authors while keeping admins separate from participants/volunteers.
 - **Backward compatible:** No
-- **Backend impact:** Announcement creation must set exactly one of `author_user_id` or `author_admin_id`. Admin accounts use `admins.role` (`ADMIN` or `SUPER_ADMIN`).
+- **Backend impact:** Announcement creation must set exactly one of `author_user_id` or `author_admin_id`. Admin accounts use `admins.role` (`SUPER_ADMIN`).
 - **Frontend impact:** None expected if the API keeps returning a single resolved author display object.
 - **Status:** APPROVED
 
 ## Decisions
 
-- `admins` holds `ADMIN` and `SUPER_ADMIN`.
+- `admins` holds `SUPER_ADMIN`.
 - `users` holds `USER`, `PARTICIPANT`, and `VOLUNTEER`.
 - Announcements may be authored by:
   - a `VOLUNTEER` from `users` → `author_user_id`
-  - an `ADMIN` or `SUPER_ADMIN` from `admins` → `author_admin_id`
+  - a `SUPER_ADMIN` from `admins` → `author_admin_id`
 - Exactly one author reference must be present.
 - Legacy `created_by` remains nullable for compatibility but is not canonical.
 

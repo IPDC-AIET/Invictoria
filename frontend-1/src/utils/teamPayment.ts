@@ -609,7 +609,7 @@ export async function reviewTeamJoinRequest(
 ): Promise<JoinRequestItem> {
   const session = getAuthSession();
   if (session?.access) {
-    const response = await authFetch(`/api/v1/admin/team-join-requests/${requestId}/review`, {
+    const response = await authFetch(`/api/v1/teams/join-requests/${requestId}/review`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(8000),

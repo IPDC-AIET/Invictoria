@@ -334,7 +334,7 @@ def test_joiner_can_submit_own_joiner_proof_after_leader_accepts():
     assert req_res.status_code == 201
 
     accept_res = as_user(leader).patch(
-        f"/api/v1/admin/team-join-requests/{data(req_res)['id']}/review",
+        f"/api/v1/teams/join-requests/{data(req_res)['id']}/review",
         {"status": "ACCEPTED"},
         format="json",
     )

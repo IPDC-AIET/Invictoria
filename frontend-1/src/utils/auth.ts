@@ -18,7 +18,7 @@ export interface UpdateProfilePayload {
 }
 
 export interface AuthSession {
-  mode: "api" | "local";
+  mode: "api";
   user: AuthUser;
   access?: string;
   refresh?: string;
@@ -39,27 +39,27 @@ export interface LoginPayload {
   rememberMe: boolean;
 }
 
-type StoredLocalUser = AuthUser & { password: string };
-
-const USERS_STORAGE_KEY = "invictoria_registered_users";
+const OBSOLETE_USERS_STORAGE_KEY = "invictoria_registered_users";
 const SESSION_STORAGE_KEY = "invictoria_auth_session";
 export const AUTH_CHANGE_EVENT = "invictoria-auth-change";
 // Relative paths go through Vite's /api proxy to 127.0.0.1:8000 in dev.
 const API_BASE =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+  (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL?.replace(
+    /\/$/,
+    ""
+  ) ?? "";
 
-function readLocalUsers(): StoredLocalUser[] {
+export function clearObsoleteLocalUsers(): void {
   try {
-    const raw = window.localStorage.getItem(USERS_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredLocalUser[]) : [];
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.removeItem(OBSOLETE_USERS_STORAGE_KEY);
+    }
   } catch {
-    return [];
+    // Ignore storage access errors in restricted/non-browser environments.
   }
 }
 
-function writeLocalUsers(users: StoredLocalUser[]): void {
-  window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-}
+clearObsoleteLocalUsers();
 
 function saveSession(session: AuthSession, _rememberMe: boolean): void {
   const serialized = JSON.stringify(session);
@@ -70,59 +70,21 @@ function saveSession(session: AuthSession, _rememberMe: boolean): void {
 }
 
 export function getAuthSession(): AuthSession | null {
+  clearObsoleteLocalUsers();
   try {
     const raw =
       window.localStorage.getItem(SESSION_STORAGE_KEY) ??
       window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as AuthSession) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession | { mode?: string } | null;
+    if (!parsed || parsed.mode !== "api") {
+      clearAuthSession();
+      return null;
+    }
+    return parsed as AuthSession;
   } catch {
     return null;
   }
-}
-
-let refreshPromise: Promise<string | null> | null = null;
-
-/**
- * Exchanges the stored refresh token for a fresh access token.
- *
- * Access tokens are short-lived (30 minutes). Without this, an admin who keeps
- * a dashboard open starts receiving 401 "token not valid" errors even though
- * the session is still valid. Concurrent callers share one refresh request.
- */
-export async function refreshAccessToken(): Promise<string | null> {
-  const session = getAuthSession();
-  if (!session?.refresh) return null;
-
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      try {
-        const response = await fetch(`${API_BASE}/api/v1/auth/token/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(8000),
-          body: JSON.stringify({ refresh: session.refresh }),
-        });
-        if (!response.ok) return null;
-
-        const payload = await response.json().catch(() => null);
-        const refreshed = unwrapEnvelope<{ access?: string }>(payload);
-        if (!refreshed?.access) return null;
-
-        const current = getAuthSession();
-        // A logout or account switch happened while the request was in flight.
-        if (!current?.refresh || current.refresh !== session.refresh) return null;
-
-        saveSession({ ...current, access: refreshed.access }, true);
-        return refreshed.access;
-      } catch {
-        return null;
-      } finally {
-        refreshPromise = null;
-      }
-    })();
-  }
-
-  return refreshPromise;
 }
 
 /**
@@ -161,17 +123,74 @@ export async function authFetch(
 }
 
 export function clearAuthSession(): void {
+  clearObsoleteLocalUsers();
   window.localStorage.removeItem(SESSION_STORAGE_KEY);
   window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
+let pendingRefresh: Promise<string | null> | null = null;
+
+/**
+ * Refreshes the JWT access token via `/api/v1/auth/token/refresh`.
+ * Deduplicates concurrent callers and clears the session when the refresh
+ * token is rejected/expired.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  if (pendingRefresh) return pendingRefresh;
+  const session = getAuthSession();
+  if (session?.mode !== "api" || !session.refresh) return null;
+
+  pendingRefresh = (async () => {
+    try {
+      const payload = (await postAuthJson("/api/v1/auth/token/refresh", {
+        refresh: session.refresh,
+      })) as { access?: string };
+      if (!payload?.access) return null;
+      const current = getAuthSession();
+      if (!current) return null;
+      saveSession({ ...current, access: payload.access }, true);
+      return payload.access;
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401 || status === 403) {
+        clearAuthSession();
+      }
+      return null;
+    } finally {
+      pendingRefresh = null;
+    }
+  })();
+
+  return pendingRefresh;
+}
+
+/** Revokes the backend refresh token via `/api/v1/auth/logout` and clears local session state. */
+export async function logoutSession(): Promise<void> {
+  const session = getAuthSession();
+  if (session?.mode === "api" && session.refresh) {
+    try {
+      await fetch(`${API_BASE}/api/v1/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session.access ? { Authorization: `Bearer ${session.access}` } : {}),
+        },
+        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({ refresh: session.refresh }),
+      });
+    } catch {
+      /* still clear local session even if offline */
+    }
+  }
+  clearAuthSession();
+}
+
 export function getDashboardPathForRole(role?: string): string {
   switch ((role ?? "").toUpperCase()) {
     case "SUPER_ADMIN":
-      return "/dashboard/super-admin";
-    case "ADMIN":
-      return "/dashboard/admin";
+      // SUPER_ADMIN is the sole administrator; canonical Admin Panel is /admin.
+      return "/admin";
     case "VOLUNTEER":
       return "/dashboard/volunteer";
     default:
@@ -246,8 +265,9 @@ async function postAuthJson(path: string, body: Record<string, unknown>): Promis
   return unwrapEnvelope(payload);
 }
 
-/** Registers a user in the backend database, falling back to localStorage only if offline. */
+/** Registers a user in the backend database. */
 export async function registerAccount(payload: RegisterPayload): Promise<AuthUser> {
+  clearObsoleteLocalUsers();
   const normalizedEmail = payload.email.trim().toLowerCase();
   const normalizedUsn = payload.usn.trim().toUpperCase();
 
@@ -264,43 +284,24 @@ export async function registerAccount(payload: RegisterPayload): Promise<AuthUse
   } catch (err) {
     if (
       err instanceof Error &&
-      err.name !== "TypeError" &&
-      err.name !== "TimeoutError" &&
-      err.name !== "AbortError"
+      (err.name === "TypeError" ||
+        err.name === "TimeoutError" ||
+        err.name === "AbortError")
     ) {
-      throw err;
+      throw new Error(
+        "Unable to reach the authentication server. Please check your connection and try again.",
+        { cause: err }
+      );
     }
+    throw err;
   }
-
-  const users = readLocalUsers();
-  if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-    throw new Error("An account with this email already exists. Please sign in.");
-  }
-  if (users.some((u) => (u.usn ?? "").toUpperCase() === normalizedUsn)) {
-    throw new Error("An account with this USN already exists.");
-  }
-
-  const newUser: StoredLocalUser = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-    email: normalizedEmail,
-    full_name: payload.fullName.trim(),
-    usn: normalizedUsn,
-    department: payload.department.trim(),
-    contact_number: payload.contactNumber.trim(),
-    password: payload.password,
-    role: "USER",
-  };
-
-  writeLocalUsers([...users, newUser]);
-
-  const { password: _, ...publicUser } = newUser;
-  return publicUser;
 }
 
-/** Authenticates a user via the backend database, falling back to localStorage only if offline. */
+/** Authenticates a user via the backend database. */
 export async function loginAccount(
   payload: LoginPayload
 ): Promise<AuthSession & { redirectTo: string }> {
+  clearObsoleteLocalUsers();
   const normalizedEmail = payload.email.trim().toLowerCase();
 
   try {
@@ -349,31 +350,17 @@ export async function loginAccount(
   } catch (err) {
     if (
       err instanceof Error &&
-      err.name !== "TypeError" &&
-      err.name !== "TimeoutError" &&
-      err.name !== "AbortError"
+      (err.name === "TypeError" ||
+        err.name === "TimeoutError" ||
+        err.name === "AbortError")
     ) {
-      throw err;
+      throw new Error(
+        "Unable to reach the authentication server. Please check your connection and try again.",
+        { cause: err }
+      );
     }
+    throw err;
   }
-
-  const users = readLocalUsers();
-  const matched = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-  if (!matched) {
-    throw new Error("No registered account found for this email. Please register first.");
-  }
-  if (matched.password !== payload.password) {
-    throw new Error("Incorrect email or password.");
-  }
-
-  const { password: _, ...publicUser } = matched;
-  const session: AuthSession = {
-    mode: "local",
-    user: publicUser,
-  };
-
-  saveSession(session, payload.rememberMe);
-  return { ...session, redirectTo: getDashboardPathForRole(publicUser.role) };
 }
 
 /** Keeps the cached AuthSession user fields in sync after server/profile reads. */
@@ -416,75 +403,40 @@ export async function updateAccountProfile(
     throw new Error("Update at least one detail before saving.");
   }
 
-  if (session.mode === "api" && session.access) {
-    const response = await fetch(`${API_BASE}/api/v1/auth/me`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access}`,
-      },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        full_name: fullName,
-        usn,
-        department,
-        contact_number: contactNumber,
-      }),
-    });
-
-    const isJson =
-      response.headers.get("content-type")?.includes("application/json") ?? false;
-    const body = isJson ? await response.json().catch(() => null) : null;
-    if (!response.ok) {
-      throw new Error(
-        extractApiError(body, `Could not update profile (${response.status}).`)
-      );
-    }
-
-    const updatedUser = unwrapEnvelope<AuthUser>(body);
-    const merged: AuthUser = {
-      ...session.user,
-      ...updatedUser,
-      profile_edited: updatedUser.profile_edited ?? true,
-    };
-    saveSession({ ...session, user: merged }, true);
-    return merged;
+  if (session.mode !== "api" || !session.access) {
+    throw new Error("Please sign in again before updating your details.");
   }
 
-  const users = readLocalUsers();
-  const normalizedEmail = session.user.email.toLowerCase();
-  if (
-    users.some(
-      (u) =>
-        u.email.toLowerCase() !== normalizedEmail &&
-        (u.usn ?? "").toUpperCase() === usn
-    )
-  ) {
-    throw new Error("An account with this USN already exists.");
+  const response = await fetch(`${API_BASE}/api/v1/auth/me`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${session.access}`,
+    },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      full_name: fullName,
+      usn,
+      department,
+      contact_number: contactNumber,
+    }),
+  });
+
+  const isJson =
+    response.headers.get("content-type")?.includes("application/json") ?? false;
+  const body = isJson ? await response.json().catch(() => null) : null;
+  if (!response.ok) {
+    throw new Error(
+      extractApiError(body, `Could not update profile (${response.status}).`)
+    );
   }
 
-  const nextUsers = users.map((u) =>
-    u.email.toLowerCase() === normalizedEmail
-      ? {
-          ...u,
-          full_name: fullName,
-          usn,
-          department,
-          contact_number: contactNumber,
-          profile_edited: true,
-        }
-      : u
-  );
-  writeLocalUsers(nextUsers);
-
-  const updatedLocalUser: AuthUser = {
+  const updatedUser = unwrapEnvelope<AuthUser>(body);
+  const merged: AuthUser = {
     ...session.user,
-    full_name: fullName,
-    usn,
-    department,
-    contact_number: contactNumber,
-    profile_edited: true,
+    ...updatedUser,
+    profile_edited: updatedUser.profile_edited ?? true,
   };
-  saveSession({ ...session, user: updatedLocalUser }, true);
-  return updatedLocalUser;
+  saveSession({ ...session, user: merged }, true);
+  return merged;
 }

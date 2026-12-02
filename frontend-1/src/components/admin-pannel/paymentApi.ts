@@ -1,4 +1,11 @@
-import { authFetch, getAuthSession } from "@/utils/auth";
+import { getAuthSession } from "@/utils/auth";
+import {
+  extractHttpErrorMessage,
+  fetchWithAdminAuth,
+  kindForStatus,
+  unwrapEnvelope,
+  type HttpErrorKind,
+} from "./adminHttp";
 import type { PaymentStatus, PaymentSubmission, PaymentType } from "./PaymentApprovalPage";
 
 /**
@@ -18,19 +25,9 @@ import type { PaymentStatus, PaymentSubmission, PaymentType } from "./PaymentApp
  * `?page_size=` is NOT supported by `AdminPaymentListView`.
  */
 
-const API_BASE =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
-
 const ADMIN_PAYMENTS = "/api/v1/admin/payments";
 
-export type PaymentApiErrorKind =
-  | "unauthorized" // 401
-  | "forbidden" // 403
-  | "not_found" // 404
-  | "conflict" // 409
-  | "validation" // 400/422
-  | "network" // fetch failed / timeout
-  | "http"; // other
+export type PaymentApiErrorKind = HttpErrorKind;
 
 export class PaymentApiError extends Error {
   kind: PaymentApiErrorKind;
@@ -43,67 +40,31 @@ export class PaymentApiError extends Error {
   }
 }
 
-/** Authorized ADMIN session check (UX only; backend `IsAdmin` is the boundary). */
+/** Authorized admin session check (UX only; backend `IsAdmin`/`IsSuperAdmin` is the boundary). SUPER_ADMIN is the privileged role for /admin. */
 export function isAuthorizedAdmin(): boolean {
   const session = getAuthSession();
   if (!session?.access) return false;
   const role = (session.user?.role ?? "").toUpperCase();
-  return role === "ADMIN" || role === "SUPER_ADMIN";
-}
-
-function unwrap<T>(payload: unknown): T {
-  if (
-    payload &&
-    typeof payload === "object" &&
-    "data" in payload &&
-    (payload as { success?: unknown }).success === true
-  ) {
-    return (payload as { data: T }).data;
-  }
-  return payload as T;
-}
-
-function kindForStatus(status: number): PaymentApiErrorKind {
-  if (status === 401) return "unauthorized";
-  if (status === 403) return "forbidden";
-  if (status === 404) return "not_found";
-  if (status === 409) return "conflict";
-  if (status === 400 || status === 422) return "validation";
-  return "http";
-}
-
-async function extractMessage(res: Response, fallback: string): Promise<string> {
-  try {
-    const payload = await res.clone().json();
-    const err = (payload as { error?: { message?: string; details?: unknown } }).error;
-    if (err?.message) return err.message;
-    if (typeof (payload as { detail?: string }).detail === "string") return (payload as { detail: string }).detail;
-    if (typeof (payload as { reason?: string }).reason === "string") return (payload as { reason: string }).reason;
-  } catch {
-    /* ignore */
-  }
-  return fallback;
+  return role === "SUPER_ADMIN";
 }
 
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await authFetch(`${API_BASE}${path}`, {
-      signal,
-    });
+    res = await fetchWithAdminAuth(path, { signal });
   } catch (err) {
     throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
   }
   if (!res.ok) {
-    throw new PaymentApiError(kindForStatus(res.status), await extractMessage(res, `Request failed (${res.status})`), res.status);
+    throw new PaymentApiError(kindForStatus(res.status), await extractHttpErrorMessage(res, `Request failed (${res.status})`), res.status);
   }
-  return unwrap<T>(await res.json());
+  return unwrapEnvelope<T>(await res.json());
 }
 
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await authFetch(`${API_BASE}${path}`, {
+    res = await fetchWithAdminAuth(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -112,9 +73,9 @@ async function apiPost<T>(path: string, body?: unknown): Promise<T> {
     throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
   }
   if (!res.ok) {
-    throw new PaymentApiError(kindForStatus(res.status), await extractMessage(res, `Request failed (${res.status})`), res.status);
+    throw new PaymentApiError(kindForStatus(res.status), await extractHttpErrorMessage(res, `Request failed (${res.status})`), res.status);
   }
-  return unwrap<T>(await res.json());
+  return unwrapEnvelope<T>(await res.json());
 }
 
 /** Canonical payment list response (`PageNumberPagination` inside `data`). */
@@ -197,10 +158,10 @@ export async function rejectPayment(id: string, reason: string): Promise<Payment
  * `<img>`; proof is NEVER exposed publicly. Caller must revoke the object URL.
  */
 export async function fetchProofObjectUrl(id: string): Promise<string> {
-  const url = `${API_BASE}${ADMIN_PAYMENTS}/${encodeURIComponent(id)}/proof`;
+  const url = `${ADMIN_PAYMENTS}/${encodeURIComponent(id)}/proof`;
   let res: Response;
   try {
-    res = await authFetch(url);
+    res = await fetchWithAdminAuth(url);
   } catch (err) {
     throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
   }
@@ -209,4 +170,98 @@ export async function fetchProofObjectUrl(id: string): Promise<string> {
   }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
+}
+
+/** Fetches the configured QR image cleanly using Bearer auth + automatic refresh. */
+export async function fetchQrImageObjectUrl(configId: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetchWithAdminAuth(`/api/v1/payments/qr-image/${encodeURIComponent(configId)}`);
+  } catch (err) {
+    throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
+  }
+  if (!res.ok) {
+    throw new PaymentApiError(kindForStatus(res.status), `QR image unavailable (${res.status})`, res.status);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Payment Config (GET/PATCH /api/v1/admin/payment-config)                    */
+/* -------------------------------------------------------------------------- */
+
+export interface PaymentConfigItem {
+  id: string;
+  event_id: string;
+  event_title: string;
+  event_is_completed?: boolean;
+  payment_type: PaymentType;
+  amount: string;
+  amount_paise: number;
+  currency: string;
+  payee_upi_id: string | null;
+  payee_name: string | null;
+  qr_image_path: string | null;
+  qr_image_url: string | null;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+const ADMIN_PAYMENT_CONFIG = "/api/v1/admin/payment-config";
+
+export async function fetchPaymentConfigs(
+  eventId?: string,
+  signal?: AbortSignal,
+): Promise<PaymentConfigItem[]> {
+  const qs = eventId ? `?event_id=${encodeURIComponent(eventId)}` : "";
+  return apiGet<PaymentConfigItem[]>(`${ADMIN_PAYMENT_CONFIG}${qs}`, signal);
+}
+
+export async function updatePaymentConfig(
+  id: string,
+  payload: Partial<{
+    amount_paise: number;
+    qr_image_path: string | null;
+    payee_upi_id: string;
+    payee_name: string;
+    is_active: boolean;
+  }>,
+): Promise<PaymentConfigItem> {
+  let res: Response;
+  try {
+    res = await fetchWithAdminAuth(`${ADMIN_PAYMENT_CONFIG}/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
+  }
+  if (!res.ok) {
+    throw new PaymentApiError(kindForStatus(res.status), await extractHttpErrorMessage(res, `Request failed (${res.status})`), res.status);
+  }
+  return unwrapEnvelope<PaymentConfigItem>(await res.json());
+}
+
+export async function uploadPaymentConfigQr(
+  id: string,
+  file: File,
+): Promise<PaymentConfigItem> {
+  const formData = new FormData();
+  formData.append("qr_image", file);
+  let res: Response;
+  try {
+    res = await fetchWithAdminAuth(`${ADMIN_PAYMENT_CONFIG}/${encodeURIComponent(id)}/qr-image`, {
+      method: "POST",
+      body: formData,
+    });
+  } catch (err) {
+    throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
+  }
+  if (!res.ok) {
+    throw new PaymentApiError(kindForStatus(res.status), await extractHttpErrorMessage(res, `Request failed (${res.status})`), res.status);
+  }
+  return unwrapEnvelope<PaymentConfigItem>(await res.json());
 }

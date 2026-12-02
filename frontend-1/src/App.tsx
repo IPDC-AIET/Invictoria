@@ -16,7 +16,6 @@ import TimelinePage from "@/pages/generated/TimelinePage";
 import EventRegisterPage from "@/pages/EventRegisterPage";
 import AuthSwitch from "@/components/ui/auth-switch";
 import { PageTransitionOverlay } from "@/components/PageTransitionOverlay";
-import AdminDashboardPage from "@/pages/dashboard/AdminDashboardPage";
 import DashboardIndexPage from "@/pages/dashboard/DashboardIndexPage";
 import SuperAdminDashboardPage from "@/pages/dashboard/SuperAdminDashboardPage";
 import UserDashboard from "@/pages/dashboard/user/UserDashboard";
@@ -71,7 +70,6 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardIndexPage />} />
             <Route path="/dashboard/user" element={<UserDashboard />} />
             <Route path="/dashboard/super-admin/*" element={<SuperAdminDashboardPage />} />
-            <Route path="/dashboard/admin/*" element={<AdminDashboardPage />} />
             <Route path="/dashboard/volunteer/*" element={<VolunteerDashboardPage />} />
 
             <Route path="/404" element={<NotFoundPage />} />

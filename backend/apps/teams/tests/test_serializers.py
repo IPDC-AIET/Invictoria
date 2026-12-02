@@ -57,7 +57,7 @@ class TeamRegistrationSerializerTests(SimpleTestCase):
         assert "team_size" in serializer.errors
 
     def test_rejects_unknown_fields(self):
-        serializer = TeamRegistrationSerializer(data=self.payload(role="ADMIN"))
+        serializer = TeamRegistrationSerializer(data=self.payload(role="SUPER_ADMIN"))
         assert not serializer.is_valid()
         assert "non_field_errors" in serializer.errors
 

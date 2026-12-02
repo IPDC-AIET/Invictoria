@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.common.admin_dashboard import ACTION_LABELS, _actor_name, _activity_detail, _relative_time
 from apps.common.models import AuditLog
 from apps.common.permissions import IsAdmin, IsVolunteer
-from apps.competition.models import Event, Round, RoundCriteria
+from apps.competition.models import Event, Match, Round, RoundCriteria
 from apps.teams.admin_services import serialize_admin_team
 from apps.teams.models import Team
 from apps.teams.volunteer_services import (
@@ -31,7 +31,7 @@ from .serializers import (
     ScoreReadSerializer,
     ScoreWriteSerializer,
 )
-from .services import create_score, update_score
+from .services import create_score, delete_score, update_score
 
 
 class AdminScoreCreateView(APIView):
@@ -179,12 +179,34 @@ class AdminScoreCreateView(APIView):
             for log in history_logs
         ]
 
+        matches_qs = Match.objects.select_related("round", "team_a", "team_b").order_by(
+            "round__sequence", "scheduled_at", "created_at"
+        )
+        if event_id:
+            matches_qs = matches_qs.filter(round__event_id=event_id)
+        if round_id:
+            matches_qs = matches_qs.filter(round_id=round_id)
+        serialized_matches = [
+            {
+                "id": str(m.pk),
+                "round_id": str(m.round_id),
+                "team_a_id": str(m.team_a_id) if m.team_a_id else None,
+                "team_a_name": m.team_a.name if m.team_a else None,
+                "team_b_id": str(m.team_b_id) if m.team_b_id else None,
+                "team_b_name": m.team_b.name if m.team_b else None,
+                "status": m.status,
+                "scheduled_at": m.scheduled_at.isoformat() if m.scheduled_at else None,
+            }
+            for m in matches_qs
+        ]
+
         return Response(
             {
                 "results": results,
                 "teams": serialized_teams,
                 "events": events_list,
                 "rounds": serialized_rounds,
+                "matches": serialized_matches,
                 "history": history,
             }
         )
@@ -251,6 +273,19 @@ class AdminScoreUpdateView(APIView):
     )
     def patch(self, request, pk):
         return self._update(request, pk, partial=True)
+
+    @extend_schema(
+        summary="Safely delete a score while round scoring is open (ADMIN only)",
+        tags=["Scores"],
+        responses={204: OpenApiResponse(description="Score deleted")},
+    )
+    def delete(self, request, pk):
+        score = get_object_or_404(
+            Score.objects.select_related("team", "round", "round__event", "criterion"),
+            pk=pk,
+        )
+        delete_score(score, request.user)
+        return Response(status=204)
 
 
 class LeaderboardView(APIView):

@@ -22,6 +22,7 @@ from .serializers import (
     AdminMemberPaymentSerializer,
     MemberPaymentSerializer,
     MyPaymentStatusSerializer,
+    PaymentConfigQrUploadSerializer,
     PaymentConfigSerializer,
     PaymentConfigUpdateSerializer,
     PaymentDecisionSerializer,
@@ -39,7 +40,7 @@ from .services import (
     submit_proof,
     ticket_for_user,
 )
-from .storage import PROOF_FOLDER, QR_FOLDER, file_response_for
+from .storage import PROOF_FOLDER, QR_FOLDER, file_response_for, store_qr_image
 
 
 def _state_error(exc):
@@ -84,9 +85,23 @@ class AdminPaymentConfigListView(APIView):
         responses={200: PaymentConfigSerializer(many=True)},
     )
     def get(self, request):
-        event_id = request.query_params.get("event_id")
-        event = current_event() if not event_id else get_object_or_404(Event, pk=event_id)
-        configs = PaymentConfig.objects.filter(event=event)
+        event_id = (request.query_params.get("event_id") or "").strip()
+        if event_id.lower() == "all":
+            configs = PaymentConfig.objects.select_related("event").order_by(
+                "event__is_completed", "-event__starts_at", "payment_type"
+            )
+            return Response(
+                PaymentConfigSerializer(configs, many=True, context={"request": request}).data
+            )
+        if event_id:
+            event = get_object_or_404(Event, pk=event_id)
+        else:
+            from apps.competition.views import current_event as competition_current_event
+
+            event = competition_current_event() or Event.objects.order_by("-starts_at", "-created_at").first()
+            if event is None:
+                return Response([])
+        configs = PaymentConfig.objects.filter(event=event).select_related("event")
         return Response(
             PaymentConfigSerializer(configs, many=True, context={"request": request}).data
         )
@@ -126,6 +141,34 @@ class AdminPaymentConfigDetailView(APIView):
             changes={
                 key: str(value) for key, value in serializer.validated_data.items()
             },
+        )
+        return Response(
+            PaymentConfigSerializer(config, context={"request": request}).data
+        )
+
+
+class AdminPaymentConfigQrUploadView(APIView):
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = PaymentConfigQrUploadSerializer
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        summary="Upload a QR image for a payment configuration tier (ADMIN only)",
+        tags=["Payments"],
+        request=PaymentConfigQrUploadSerializer,
+        responses={200: PaymentConfigSerializer},
+    )
+    def post(self, request, pk):
+        config = get_object_or_404(PaymentConfig.objects.select_related("event"), pk=pk)
+        serializer = PaymentConfigQrUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        path = store_qr_image(serializer.validated_data["qr_image"], config.pk)
+        config.qr_image_path = path
+        config.save(update_fields=["qr_image_path", "updated_at"])
+        record_audit(
+            request.user,
+            "PAYMENT_CONFIG_UPDATED",
+            changes={"payment_config_id": str(config.pk), "qr_image_updated": True},
         )
         return Response(
             PaymentConfigSerializer(config, context={"request": request}).data

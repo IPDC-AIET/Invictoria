@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Shield,
   Trash2,
   UserCheck,
   UserMinus,
@@ -20,19 +19,17 @@ import {
 } from "lucide-react";
 import { Panel, StatusPill } from "@/components/dashboard/ui";
 import type { StatusTone } from "@/components/dashboard/types";
-import { getAuthSession } from "@/utils/auth";
+
 import { isValidEmail, isValidPhone, sanitizePhoneInput } from "@/utils/validation";
+import { AdminButton } from "../components/AdminButton";
 import AdminConfirmDialog from "../components/AdminConfirmDialog";
+import { useDocumentScrollLock } from "../components/useDocumentScrollLock";
 import {
-  createAdminAccount,
   createAdminUser,
   deleteAdminUser,
-  fetchAdminAccounts,
   fetchAdminUserDetail,
   fetchAdminUsersList,
-  updateAdminAccount,
   updateAdminUser,
-  type AdminAccountItem,
   type AdminUserDetail,
   type AdminUserExtended,
   type PaginatedResponse,
@@ -57,8 +54,6 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 export default function AdminUsersPage() {
-  const session = getAuthSession();
-  const isSuperAdmin = (session?.user?.role ?? "").toUpperCase() === "SUPER_ADMIN";
 
   const [usersData, setUsersData] = useState<PaginatedResponse<AdminUserExtended> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,6 +71,7 @@ export default function AdminUsersPage() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [userDetail, setUserDetail] = useState<AdminUserDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  useDocumentScrollLock(Boolean(selectedUserId));
 
   const [userFormModal, setUserFormModal] = useState<{
     mode: "create" | "edit";
@@ -91,9 +87,6 @@ export default function AdminUsersPage() {
   } | null>(null);
 
   // Super Admin accounts panel
-  const [admins, setAdmins] = useState<AdminAccountItem[]>([]);
-  const [adminsLoading, setAdminsLoading] = useState(isSuperAdmin);
-  const [adminModalOpen, setAdminModalOpen] = useState(false);
 
   const openUserDetail = useCallback((userId: string) => {
     setSelectedUserId(userId);
@@ -110,10 +103,9 @@ export default function AdminUsersPage() {
   const refresh = useCallback(() => {
     setLoading(true);
     setError(null);
-    if (isSuperAdmin) setAdminsLoading(true);
     if (selectedUserId) setDetailLoading(true);
     setRefreshKey((k) => k + 1);
-  }, [isSuperAdmin, selectedUserId, setRefreshKey]);
+  }, [selectedUserId, setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,25 +133,7 @@ export default function AdminUsersPage() {
     };
   }, [roleFilter, statusFilter, search, page, refreshKey]);
 
-  useEffect(() => {
-    if (!isSuperAdmin) return;
-    const controller = new AbortController();
-    let cancelled = false;
-    fetchAdminAccounts(controller.signal)
-      .then((res) => {
-        if (!cancelled) setAdmins(res.results);
-      })
-      .catch(() => {
-        /* ignore */
-      })
-      .finally(() => {
-        if (!cancelled) setAdminsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [isSuperAdmin, refreshKey]);
+
 
   useEffect(() => {
     if (!selectedUserId) return;
@@ -306,60 +280,60 @@ export default function AdminUsersPage() {
       </td>
       <td className="px-3 py-3.5 pr-0 align-top text-right">
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <button
-            type="button"
+          <AdminButton
+            variant="outline"
+            size="sm"
             onClick={() => openUserDetail(user.id)}
             title="View details"
-            className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
           >
             <Eye className="h-3.5 w-3.5" />
             Details
-          </button>
-          <button
-            type="button"
+          </AdminButton>
+          <AdminButton
+            variant="outline"
+            size="sm"
             onClick={() => setUserFormModal({ mode: "edit", user })}
             title="Edit user"
-            className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
           >
             <Pencil className="h-3.5 w-3.5" />
             Edit
-          </button>
+          </AdminButton>
           {user.role === "USER" ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="sm"
               disabled={!user.is_active}
               onClick={() => openRoleChangeConfirm(user, "VOLUNTEER")}
-              className="inline-flex h-8 items-center gap-1 rounded bg-[#161716] px-2.5 text-xs font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
             >
               <UserCheck className="h-3.5 w-3.5" />
               Make Volunteer
-            </button>
+            </AdminButton>
           ) : null}
           {user.role === "VOLUNTEER" ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="destructive"
+              size="sm"
               onClick={() => openRoleChangeConfirm(user, "USER")}
-              className="inline-flex h-8 items-center gap-1 rounded border border-[#ba1a1a]/30 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#ba1a1a] hover:bg-[#ffdad6]/50"
             >
               <UserMinus className="h-3.5 w-3.5" />
               Revoke
-            </button>
+            </AdminButton>
           ) : null}
-          <button
-            type="button"
+          <AdminButton
+            variant="outline"
+            size="sm"
             onClick={() => openToggleActiveConfirm(user)}
-            className="inline-flex h-8 items-center rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
           >
             {user.is_active ? "Deactivate" : "Activate"}
-          </button>
-          <button
-            type="button"
+          </AdminButton>
+          <AdminButton
+            variant="destructive"
+            size="sm"
             onClick={() => openDeleteUserConfirm(user)}
             aria-label={`Delete ${user.full_name}`}
-            className="inline-flex h-8 items-center rounded border border-[#ba1a1a]/25 bg-[#fefcf6] px-2 text-xs font-semibold text-[#ba1a1a] hover:bg-[#ffdad6]/50"
           >
             <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          </AdminButton>
         </div>
       </td>
     </tr>
@@ -408,22 +382,19 @@ export default function AdminUsersPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={refresh}
-            className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-          >
+          <AdminButton variant="secondary" size="lg" onClick={refresh}>
             <RefreshCw className="h-4 w-4 text-[#ff4500]" />
             Refresh
-          </button>
-          <button
-            type="button"
+          </AdminButton>
+          <AdminButton
+            variant="primary"
+            size="lg"
+            accentDot
             onClick={() => setUserFormModal({ mode: "create" })}
-            className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500]"
           >
             <Plus className="h-4 w-4" />
             Create User
-          </button>
+          </AdminButton>
         </div>
       </header>
 
@@ -572,184 +543,38 @@ export default function AdminUsersPage() {
             {usersData?.count ?? 0} total · page {page} of {totalPages}
           </span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" /> Prev
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               Next <ChevronRight className="h-4 w-4" />
-            </button>
+            </AdminButton>
           </div>
         </div>
       </Panel>
 
-      {/* Super-Admin only section for managing Admin / Super Admin accounts */}
-      {isSuperAdmin ? (
-        <Panel
-          title="Administrator Accounts (Super Admin Only)"
-          subtitle="Manage canonical admin & super-admin accounts. Self-modification is blocked by the backend."
-          action={`${admins.length} admins`}
-        >
-          <div className="mb-4 flex justify-end">
-            <button
-              type="button"
-              onClick={() => setAdminModalOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded bg-[#161716] px-3.5 text-xs font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500]"
-            >
-              <Shield className="h-3.5 w-3.5" />
-              Create Admin Account
-            </button>
-          </div>
-
-          {adminsLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-sm text-[#817f79]">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading admins…
-            </div>
-          ) : (
-            <div className="-mx-2 overflow-x-auto px-2">
-              <table className="w-full min-w-[640px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-[#161716]/10">
-                    <th className="px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79] first:pl-0">
-                      Administrator
-                    </th>
-                    <th className="px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79]">
-                      Role
-                    </th>
-                    <th className="px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79]">
-                      Status
-                    </th>
-                    <th className="px-3 py-2 pr-0 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79]">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {admins.map((adm) => {
-                    const isSelf = adm.id === session?.user?.id;
-                    return (
-                      <tr
-                        key={adm.id}
-                        className="border-b border-[#161716]/5 last:border-0"
-                      >
-                        <td className="px-3 py-3 first:pl-0">
-                          <p className="m-0 text-sm font-semibold text-[#161716]">
-                            {adm.full_name || adm.email}{" "}
-                            {isSelf ? (
-                              <span className="font-mono text-[10px] uppercase text-[#ff4500]">
-                                (You)
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="m-0 text-xs text-[#817f79]">
-                            {adm.email}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <StatusPill
-                            label={adm.role}
-                            tone={adm.role === "SUPER_ADMIN" ? "info" : "neutral"}
-                          />
-                        </td>
-                        <td className="px-3 py-3">
-                          <StatusPill
-                            label={adm.is_active ? "Active" : "Inactive"}
-                            tone={adm.is_active ? "success" : "danger"}
-                          />
-                        </td>
-                        <td className="px-3 py-3 pr-0 text-right">
-                          {isSelf ? (
-                            <span className="font-mono text-[11px] text-[#817f79]">
-                              Protected
-                            </span>
-                          ) : (
-                            <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: `Change ${adm.email} role?`,
-                                    description: `Switch role to ${adm.role === "SUPER_ADMIN" ? "ADMIN" : "SUPER_ADMIN"}?`,
-                                    confirmLabel: "Update Role",
-                                    tone: "primary",
-                                    run: async () => {
-                                      await updateAdminAccount(adm.id, {
-                                        role:
-                                          adm.role === "SUPER_ADMIN"
-                                            ? "ADMIN"
-                                            : "SUPER_ADMIN",
-                                      });
-                                      setConfirmState(null);
-                                      setNotice("Administrator role updated.");
-                                      refresh();
-                                    },
-                                  })
-                                }
-                                className="inline-flex h-8 items-center rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
-                              >
-                                {adm.role === "SUPER_ADMIN"
-                                  ? "Set ADMIN"
-                                  : "Set SUPER_ADMIN"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: `${adm.is_active ? "Deactivate" : "Activate"} ${adm.email}?`,
-                                    description: adm.is_active
-                                      ? "This administrator will immediately lose login access."
-                                      : "Restore login access for this administrator.",
-                                    confirmLabel: adm.is_active
-                                      ? "Deactivate"
-                                      : "Activate",
-                                    tone: adm.is_active ? "danger" : "primary",
-                                    run: async () => {
-                                      await updateAdminAccount(adm.id, {
-                                        is_active: !adm.is_active,
-                                      });
-                                      setConfirmState(null);
-                                      setNotice("Administrator status updated.");
-                                      refresh();
-                                    },
-                                  })
-                                }
-                                className="inline-flex h-8 items-center rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
-                              >
-                                {adm.is_active ? "Deactivate" : "Activate"}
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-      ) : null}
-
       {/* User Detail Side Drawer */}
       {selectedUserId ? (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#161716]/40"
+          className="fixed inset-0 z-50 flex justify-end bg-[#161716]/40"
           onClick={closeUserDetail}
         >
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="User detail"
-            className="h-full w-full max-w-md overflow-y-auto border-l border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
+            className="h-full w-full max-w-md overflow-y-auto overscroll-contain border-l border-[#161716]/10 bg-[#fefcf6] p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -876,18 +701,6 @@ export default function AdminUsersPage() {
         />
       ) : null}
 
-      {/* Create Admin Account Modal (SUPER_ADMIN) */}
-      {adminModalOpen ? (
-        <AdminAccountFormModal
-          onClose={() => setAdminModalOpen(false)}
-          onSaved={(msg) => {
-            setAdminModalOpen(false);
-            setNotice(msg);
-            refresh();
-          }}
-        />
-      ) : null}
-
       {confirmState ? (
         <AdminConfirmDialog
           title={confirmState.title}
@@ -938,6 +751,7 @@ function UserFormModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  useDocumentScrollLock(true);
   const [fullName, setFullName] = useState(user?.full_name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [usn, setUsn] = useState(user?.usn ?? "");
@@ -1012,7 +826,8 @@ function UserFormModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "create" ? "Create User" : "Edit User"}
-        className="w-full max-w-lg rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -1147,165 +962,12 @@ function UserFormModal({
           ) : null}
 
           <div className="flex items-center justify-end gap-2 border-t border-[#161716]/10 pt-4">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
               {mode === "create" ? "Create User" : "Save Changes"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function AdminAccountFormModal({
-  onClose,
-  onSaved,
-}: {
-  onClose: () => void;
-  onSaved: (message: string) => void;
-}) {
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"ADMIN" | "SUPER_ADMIN">("ADMIN");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!fullName.trim() || !isValidEmail(email) || password.length < 8) {
-      setError("Provide name, valid email, and an 8+ character password.");
-      return;
-    }
-    setBusy(true);
-    try {
-      await createAdminAccount({
-        full_name: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        password,
-        role,
-      });
-      onSaved(`Created ${role} account for ${email.trim().toLowerCase()}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create admin.");
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#161716]/70 p-4"
-      onClick={() => !busy && onClose()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Create Administrator Account"
-        className="w-full max-w-md rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
-          <h3 className="m-0 text-lg font-bold tracking-tight text-[#161716]">
-            Create Administrator
-          </h3>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-2 text-[#161716] hover:bg-[#eae9e5]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-[#161716]">
-              Full Name *
-            </span>
-            <input
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-[#161716]">
-              Email *
-            </span>
-            <input
-              required
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-[#161716]">
-              Password *
-            </span>
-            <input
-              required
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-[#161716]">
-              Role
-            </span>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as "ADMIN" | "SUPER_ADMIN")}
-              className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
-            >
-              <option value="ADMIN">ADMIN</option>
-              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-            </select>
-          </label>
-
-          {error ? (
-            <p role="alert" className="m-0 text-xs font-semibold text-[#ba1a1a]">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Create Admin
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

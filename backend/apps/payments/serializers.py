@@ -13,6 +13,7 @@ from .models import MemberPayment, PaymentConfig
 class PaymentConfigSerializer(serializers.ModelSerializer):
     event_id = serializers.UUIDField(read_only=True)
     event_title = serializers.CharField(source="event.title", read_only=True)
+    event_is_completed = serializers.BooleanField(source="event.is_completed", read_only=True)
     amount = serializers.SerializerMethodField()
     qr_image_url = serializers.SerializerMethodField()
 
@@ -22,13 +23,18 @@ class PaymentConfigSerializer(serializers.ModelSerializer):
             "id",
             "event_id",
             "event_title",
+            "event_is_completed",
             "payment_type",
             "amount",
             "amount_paise",
             "currency",
             "payee_upi_id",
             "payee_name",
+            "qr_image_path",
             "qr_image_url",
+            "is_active",
+            "created_at",
+            "updated_at",
         )
         read_only_fields = fields
 
@@ -153,6 +159,27 @@ class AdminMemberPaymentSerializer(MemberPaymentSerializer):
         return obj.team.institution if obj.team_id else None
 
 
+def validate_uploaded_image(uploaded):
+    max_bytes = settings.PAYMENT_PROOF_MAX_SIZE_MB * 1024 * 1024
+    if uploaded.size > max_bytes:
+        raise serializers.ValidationError(
+            f"Image must be at most {settings.PAYMENT_PROOF_MAX_SIZE_MB} MB."
+        )
+    content_type = (getattr(uploaded, "content_type", "") or "").lower()
+    if content_type not in settings.PAYMENT_PROOF_ALLOWED_TYPES:
+        raise serializers.ValidationError(
+            "Only JPEG and PNG images are accepted."
+        )
+    try:
+        image = Image.open(uploaded)
+        image.verify()
+    except Exception as exc:  # Pillow raises several distinct exception types.
+        raise serializers.ValidationError("Uploaded file is not a valid image.") from exc
+    finally:
+        uploaded.seek(0)
+    return uploaded
+
+
 class SubmitProofSerializer(serializers.Serializer):
     proof_image = serializers.ImageField(required=True)
     payment_reference = serializers.CharField(
@@ -160,24 +187,14 @@ class SubmitProofSerializer(serializers.Serializer):
     )
 
     def validate_proof_image(self, uploaded):
-        max_bytes = settings.PAYMENT_PROOF_MAX_SIZE_MB * 1024 * 1024
-        if uploaded.size > max_bytes:
-            raise serializers.ValidationError(
-                f"Proof image must be at most {settings.PAYMENT_PROOF_MAX_SIZE_MB} MB."
-            )
-        content_type = (getattr(uploaded, "content_type", "") or "").lower()
-        if content_type not in settings.PAYMENT_PROOF_ALLOWED_TYPES:
-            raise serializers.ValidationError(
-                "Only JPEG and PNG payment proof images are accepted."
-            )
-        try:
-            image = Image.open(uploaded)
-            image.verify()
-        except Exception as exc:  # Pillow raises several distinct exception types.
-            raise serializers.ValidationError("Uploaded file is not a valid image.") from exc
-        finally:
-            uploaded.seek(0)
-        return uploaded
+        return validate_uploaded_image(uploaded)
+
+
+class PaymentConfigQrUploadSerializer(serializers.Serializer):
+    qr_image = serializers.ImageField(required=True)
+
+    def validate_qr_image(self, uploaded):
+        return validate_uploaded_image(uploaded)
 
 
 class RejectPaymentSerializer(serializers.Serializer):
@@ -185,6 +202,8 @@ class RejectPaymentSerializer(serializers.Serializer):
 
 
 class PaymentConfigUpdateSerializer(serializers.ModelSerializer):
+    qr_image_path = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
     class Meta:
         model = PaymentConfig
         fields = (
@@ -194,6 +213,23 @@ class PaymentConfigUpdateSerializer(serializers.ModelSerializer):
             "payee_name",
             "is_active",
         )
+
+    def validate_amount_paise(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Amount must be greater than zero.")
+        return value
+
+    def validate_qr_image_path(self, value):
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("/") or ".." in cleaned.split("/"):
+            raise serializers.ValidationError("QR image path must be a safe relative path.")
+        if not cleaned.startswith("payment-qr/"):
+            raise serializers.ValidationError("QR image path must stay inside payment-qr/.")
+        return cleaned
 
 
 class MyPaymentStatusSerializer(serializers.Serializer):

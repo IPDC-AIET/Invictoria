@@ -1,5 +1,6 @@
 """Volunteer-scoped views for dashboard, assigned teams, and participant CRUD."""
 
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -8,14 +9,19 @@ from rest_framework.views import APIView
 
 from apps.common.permissions import IsVolunteer
 
+from .models import TeamJoinRequest
 from .serializers import (
+    JoinRequestReviewSerializer,
+    JoinRequestSerializer,
     VolunteerParticipantCreateSerializer,
     VolunteerParticipantUpdateSerializer,
     VolunteerTeamUpdateSerializer,
 )
+from .services import review_join_request
 from .volunteer_services import (
     add_participant_to_assigned_team,
     delete_assigned_participant,
+    get_assigned_team_or_403,
     get_volunteer_dashboard_data,
     get_volunteer_team_detail,
     list_volunteer_participants,
@@ -147,3 +153,29 @@ class VolunteerParticipantDeleteView(APIView):
     def delete(self, request, team_id, user_id):
         result = delete_assigned_participant(team_id, user_id, request.user)
         return Response(result)
+
+
+class VolunteerJoinRequestReviewView(APIView):
+    """Allow a volunteer to review join requests for teams assigned to them."""
+
+    permission_classes = [IsAuthenticated, IsVolunteer]
+    serializer_class = JoinRequestReviewSerializer
+
+    @extend_schema(
+        summary="Accept or reject a join request for an assigned team",
+        tags=["Volunteer"],
+        request=JoinRequestReviewSerializer,
+        responses={200: JoinRequestSerializer},
+    )
+    def patch(self, request, pk):
+        join_request = get_object_or_404(TeamJoinRequest, pk=pk)
+        get_assigned_team_or_403(join_request.team_id, request.user)
+        serializer = JoinRequestReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        join_request = review_join_request(
+            join_request,
+            serializer.validated_data["status"],
+            request.user,
+            serializer.validated_data.get("rejection_reason", ""),
+        )
+        return Response(JoinRequestSerializer(join_request).data)

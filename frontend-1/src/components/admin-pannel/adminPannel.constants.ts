@@ -3,6 +3,7 @@ import {
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
+  Megaphone,
   ReceiptText,
   ShieldCheck,
   UserCheck,
@@ -18,7 +19,7 @@ export interface AdminPanelNavItem {
   segment: string;
 }
 
-export const ADMIN_PANEL_LABEL = "ADMIN";
+export const ADMIN_PANEL_LABEL = "SUPER ADMIN";
 export const ADMIN_PANEL_EYEBROW = "Admin panel · Operations";
 
 export const ADMIN_NAV_DEFINITIONS: AdminPanelNavItem[] = [
@@ -30,6 +31,7 @@ export const ADMIN_NAV_DEFINITIONS: AdminPanelNavItem[] = [
   { label: "Events & Rounds", icon: CalendarDays, segment: "events" },
   { label: "Scores", icon: ClipboardList, segment: "scores" },
   { label: "Payments", icon: ReceiptText, segment: "payments" },
+  { label: "Announcements", icon: Megaphone, segment: "announcements" },
   { label: "Activity Logs", icon: Activity, segment: "activity" },
 ];
 
@@ -49,6 +51,7 @@ export function resolveAdminSectionLabel(pathname: string): string {
   if (pathname.includes("/events")) return "Event & Round Management";
   if (pathname.includes("/scores")) return "Score Management";
   if (pathname.includes("/payments")) return "Payment Approval";
+  if (pathname.includes("/announcements")) return "Announcements";
   if (pathname.includes("/activity")) return "Activity & Audit Logs";
   return "Overview";
 }

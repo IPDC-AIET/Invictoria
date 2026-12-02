@@ -1,16 +1,13 @@
-import { authFetch, getAuthSession } from "@/utils/auth";
+import { getAuthSession } from "@/utils/auth";
+import {
+  extractHttpErrorMessage,
+  fetchWithAdminAuth,
+  kindForStatus,
+  unwrapEnvelope,
+  type HttpErrorKind,
+} from "./adminHttp";
 
-const API_BASE =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
-
-export type AdminApiErrorKind =
-  | "unauthorized"
-  | "forbidden"
-  | "not_found"
-  | "conflict"
-  | "validation"
-  | "network"
-  | "http";
+export type AdminApiErrorKind = HttpErrorKind;
 
 export class AdminApiError extends Error {
   kind: AdminApiErrorKind;
@@ -91,60 +88,7 @@ export function isAuthorizedAdminSession(): boolean {
   const session = getAuthSession();
   if (!session?.access) return false;
   const role = (session.user?.role ?? "").toUpperCase();
-  return role === "ADMIN" || role === "SUPER_ADMIN";
-}
-
-function unwrap<T>(payload: unknown): T {
-  if (
-    payload &&
-    typeof payload === "object" &&
-    "data" in payload &&
-    (payload as { success?: unknown }).success === true
-  ) {
-    return (payload as { data: T }).data;
-  }
-  return payload as T;
-}
-
-function kindForStatus(status: number): AdminApiErrorKind {
-  if (status === 401) return "unauthorized";
-  if (status === 403) return "forbidden";
-  if (status === 404) return "not_found";
-  if (status === 409) return "conflict";
-  if (status === 400 || status === 422) return "validation";
-  return "http";
-}
-
-function extractFirstDetail(details: Record<string, unknown>): string | null {
-  for (const val of Object.values(details)) {
-    if (typeof val === "string" && val.trim()) return val;
-    if (Array.isArray(val) && typeof val[0] === "string") return val[0];
-  }
-  return null;
-}
-
-async function extractMessage(res: Response, fallback: string): Promise<string> {
-  try {
-    const payload = (await res.clone().json()) as Record<string, unknown>;
-    if (payload.error && typeof payload.error === "object") {
-      const errObj = payload.error as Record<string, unknown>;
-      if (errObj.details && typeof errObj.details === "object") {
-        const first = extractFirstDetail(errObj.details as Record<string, unknown>);
-        if (first) return first;
-      }
-      if (typeof errObj.message === "string" && errObj.message.trim()) {
-        return errObj.message;
-      }
-    }
-    if (typeof payload.detail === "string" && payload.detail.trim()) {
-      return payload.detail;
-    }
-    const direct = extractFirstDetail(payload);
-    if (direct) return direct;
-  } catch {
-    /* ignore */
-  }
-  return fallback;
+  return role === "SUPER_ADMIN";
 }
 
 async function requestJson<T>(
@@ -153,7 +97,7 @@ async function requestJson<T>(
 ): Promise<T> {
   let res: Response;
   try {
-    res = await authFetch(`${API_BASE}${path}`, {
+    res = await fetchWithAdminAuth(path, {
       ...init,
       headers: {
         ...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -170,11 +114,11 @@ async function requestJson<T>(
   if (!res.ok) {
     throw new AdminApiError(
       kindForStatus(res.status),
-      await extractMessage(res, `Request failed (${res.status})`),
+      await extractHttpErrorMessage(res, `Request failed (${res.status})`),
       res.status,
     );
   }
-  return unwrap<T>(await res.json());
+  return unwrapEnvelope<T>(await res.json());
 }
 
 export async function fetchAdminUsers(

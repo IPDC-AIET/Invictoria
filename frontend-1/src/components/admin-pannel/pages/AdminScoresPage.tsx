@@ -11,11 +11,14 @@ import {
   X,
 } from "lucide-react";
 import { Panel, StatusPill } from "@/components/dashboard/ui";
+import { AdminButton } from "../components/AdminButton";
 import {
   createAdminScore,
+  fetchAdminLeaderboard,
   fetchAdminScores,
   fetchAllAdminParticipants,
   updateAdminScore,
+  type AdminLeaderboardRow,
   type AdminParticipantItem,
   type AdminRoundCriterion,
   type AdminScoreItem,
@@ -33,6 +36,8 @@ function formatTimestamp(iso: string | null): string {
 export default function AdminScoresPage() {
   const [data, setData] = useState<AdminScoresResponse | null>(null);
   const [participants, setParticipants] = useState<AdminParticipantItem[]>([]);
+  const [leaderboard, setLeaderboard] = useState<AdminLeaderboardRow[]>([]);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -57,6 +62,7 @@ export default function AdminScoresPage() {
   const refresh = useCallback(() => {
     setLoading(true);
     setError(null);
+    setLeaderboardError(null);
     setRefreshKey((k) => k + 1);
   }, [setRefreshKey]);
 
@@ -76,11 +82,26 @@ export default function AdminScoresPage() {
         controller.signal,
       ),
       fetchAllAdminParticipants(controller.signal),
+      fetchAdminLeaderboard(
+        {
+          eventId: eventFilter || undefined,
+          roundId: roundFilter || undefined,
+        },
+        controller.signal,
+      ).catch((err) => {
+        if (!controller.signal.aborted) {
+          setLeaderboardError(
+            err instanceof Error ? err.message : "Failed to load leaderboard.",
+          );
+        }
+        return [] as AdminLeaderboardRow[];
+      }),
     ])
-      .then(([scoresRes, allParts]) => {
+      .then(([scoresRes, allParts, lbRows]) => {
         if (cancelled) return;
         setData(scoresRes);
         setParticipants(allParts);
+        setLeaderboard(lbRows);
       })
       .catch((err) => {
         if (!cancelled && !controller.signal.aborted) {
@@ -216,14 +237,10 @@ export default function AdminScoresPage() {
             Enter and edit scores across all teams using existing round criteria, eligibility rules, and audit tracking.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-        >
+        <AdminButton variant="secondary" size="lg" onClick={refresh}>
           <RefreshCw className="h-4 w-4 text-[#ff4500]" />
           Refresh
-        </button>
+        </AdminButton>
       </header>
 
       {notice ? (
@@ -418,21 +435,20 @@ export default function AdminScoresPage() {
                             aria-label={`${criterion.label} feedback`}
                             className="h-9 min-w-[180px] rounded border border-[#161716]/15 bg-[#fefcf6] px-2.5 text-xs disabled:opacity-50"
                           />
-                          <button
-                            type="button"
+                          <AdminButton
+                            variant="primary"
+                            size="md"
                             disabled={disabled}
+                            loading={savingKey === key}
                             onClick={() =>
                               handleSaveCriterion(criterion, existing)
                             }
-                            className="inline-flex h-9 items-center gap-1.5 rounded bg-[#161716] px-3 text-xs font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
                           >
-                            {savingKey === key ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
+                            {savingKey !== key ? (
                               <Save className="h-3.5 w-3.5" />
-                            )}
+                            ) : null}
                             {existing ? "Update" : "Record"}
-                          </button>
+                          </AdminButton>
                         </div>
                       </div>
                       {rowError[key] ? (
@@ -600,6 +616,68 @@ export default function AdminScoresPage() {
                   </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      {/* Live Public Leaderboard Feed */}
+      <Panel
+        title="Competition Leaderboard"
+        subtitle="Rank-only standings from /api/v1/leaderboard matching active event & round filters"
+        action={`${leaderboard.length} ranked`}
+      >
+        {leaderboardError ? (
+          <p role="alert" className="m-0 text-xs font-semibold text-[#ba1a1a]">
+            {leaderboardError}
+          </p>
+        ) : loading ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-[#817f79]">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading leaderboard…
+          </div>
+        ) : leaderboard.length === 0 ? (
+          <p className="py-6 text-center text-xs text-[#817f79]">
+            No published round rankings available for the selected filters yet.
+          </p>
+        ) : (
+          <div className="-mx-2 overflow-x-auto px-2">
+            <table className="w-full min-w-[520px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[#161716]/10">
+                  <th className="px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79] first:pl-0">
+                    Rank
+                  </th>
+                  <th className="px-3 py-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79]">
+                    Team
+                  </th>
+                  <th className="px-3 py-2 pr-0 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#817f79]">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {leaderboard.map((row) => (
+                  <tr
+                    key={`${row.round_id}:${row.team_id}`}
+                    className="border-b border-[#161716]/5 last:border-0 hover:bg-[#fafafa]"
+                  >
+                    <td className="px-3 py-2.5 font-mono text-xs font-bold text-[#161716] first:pl-0">
+                      <span className="inline-flex items-center gap-1.5">
+                        {row.rank === 1 ? (
+                          <span className="h-2 w-2 rounded-full bg-[#ff4500]" />
+                        ) : null}
+                        #{row.rank}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-sm font-semibold text-[#161716]">
+                      {row.team_name}
+                    </td>
+                    <td className="px-3 py-2.5 pr-0 text-right">
+                      <StatusPill label={row.status} tone="info" />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -20,14 +20,19 @@ import {
 import { Panel, StatusPill } from "@/components/dashboard/ui";
 import type { StatusTone } from "@/components/dashboard/types";
 import type { IconComponent } from "@/components/dashboard/types";
+import { AdminButton } from "./components/AdminButton";
+import { useDocumentScrollLock } from "./components/useDocumentScrollLock";
 import PaymentProofViewer from "./PaymentProofViewer";
 import {
   approvePayment,
+  fetchPaymentConfigs,
   fetchPaymentCounts,
   fetchPaymentSubmissions,
   isAuthorizedAdmin,
   PaymentApiError,
   rejectPayment,
+  updatePaymentConfig,
+  type PaymentConfigItem,
   type PaymentCounts,
   type PaymentPage,
 } from "./paymentApi";
@@ -145,8 +150,18 @@ export default function PaymentApprovalPage() {
 
   const [selected, setSelected] = useState<PaymentSubmission | null>(null);
   const { refreshKey, setRefreshKey, autoRefreshRef } = useAutoRefreshKey();
+  const [configs, setConfigs] = useState<PaymentConfigItem[]>([]);
+  const [editingConfig, setEditingConfig] = useState<PaymentConfigItem | null>(null);
+  const [configAmountRupees, setConfigAmountRupees] = useState("");
+  const [configPayeeUpi, setConfigPayeeUpi] = useState("");
+  const [configPayeeName, setConfigPayeeName] = useState("");
+  const [configQrPath, setConfigQrPath] = useState("");
+  const [configActive, setConfigActive] = useState(true);
+  const [configBusy, setConfigBusy] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
 
   const [confirm, setConfirm] = useState<{ type: "approve" | "reject"; payment: PaymentSubmission } | null>(null);
+  useDocumentScrollLock(Boolean(selected || editingConfig || confirm));
   const [rejectReason, setRejectReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -175,7 +190,8 @@ export default function PaymentApprovalPage() {
         controller.signal,
       ),
       fetchPaymentCounts(controller.signal),
-    ]).then(([listRes, countsRes]) => {
+      fetchPaymentConfigs(undefined, controller.signal),
+    ]).then(([listRes, countsRes, configsRes]) => {
       if (cancelled) return;
       if (listRes.status === "fulfilled") {
         setPage(listRes.value);
@@ -191,6 +207,7 @@ export default function PaymentApprovalPage() {
       }
       if (countsRes.status === "fulfilled") setCounts(countsRes.value);
       else if (countsRes.reason instanceof PaymentApiError && (countsRes.reason.kind === "unauthorized" || countsRes.reason.kind === "forbidden")) setUnauthorized(true);
+      if (configsRes.status === "fulfilled") setConfigs(configsRes.value);
       if (!isAutoRefresh) setLoading(false);
     });
 
@@ -244,9 +261,9 @@ export default function PaymentApprovalPage() {
           <h1 className="mt-2 mb-0 text-3xl font-bold tracking-tight text-[#161716] sm:text-4xl">Payment Approval</h1>
           <p className="mt-3 mb-0 text-sm leading-relaxed text-[#817f79] sm:text-base">Administrators review submitted payment proofs.</p>
         </div>
-        <button type="button" onClick={refresh} className="inline-flex h-10 items-center gap-2 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5]">
+        <AdminButton variant="secondary" size="lg" onClick={refresh}>
           <RefreshCw className="h-4 w-4 text-[#ff4500]" aria-hidden="true" /> Refresh
-        </button>
+        </AdminButton>
       </header>
 
       {/* Summary cards — real backend `count`; never fabricated */}
@@ -260,10 +277,10 @@ export default function PaymentApprovalPage() {
           <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#ff4500]" aria-hidden="true" />
           <div className="min-w-0">
             <p className="m-0 text-sm font-semibold tracking-tight text-[#161716]">
-              {unauthorized ? "Unauthorized" : "Authenticated ADMIN session required"}
+              {unauthorized ? "Unauthorized" : "Authenticated SUPER_ADMIN session required"}
             </p>
             <p className="mt-1 mb-0 text-xs leading-relaxed text-[#817f79]">
-              Payment data and actions require an authorized ADMIN session. This frontend-only `/admin` preview has no credentials; nothing is bypassed. Sign in through the existing `POST /api/v1/admin/auth/login` flow so an `actor_type="admin"` JWT (`IsAdmin`) is stored in `invictoria_auth_session`. No credentials are invented here.
+              Payment data and actions require an authorized SUPER_ADMIN session. This `/admin` preview has no credentials; nothing is bypassed. An `actor_type="admin"` `SUPER_ADMIN` JWT stored in `invictoria_auth_session` is required by the backend (`IsSuperAdmin`).
             </p>
           </div>
         </div>
@@ -311,9 +328,9 @@ export default function PaymentApprovalPage() {
                 {TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>
-            <button type="button" onClick={clearFilters} className="inline-flex h-10 items-center gap-2 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-3 text-sm font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5]">
+            <AdminButton variant="outline" size="lg" onClick={clearFilters}>
               <FilterX className="h-4 w-4 text-[#817f79]" aria-hidden="true" /> Clear filters
-            </button>
+            </AdminButton>
           </div>
 
           {/* States */}
@@ -323,7 +340,7 @@ export default function PaymentApprovalPage() {
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <Lock className="h-6 w-6 text-[#ff4500]" />
               <p className="m-0 text-sm font-semibold text-[#161716]">Unauthorized</p>
-              <p className="m-0 max-w-md text-xs text-[#817f79]">An authenticated ADMIN session is required to view payment submissions.</p>
+              <p className="m-0 max-w-md text-xs text-[#817f79]">An authenticated SUPER_ADMIN session is required to view payment submissions.</p>
             </div>
           ) : error ? (
             <div role="alert" className="flex flex-col items-center gap-2 py-12 text-center">
@@ -374,7 +391,7 @@ export default function PaymentApprovalPage() {
                         <td className="px-3 py-3.5 align-top text-sm text-[#817f79]">{formatDate(p.submitted_at ?? p.created_at)}</td>
                         <td className="px-3 py-3.5 align-top"><StatusPill label={STATUS_LABEL[p.status]} tone={STATUS_TONE[p.status]} /></td>
                         <td className="px-3 py-3.5 align-top pr-0">
-                          <button type="button" onClick={() => setSelected(p)} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5]">View details</button>
+                          <AdminButton variant="outline" size="md" onClick={() => setSelected(p)}>View details</AdminButton>
                         </td>
                       </tr>
                     ))}
@@ -386,8 +403,8 @@ export default function PaymentApprovalPage() {
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#161716]/10 pt-4">
                 <span className="font-mono text-[11px] text-[#817f79]">{page?.count ?? 0} total · page {pageNumber} of {totalPages}</span>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setPageNumber((n) => Math.max(1, n - 1))} disabled={pageNumber <= 1} className="inline-flex h-9 items-center gap-1 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"><ChevronLeft className="h-4 w-4" /> Prev</button>
-                  <button type="button" onClick={() => setPageNumber((n) => Math.min(totalPages, n + 1))} disabled={pageNumber >= totalPages} className="inline-flex h-9 items-center gap-1 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40">Next <ChevronRight className="h-4 w-4" /></button>
+                  <AdminButton variant="outline" size="md" onClick={() => setPageNumber((n) => Math.max(1, n - 1))} disabled={pageNumber <= 1}><ChevronLeft className="h-4 w-4" /> Prev</AdminButton>
+                  <AdminButton variant="outline" size="md" onClick={() => setPageNumber((n) => Math.min(totalPages, n + 1))} disabled={pageNumber >= totalPages}>Next <ChevronRight className="h-4 w-4" /></AdminButton>
                 </div>
               </div>
             </>
@@ -397,12 +414,13 @@ export default function PaymentApprovalPage() {
 
       {/* Payment detail side panel */}
       {selected ? (
-        <div className="fixed inset-0 z-40 flex justify-end bg-[#161716]/40" onClick={() => setSelected(null)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#161716]/40" onClick={() => setSelected(null)}>
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="Payment detail"
-            className="h-full w-full max-w-md overflow-y-auto border-l border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
+            className="h-full w-full max-w-md overflow-y-auto overscroll-contain border-l border-[#161716]/10 bg-[#fefcf6] p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -430,18 +448,18 @@ export default function PaymentApprovalPage() {
               <PaymentProofViewer paymentId={selected.id} hasProof={!!selected.proof_url} proofLabel={`Payment proof · ${selected.participant_name ?? selected.id}`} />
             </div>
 
-            {/* Approve / Reject — only authorized ADMIN + SUBMITTED + real endpoint; no fake success */}
+            {/* Approve / Reject — only authorized SUPER_ADMIN + SUBMITTED + real endpoint; no fake success */}
             <div className="mt-5 border-t border-[#161716]/10 pt-5">
               {selected.status === "SUBMITTED" && authorized ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => { setConfirm({ type: "approve", payment: selected }); setActionError(null); }} className="inline-flex h-10 items-center gap-2 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5]"><FileCheck2 className="h-4 w-4 text-[#ff4500]" /> Approve</button>
-                  <button type="button" onClick={() => { setConfirm({ type: "reject", payment: selected }); setRejectReason(""); setActionError(null); }} className="inline-flex h-10 items-center gap-2 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5]"><FileX2 className="h-4 w-4 text-[#817f79]" /> Reject</button>
+                  <AdminButton variant="approve" size="lg" onClick={() => { setConfirm({ type: "approve", payment: selected }); setActionError(null); }}><FileCheck2 className="h-4 w-4 text-[#ff4500]" /> Approve</AdminButton>
+                  <AdminButton variant="destructive" size="lg" onClick={() => { setConfirm({ type: "reject", payment: selected }); setRejectReason(""); setActionError(null); }}><FileX2 className="h-4 w-4" /> Reject</AdminButton>
                 </div>
               ) : (
                 <p className="m-0 text-xs text-[#817f79]">
                   {selected.status !== "SUBMITTED"
                     ? `Only SUBMITTED payments can be reviewed. This payment is ${selected.status}.`
-                    : "An authenticated ADMIN session is required to approve or reject."}
+                    : "An authenticated SUPER_ADMIN session is required to approve or reject."}
                 </p>
               )}
             </div>
@@ -452,7 +470,7 @@ export default function PaymentApprovalPage() {
       {/* Confirmation dialog */}
       {confirm ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#161716]/70 p-4" onClick={() => !actionBusy && setConfirm(null)}>
-          <div role="dialog" aria-modal="true" aria-label={confirm.type === "approve" ? "Confirm approval" : "Confirm rejection"} className="w-full max-w-md rounded-xl border border-[#161716]/10 bg-[#fefcf6] p-5" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label={confirm.type === "approve" ? "Confirm approval" : "Confirm rejection"} data-lenis-prevent="" className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-[#161716]/10 bg-[#fefcf6] p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="m-0 text-lg font-bold tracking-tight text-[#161716]">{confirm.type === "approve" ? "Approve payment?" : "Reject payment?"}</h3>
             <p className="mt-2 text-sm text-[#817f79]">
               {confirm.type === "approve"
@@ -467,11 +485,228 @@ export default function PaymentApprovalPage() {
             ) : null}
             {actionError ? <p role="alert" className="mt-3 text-xs font-semibold text-[#ba1a1a]">{actionError}</p> : null}
             <div className="mt-4 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setConfirm(null)} disabled={actionBusy} className="inline-flex h-10 items-center rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40">Cancel</button>
-              <button type="button" onClick={runAction} disabled={actionBusy || (confirm.type === "reject" && !rejectReason.trim())} className="inline-flex h-10 items-center gap-2 rounded-md border border-[#161716]/10 bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40">
-                {actionBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <AdminButton variant="outline" size="lg" onClick={() => setConfirm(null)} disabled={actionBusy}>Cancel</AdminButton>
+              <AdminButton
+                variant={confirm.type === "approve" ? "primary" : "destructive-solid"}
+                size="lg"
+                accentDot={confirm.type === "approve"}
+                loading={actionBusy}
+                onClick={runAction}
+                disabled={confirm.type === "reject" && !rejectReason.trim()}
+              >
                 {confirm.type === "approve" ? "Approve" : "Reject"}
+              </AdminButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Payment Fee & UPI Configuration (backed by /api/v1/admin/payment-config) */}
+      <div className="mt-6">
+        <Panel
+          id="payment-config"
+          title="Payment QR & Fee Configuration"
+          subtitle="Server-owned payment tiers for the active competition event"
+          action={`${configs.length} tiers`}
+        >
+          {configs.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#817f79]">
+              {unauthorized || !authorized
+                ? "Sign in as SUPER_ADMIN to view and update payment tier configurations."
+                : "No payment configurations found for the active event."}
+            </p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-3">
+              {configs.map((cfg) => (
+                <div
+                  key={cfg.id}
+                  className="flex flex-col justify-between rounded-xl border border-[#161716]/10 bg-[#fafafa] p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#ff4500]">
+                        {cfg.payment_type}
+                      </span>
+                      <span className="font-mono text-sm font-bold text-[#161716]">
+                        {formatINR(cfg.amount_paise, cfg.currency)}
+                      </span>
+                    </div>
+                    <p className="m-0 mt-2 text-sm font-semibold text-[#161716]">
+                      {cfg.payee_name}
+                    </p>
+                    <p className="m-0 font-mono text-xs text-[#817f79]">
+                      {cfg.payee_upi_id}
+                    </p>
+                    <p className="m-0 mt-1 text-[11px] text-[#817f79]">
+                      {cfg.event_title}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex justify-end border-t border-[#161716]/10 pt-3">
+                    <AdminButton
+                      variant="outline"
+                      size="sm"
+                      disabled={!authorized}
+                      onClick={() => {
+                        setEditingConfig(cfg);
+                        setConfigAmountRupees(String(cfg.amount_paise / 100));
+                        setConfigPayeeUpi(cfg.payee_upi_id ?? "");
+                        setConfigPayeeName(cfg.payee_name ?? "");
+                        setConfigQrPath("");
+                        setConfigActive(true);
+                        setConfigError(null);
+                      }}
+                    >
+                      Edit Config
+                    </AdminButton>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      {editingConfig ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#161716]/70 p-4"
+          onClick={() => !configBusy && setEditingConfig(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit ${editingConfig.payment_type} config`}
+            data-lenis-prevent=""
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#161716]/10 pb-3">
+              <h3 className="m-0 text-lg font-bold tracking-tight text-[#161716]">
+                Edit {editingConfig.payment_type} Tier
+              </h3>
+              <button
+                type="button"
+                disabled={configBusy}
+                onClick={() => setEditingConfig(null)}
+                aria-label="Close"
+                className="inv-btn inv-btn--ghost inv-btn--icon"
+              >
+                <X className="h-4 w-4" />
               </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                  Fee Amount ({editingConfig.currency}) *
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  step="1"
+                  value={configAmountRupees}
+                  onChange={(e) => setConfigAmountRupees(e.target.value)}
+                  className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 font-mono text-sm text-[#161716]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                  Payee Name *
+                </span>
+                <input
+                  value={configPayeeName}
+                  onChange={(e) => setConfigPayeeName(e.target.value)}
+                  className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                  Payee UPI ID *
+                </span>
+                <input
+                  value={configPayeeUpi}
+                  onChange={(e) => setConfigPayeeUpi(e.target.value)}
+                  className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 font-mono text-sm text-[#161716]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                  QR Image Path (optional override)
+                </span>
+                <input
+                  value={configQrPath}
+                  onChange={(e) => setConfigQrPath(e.target.value)}
+                  placeholder="Leave blank to keep existing QR path"
+                  className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 font-mono text-xs text-[#161716]"
+                />
+              </label>
+              <label className="flex items-center gap-2 pt-1 text-xs font-semibold text-[#161716]">
+                <input
+                  type="checkbox"
+                  checked={configActive}
+                  onChange={(e) => setConfigActive(e.target.checked)}
+                  className="h-4 w-4 accent-[#ff4500]"
+                />
+                Configuration active
+              </label>
+              {configError ? (
+                <p role="alert" className="m-0 text-xs font-semibold text-[#ba1a1a]">
+                  {configError}
+                </p>
+              ) : null}
+              <div className="flex justify-end gap-2 border-t border-[#161716]/10 pt-4">
+                <AdminButton
+                  variant="outline"
+                  size="lg"
+                  disabled={configBusy}
+                  onClick={() => setEditingConfig(null)}
+                >
+                  Cancel
+                </AdminButton>
+                <AdminButton
+                  variant="primary"
+                  size="lg"
+                  accentDot
+                  loading={configBusy}
+                  onClick={async () => {
+                    const amount = Number(configAmountRupees);
+                    if (Number.isNaN(amount) || amount <= 0) {
+                      setConfigError("Enter a valid positive fee amount.");
+                      return;
+                    }
+                    if (!configPayeeName.trim() || !configPayeeUpi.trim()) {
+                      setConfigError("Payee name and UPI ID are required.");
+                      return;
+                    }
+                    setConfigBusy(true);
+                    setConfigError(null);
+                    try {
+                      await updatePaymentConfig(editingConfig.id, {
+                        amount_paise: Math.round(amount * 100),
+                        payee_name: configPayeeName.trim(),
+                        payee_upi_id: configPayeeUpi.trim(),
+                        is_active: configActive,
+                        ...(configQrPath.trim()
+                          ? { qr_image_path: configQrPath.trim() }
+                          : {}),
+                      });
+                      setActionNotice(
+                        `Updated ${editingConfig.payment_type} payment configuration.`,
+                      );
+                      setEditingConfig(null);
+                      refresh();
+                    } catch (err) {
+                      setConfigError(
+                        err instanceof PaymentApiError
+                          ? err.message
+                          : "Could not update payment configuration.",
+                      );
+                    } finally {
+                      setConfigBusy(false);
+                    }
+                  }}
+                >
+                  Save Config
+                </AdminButton>
+              </div>
             </div>
           </div>
         </div>

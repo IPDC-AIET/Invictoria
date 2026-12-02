@@ -10,6 +10,7 @@ import {
   Search,
 } from "lucide-react";
 import { Panel, StatusPill } from "@/components/dashboard/ui";
+import { AdminButton } from "../components/AdminButton";
 import {
   fetchAdminActivityLogs,
   type AdminActivityLogItem,
@@ -98,14 +99,10 @@ export default function AdminActivityPage() {
             Inspect administrative and volunteer actions across users, roles, team assignments, participants, events, payments, and scores.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-        >
+        <AdminButton variant="secondary" size="lg" onClick={refresh}>
           <RefreshCw className="h-4 w-4 text-[#ff4500]" />
           Refresh
-        </button>
+        </AdminButton>
       </header>
 
       {error ? (
@@ -260,22 +257,22 @@ export default function AdminActivityPage() {
             {totalCount} total · page {page} of {totalPages}
           </span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" /> Prev
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => p + 1)}
               disabled={!hasNext && page >= totalPages}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               Next <ChevronRight className="h-4 w-4" />
-            </button>
+            </AdminButton>
           </div>
         </div>
       </Panel>

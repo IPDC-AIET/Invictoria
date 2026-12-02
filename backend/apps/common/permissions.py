@@ -1,9 +1,7 @@
 """Role-aware DRF permissions for the canonical Invictoria role model.
 
 Canonical identities are split: ``users`` carry USER/PARTICIPANT/VOLUNTEER and
-``admins`` carry ADMIN/SUPER_ADMIN. The helpers also accept the legacy role
-strings during the migration window so existing tokens fail closed instead of
-crashing.
+``admins`` carry SUPER_ADMIN (SUPER_ADMIN is the sole administrator role).
 """
 
 from rest_framework.permissions import BasePermission
@@ -12,15 +10,23 @@ from apps.users.admin_models import Admin
 
 
 def is_admin(actor):
-    if actor is None or not getattr(actor, "is_authenticated", False):
-        return False
-    if isinstance(actor, Admin):
-        return True
-    return getattr(actor, "role", None) in {"ADMIN", "SUPER_ADMIN"}
+    """SUPER_ADMIN-only administrator check. SUPER_ADMIN is the SOLE privileged
+    administrator role; a separate ADMIN role no longer exists. `Admin`
+    instances are admins, but must still carry `role=="SUPER_ADMIN"`.
+    Normal USER/PARTICIPANT/VOLUNTEER are never admins. (Backward-compatible
+    name; `is_super_admin` is identical.)"""
+    return is_super_admin(actor)
 
 
 def is_super_admin(actor):
-    return is_admin(actor) and getattr(actor, "role", None) == "SUPER_ADMIN"
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        return False
+    if getattr(actor, "role", None) != "SUPER_ADMIN":
+        return False
+    # reject inactive administrators; canonical admins carry `is_active`.
+    if getattr(actor, "is_active", True) is False:
+        return False
+    return True
 
 
 def is_volunteer(actor):
@@ -52,10 +58,11 @@ def is_team_member(actor, team):
 
 
 class IsAdmin(BasePermission):
-    message = "Administrator access is required."
+    """Backward-compatible name; SUPER_ADMIN-only (same as `IsSuperAdmin`)."""
+    message = "Super administrator access is required."
 
     def has_permission(self, request, view):
-        return is_admin(request.user)
+        return is_super_admin(request.user)
 
 
 class IsSuperAdmin(BasePermission):

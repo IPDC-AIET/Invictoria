@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Panel, StatusPill } from "@/components/dashboard/ui";
 import type { IconComponent, StatusTone } from "@/components/dashboard/types";
+import { useDocumentScrollLock } from "./components/useDocumentScrollLock";
 import {
   AdminApiError,
   assignTeamVolunteer,
@@ -129,6 +130,7 @@ export default function RoleManagementPage() {
     nextVolunteerId: string | null;
     nextVolunteerName: string;
   } | null>(null);
+  useDocumentScrollLock(Boolean(roleDialog || assignModalVolunteer || reassignConfirm));
 
   const refreshAll = useCallback(() => {
     setMetaLoading(true);
@@ -453,16 +455,16 @@ export default function RoleManagementPage() {
           <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#ff4500]" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="m-0 text-sm font-semibold tracking-tight text-[#161716]">
-              Authenticated ADMIN session required
+              Authenticated SUPER_ADMIN session required
             </p>
             <p className="mt-1 mb-0 text-xs leading-relaxed text-[#817f79]">
-              Managing user roles and volunteer team assignments requires an active Administrator JWT session.
+              Managing user roles and volunteer team assignments requires an active SUPER_ADMIN JWT session.
             </p>
             <Link
               to="/signin"
-              className="mt-3 inline-flex h-9 items-center rounded-md bg-[#161716] px-3.5 text-xs font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500]"
+              className="inv-btn inv-btn--primary inv-btn--md mt-3"
             >
-              Sign in as Admin
+              Sign in as Super Admin
             </Link>
           </div>
         </div>
@@ -527,10 +529,10 @@ export default function RoleManagementPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex h-10 items-center rounded-md px-4 text-sm font-semibold transition-colors ${
+              className={`inv-btn inv-btn--lg ${
                 active
-                  ? "bg-[#161716] text-[#fefcf6]"
-                  : "border border-[#161716]/10 bg-[#fefcf6] text-[#161716] hover:bg-[#eae9e5]"
+                  ? "border-[#161716] bg-[#eae9e5] text-[#161716]"
+                  : "inv-btn--outline"
               }`}
             >
               {tab.label}
@@ -637,7 +639,7 @@ export default function RoleManagementPage() {
                         <button
                           type="button"
                           onClick={() => openAssignModal(vol)}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#161716] px-3.5 text-xs font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500]"
+                          className="inv-btn inv-btn--primary inv-btn--md"
                         >
                           <UsersRound className="h-3.5 w-3.5" />
                           Assign / Manage Teams
@@ -988,7 +990,8 @@ export default function RoleManagementPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -1011,7 +1014,7 @@ export default function RoleManagementPage() {
                 type="button"
                 disabled={busyId !== null}
                 onClick={() => setRoleDialog(null)}
-                className="inline-flex h-10 items-center rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
+                className="inv-btn inv-btn--outline inv-btn--lg"
               >
                 Cancel
               </button>
@@ -1019,7 +1022,11 @@ export default function RoleManagementPage() {
                 type="button"
                 disabled={busyId !== null}
                 onClick={handleConfirmRoleChange}
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
+                className={`inv-btn inv-btn--lg ${
+                  roleDialog.nextRole === "VOLUNTEER"
+                    ? "inv-btn--primary"
+                    : "inv-btn--destructive-solid"
+                }`}
               >
                 {busyId === roleDialog.user.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1042,7 +1049,8 @@ export default function RoleManagementPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="m-0 text-lg font-bold tracking-tight text-[#161716]">
@@ -1060,7 +1068,7 @@ export default function RoleManagementPage() {
                 type="button"
                 disabled={busyId !== null}
                 onClick={() => setReassignConfirm(null)}
-                className="inline-flex h-10 items-center rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
+                className="inv-btn inv-btn--outline inv-btn--lg"
               >
                 Cancel
               </button>
@@ -1073,7 +1081,11 @@ export default function RoleManagementPage() {
                     reassignConfirm.nextVolunteerId,
                   )
                 }
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
+                className={`inv-btn inv-btn--lg ${
+                  reassignConfirm.nextVolunteerId
+                    ? "inv-btn--primary"
+                    : "inv-btn--destructive-solid"
+                }`}
               >
                 {busyId === reassignConfirm.team.id ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1133,7 +1145,10 @@ export default function RoleManagementPage() {
               </label>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-3">
+            <div
+              data-lenis-prevent=""
+              className="flex-1 overflow-y-auto overscroll-contain px-5 py-3"
+            >
               {modalFilteredTeams.length === 0 ? (
                 <p className="py-8 text-center text-xs text-[#817f79]">
                   No teams found.
@@ -1210,7 +1225,7 @@ export default function RoleManagementPage() {
                   type="button"
                   disabled={savingModal}
                   onClick={() => setAssignModalVolunteer(null)}
-                  className="inline-flex h-10 items-center rounded-md border border-[#161716]/10 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
+                  className="inv-btn inv-btn--outline inv-btn--lg"
                 >
                   Cancel
                 </button>
@@ -1218,7 +1233,7 @@ export default function RoleManagementPage() {
                   type="button"
                   disabled={savingModal}
                   onClick={handleSaveVolunteerTeams}
-                  className="inline-flex h-10 items-center gap-2 rounded-md bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
+                  className="inv-btn inv-btn--primary inv-btn--lg"
                 >
                   {savingModal ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

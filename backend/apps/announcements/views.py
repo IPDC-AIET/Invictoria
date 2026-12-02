@@ -4,11 +4,12 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, serializers
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.exceptions import Conflict
 from apps.common.permissions import IsAdmin, IsAdminOrVolunteer, is_admin, is_volunteer
 from apps.common.services import record_audit
 from apps.users.admin_models import Admin
@@ -48,7 +49,7 @@ def _published_feed(user):
 
 
 def _set_author(serializer, actor):
-    if isinstance(actor, Admin) or getattr(actor, "role", None) in {"ADMIN", "SUPER_ADMIN"}:
+    if isinstance(actor, Admin) or getattr(actor, "role", None) == "SUPER_ADMIN":
         serializer.save(author_admin=actor, created_by=actor, author_user=None)
     else:
         serializer.save(author_user=actor, author_admin=None, created_by=None)
@@ -98,7 +99,29 @@ class AnnouncementAdminListCreateView(generics.ListCreateAPIView):
         return super().post(request, *args, **kwargs)
 
     def get_queryset(self):
-        return Announcement.objects.all().order_by("-created_at")
+        queryset = Announcement.objects.select_related("event").all().order_by("-created_at")
+
+        status_filter = (self.request.query_params.get("status") or "").strip().upper()
+        if status_filter:
+            if status_filter not in set(Announcement.Status.values):
+                raise ValidationError({"status": "Invalid status filter."})
+            queryset = queryset.filter(status=status_filter)
+
+        audience_filter = (self.request.query_params.get("audience") or "").strip().upper()
+        if audience_filter:
+            if audience_filter not in set(Announcement.Audience.values):
+                raise ValidationError({"audience": "Invalid audience filter."})
+            queryset = queryset.filter(audience=audience_filter)
+
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(body__icontains=search)
+                | Q(event__title__icontains=search)
+            )
+
+        return queryset
 
     def perform_create(self, serializer):
         _set_author(serializer, self.request.user)
@@ -136,12 +159,11 @@ class VolunteerAnnouncementCreateView(generics.CreateAPIView):
         )
 
 
-class AnnouncementUpdateView(generics.UpdateAPIView):
-    """Admin-only PATCH endpoint. PUT and DELETE are intentionally absent."""
+class AnnouncementUpdateView(APIView):
+    """Admin-only PATCH and safe draft DELETE endpoint."""
 
-    serializer_class = AnnouncementSerializer
     permission_classes = [IsAuthenticated, IsAdmin]
-    http_method_names = ["patch", "options"]
+    serializer_class = AnnouncementSerializer
 
     @extend_schema(
         summary="Partially update an announcement (ADMIN only)",
@@ -149,16 +171,33 @@ class AnnouncementUpdateView(generics.UpdateAPIView):
         request=AnnouncementSerializer,
         responses={200: AnnouncementSerializer},
     )
-    def patch(self, request, *args, **kwargs):
-        return super().patch(request, *args, **kwargs)
-
-    def get_queryset(self):
-        return Announcement.objects.all()
-
-    def perform_update(self, serializer):
+    def patch(self, request, pk):
+        announcement = get_object_or_404(Announcement, pk=pk)
+        serializer = AnnouncementSerializer(announcement, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
         serializer.save()
         record_audit(
-            self.request.user,
+            request.user,
             "ANNOUNCEMENT_UPDATED",
-            changes={"announcement_id": str(serializer.instance.pk)},
+            changes={"announcement_id": str(announcement.pk)},
         )
+        return Response(AnnouncementSerializer(announcement).data)
+
+    @extend_schema(
+        summary="Safely delete a draft announcement (ADMIN only)",
+        tags=["Announcements"],
+        responses={204: OpenApiResponse(description="Draft announcement deleted")},
+    )
+    def delete(self, request, pk):
+        announcement = get_object_or_404(Announcement, pk=pk)
+        if announcement.status != Announcement.Status.DRAFT:
+            raise Conflict(
+                "Published announcements cannot be deleted. Unpublish to DRAFT first."
+            )
+        record_audit(
+            request.user,
+            "ANNOUNCEMENT_DELETED",
+            changes={"announcement_id": str(announcement.pk), "title": announcement.title},
+        )
+        announcement.delete()
+        return Response(status=204)

@@ -193,3 +193,22 @@ def update_score(score, validated_data, actor):
         related_id=score.pk,
     )
     return score
+
+
+@transaction.atomic
+def delete_score(score, actor):
+    if score.round.event and score.round.event.is_completed:
+        raise Conflict("Scores on a completed event cannot be deleted.")
+    ensure_scoring_open(score.round)
+    record_audit(
+        actor,
+        "SCORE_DELETED",
+        target_team=score.team,
+        changes={
+            "score_id": str(score.pk),
+            "round_id": str(score.round_id),
+            "criterion": score.criterion.criterion_key if score.criterion else None,
+            "points": str(score.points),
+        },
+    )
+    score.delete()

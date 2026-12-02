@@ -15,7 +15,7 @@
 |---|---|
 | Canonical track | Keep the canonical owner schema files as the base and add ordered migrations. Mark `schema/001-core.sql` and `migrations/005-team-module.sql` as legacy references. |
 | IDs | UUID everywhere. |
-| Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` in `users`; `ADMIN`, `SUPER_ADMIN` in `admins`. |
+| Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` in `users`; `SUPER_ADMIN` in `admins`. |
 | Events | Multiple events with server-controlled `start_time`, `end_time`, and `is_completed`. |
 | Teams | Strict 2 members using `leader_id` and nullable `member_2_id`. |
 | Team name | Unique per event, trimmed and case-insensitive. |

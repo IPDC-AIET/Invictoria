@@ -85,6 +85,9 @@ async function extractMessage(res: Response, fallback: string): Promise<string> 
   } catch {
     /* ignore */
   }
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    return `Backend API unavailable (${res.status}). Ensure the Django server is running on port 8000.`;
+  }
   return fallback;
 }
 
@@ -137,6 +140,10 @@ export interface AdminDashboardStats {
   draft_rounds?: number;
   open_scoring_rounds: number;
   total_scores_recorded: number;
+  total_topics?: number;
+  published_topics?: number;
+  total_matches?: number;
+  total_certificates?: number;
   pending_join_requests: number;
   pending_incomplete_activities?: number;
   payments_to_review: number;
@@ -252,16 +259,6 @@ export interface AdminUserDetail extends AdminUserExtended {
   recent_activity: AdminActivityLogItem[];
 }
 
-export interface AdminAccountItem {
-  id: string;
-  email: string;
-  full_name: string;
-  role: "ADMIN" | "SUPER_ADMIN";
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface AdminTeamExtended extends AdminTeamItem {
   identifier?: string;
   event_is_completed?: boolean;
@@ -315,6 +312,7 @@ export interface AdminRoundItem {
   sequence: number;
   description: string | null;
   topic_id?: string | null;
+  topic_title?: string | null;
   starts_at: string | null;
   ends_at: string | null;
   status: "DRAFT" | "PUBLISHED";
@@ -401,12 +399,151 @@ export interface AdminScoresResponse {
   teams: AdminTeamExtended[];
   events: Array<{ id: string; title: string; is_completed: boolean }>;
   rounds: AdminRoundItem[];
+  matches?: Array<{
+    id: string;
+    round_id: string;
+    team_a_id: string | null;
+    team_a_name: string | null;
+    team_b_id: string | null;
+    team_b_name: string | null;
+    status: MatchStatus;
+    scheduled_at: string | null;
+  }>;
   history: Array<
     AdminActivityLogItem & {
       team_id?: string | null;
       changes?: Record<string, unknown>;
     }
   >;
+}
+
+export interface AdminTopicItem {
+  id: string;
+  event_id: string | null;
+  event_title: string | null;
+  title: string;
+  description: string | null;
+  status: "DRAFT" | "PUBLISHED";
+  created_by_id: string | null;
+  created_by_name: string | null;
+  published_at: string | null;
+  rounds_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type MatchStatus = "SCHEDULED" | "LIVE" | "COMPLETED" | "CANCELLED";
+
+export interface MatchTeamSummary {
+  id: string;
+  name: string;
+  institution: string;
+  approval_status: string;
+}
+
+export interface AdminMatchItem {
+  id: string;
+  round_id: string;
+  round_name: string;
+  round_sequence: number;
+  event_id: string;
+  event_title: string;
+  team_a: MatchTeamSummary | null;
+  team_b: MatchTeamSummary | null;
+  winner_team: MatchTeamSummary | null;
+  scheduled_at: string | null;
+  status: MatchStatus;
+  scores_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminJoinRequestItem {
+  id: string;
+  team_id: string;
+  event_id: string;
+  event_title: string | null;
+  team_name: string;
+  team_institution: string;
+  team_size: number;
+  team_approval_status: "PENDING" | "APPROVED" | "REJECTED";
+  leader_name: string;
+  leader_email: string;
+  requester: {
+    id: string;
+    email: string;
+    full_name: string;
+    usn: string;
+    department: string;
+  };
+  status: "PENDING" | "ACCEPTED" | "REJECTED";
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  accepted_at: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface AdminCertificateItem {
+  id: string;
+  verification_code: string;
+  achievement_label: string;
+  issued_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  user: {
+    id: string;
+    full_name: string;
+    email: string;
+    usn: string;
+    department: string;
+  } | null;
+  team: {
+    id: string;
+    name: string;
+    institution: string;
+    approval_status: string;
+  } | null;
+  event: {
+    id: string;
+    title: string;
+    is_completed: boolean;
+  } | null;
+}
+
+export interface CertificateVerificationResult {
+  valid: boolean;
+  verification_code: string;
+  achievement_label?: string;
+  issued_at?: string | null;
+  holder_name?: string | null;
+  holder_usn?: string | null;
+  team_name?: string | null;
+  institution?: string | null;
+  event_id?: string;
+  event_title?: string | null;
+}
+
+export interface AdminNotificationItem {
+  id: string;
+  user_id: string | null;
+  event_id: string | null;
+  event_title: string | null;
+  type: string;
+  title: string;
+  body: string;
+  related_id: string | null;
+  is_read: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+  recipient?: {
+    id: string;
+    full_name: string;
+    email: string;
+    usn: string;
+    role: string;
+  } | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -527,43 +664,6 @@ export async function deleteAdminUser(userId: string): Promise<void> {
   });
 }
 
-export async function fetchAdminAccounts(
-  signal?: AbortSignal,
-): Promise<{ results: AdminAccountItem[] }> {
-  return requestJson<{ results: AdminAccountItem[] }>("/api/v1/admin/admins", {
-    signal,
-  });
-}
-
-export async function createAdminAccount(payload: {
-  email: string;
-  password: string;
-  full_name: string;
-  role: "ADMIN" | "SUPER_ADMIN";
-  is_active?: boolean;
-}): Promise<AdminAccountItem> {
-  return requestJson<AdminAccountItem>("/api/v1/admin/admins", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function updateAdminAccount(
-  adminId: string,
-  payload: Partial<{
-    full_name: string;
-    role: "ADMIN" | "SUPER_ADMIN";
-    is_active: boolean;
-  }>,
-): Promise<AdminAccountItem> {
-  return requestJson<AdminAccountItem>(`/api/v1/admin/admins/${adminId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
-
 /* -------------------------------------------------------------------------- */
 /* Teams & Join Requests                                                      */
 /* -------------------------------------------------------------------------- */
@@ -654,6 +754,29 @@ export async function deleteAdminTeam(teamId: string): Promise<void> {
   return requestJson<void>(`/api/v1/admin/teams/${teamId}`, {
     method: "DELETE",
   });
+}
+
+export async function fetchAdminJoinRequests(
+  params: {
+    status?: "ALL" | "PENDING" | "ACCEPTED" | "REJECTED";
+    eventId?: string;
+    teamId?: string;
+    search?: string;
+    page?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<AdminJoinRequestItem>> {
+  const qs = new URLSearchParams();
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  if (params.eventId) qs.set("event_id", params.eventId);
+  if (params.teamId) qs.set("team_id", params.teamId);
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.page && params.page > 1) qs.set("page", String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<PaginatedResponse<AdminJoinRequestItem>>(
+    `/api/v1/admin/team-join-requests${suffix}`,
+    { signal },
+  );
 }
 
 export async function reviewTeamJoinRequest(
@@ -832,6 +955,7 @@ export async function updateAdminEvent(
 
 export async function createAdminRound(payload: {
   event_id: string;
+  topic_id?: string | null;
   name: string;
   sequence: number;
   description?: string;
@@ -850,6 +974,7 @@ export async function createAdminRound(payload: {
 export async function updateAdminRound(
   roundId: string,
   payload: Partial<{
+    topic_id: string | null;
     name: string;
     sequence: number;
     description: string;
@@ -863,6 +988,144 @@ export async function updateAdminRound(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAdminEvent(eventId: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/events/${eventId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function deleteAdminRound(roundId: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/rounds/${roundId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function deleteRoundCriterion(criterionId: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/criteria/${criterionId}`, {
+    method: "DELETE",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Topics                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export async function fetchAdminTopics(
+  params: { eventId?: string; status?: "ALL" | "DRAFT" | "PUBLISHED"; search?: string } = {},
+  signal?: AbortSignal,
+): Promise<{ results: AdminTopicItem[] }> {
+  const qs = new URLSearchParams();
+  if (params.eventId) qs.set("event_id", params.eventId);
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<{ results: AdminTopicItem[] }>(
+    `/api/v1/admin/topics${suffix}`,
+    { signal },
+  );
+}
+
+export async function createAdminTopic(payload: {
+  event_id?: string | null;
+  title: string;
+  description?: string;
+  status?: "DRAFT" | "PUBLISHED";
+}): Promise<AdminTopicItem> {
+  return requestJson<AdminTopicItem>("/api/v1/admin/topics", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminTopic(
+  topicId: string,
+  payload: Partial<{
+    event_id: string | null;
+    title: string;
+    description: string;
+    status: "DRAFT" | "PUBLISHED";
+  }>,
+): Promise<AdminTopicItem> {
+  return requestJson<AdminTopicItem>(`/api/v1/admin/topics/${topicId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAdminTopic(topicId: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/topics/${topicId}`, {
+    method: "DELETE",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Matches                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export async function fetchAdminMatches(
+  params: {
+    eventId?: string;
+    roundId?: string;
+    status?: "ALL" | MatchStatus;
+    search?: string;
+    page?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<AdminMatchItem>> {
+  const qs = new URLSearchParams();
+  if (params.eventId) qs.set("event_id", params.eventId);
+  if (params.roundId) qs.set("round_id", params.roundId);
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.page && params.page > 1) qs.set("page", String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<PaginatedResponse<AdminMatchItem>>(
+    `/api/v1/admin/matches${suffix}`,
+    { signal },
+  );
+}
+
+export async function createAdminMatch(payload: {
+  round_id: string;
+  team_a_id?: string | null;
+  team_b_id?: string | null;
+  scheduled_at?: string | null;
+  status?: MatchStatus;
+  winner_team_id?: string | null;
+}): Promise<AdminMatchItem> {
+  return requestJson<AdminMatchItem>("/api/v1/admin/matches", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminMatch(
+  matchId: string,
+  payload: Partial<{
+    round_id: string;
+    team_a_id: string | null;
+    team_b_id: string | null;
+    scheduled_at: string | null;
+    status: MatchStatus;
+    winner_team_id: string | null;
+  }>,
+): Promise<AdminMatchItem> {
+  return requestJson<AdminMatchItem>(`/api/v1/admin/matches/${matchId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAdminMatch(matchId: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/matches/${matchId}`, {
+    method: "DELETE",
   });
 }
 
@@ -935,6 +1198,7 @@ export async function createAdminScore(payload: {
   team_id: string;
   round_id: string;
   criterion_id: string;
+  match_id?: string | null;
   points: number;
   feedback?: string;
 }): Promise<AdminScoreItem> {
@@ -947,11 +1211,202 @@ export async function createAdminScore(payload: {
 
 export async function updateAdminScore(
   scoreId: string,
-  payload: { points?: number; feedback?: string },
+  payload: { points?: number; feedback?: string; match_id?: string | null },
 ): Promise<AdminScoreItem> {
   return requestJson<AdminScoreItem>(`/api/v1/admin/scores/${scoreId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+}
+
+export async function deleteAdminScore(scoreId: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/scores/${scoreId}`, {
+    method: "DELETE",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Leaderboard                                                                */
+/* -------------------------------------------------------------------------- */
+
+export interface AdminLeaderboardRow {
+  rank: number;
+  team_id: string;
+  team_name: string;
+  status: string;
+  round_id: string;
+  event_id: string;
+}
+
+export async function fetchAdminLeaderboard(
+  params: { eventId?: string; roundId?: string } = {},
+  signal?: AbortSignal,
+): Promise<AdminLeaderboardRow[]> {
+  const qs = new URLSearchParams();
+  if (params.eventId) qs.set("event_id", params.eventId);
+  if (params.roundId) qs.set("round_id", params.roundId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<AdminLeaderboardRow[]>(`/api/v1/leaderboard${suffix}`, {
+    signal,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Announcements                                                              */
+/* -------------------------------------------------------------------------- */
+
+export type AnnouncementStatus = "DRAFT" | "PUBLISHED";
+export type AnnouncementAudience = "ALL" | "EVENT";
+
+export interface AdminAnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  status: AnnouncementStatus;
+  published_at: string | null;
+  event_id: string | null;
+  audience: AnnouncementAudience;
+  author_user: string | null;
+  author_admin: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminAnnouncementListParams {
+  page?: number;
+  status?: string;
+  audience?: string;
+  search?: string;
+}
+
+export async function fetchAdminAnnouncements(
+  params: number | AdminAnnouncementListParams = 1,
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<AdminAnnouncementItem>> {
+  const normalized: AdminAnnouncementListParams =
+    typeof params === "number" ? { page: params } : params;
+  const qs = new URLSearchParams();
+  if (normalized.status && normalized.status !== "ALL") {
+    qs.set("status", normalized.status);
+  }
+  if (normalized.audience && normalized.audience !== "ANY") {
+    qs.set("audience", normalized.audience);
+  }
+  if (normalized.search?.trim()) {
+    qs.set("search", normalized.search.trim());
+  }
+  if (normalized.page && normalized.page > 1) {
+    qs.set("page", String(normalized.page));
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<PaginatedResponse<AdminAnnouncementItem>>(
+    `/api/v1/admin/announcements${suffix}`,
+    { signal },
+  );
+}
+
+export async function createAdminAnnouncement(payload: {
+  title: string;
+  body: string;
+  status?: AnnouncementStatus;
+  audience?: AnnouncementAudience;
+  event_id?: string | null;
+}): Promise<AdminAnnouncementItem> {
+  return requestJson<AdminAnnouncementItem>("/api/v1/admin/announcements", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminAnnouncement(
+  id: string,
+  payload: Partial<{
+    title: string;
+    body: string;
+    status: AnnouncementStatus;
+    audience: AnnouncementAudience;
+    event_id: string | null;
+  }>,
+): Promise<AdminAnnouncementItem> {
+  return requestJson<AdminAnnouncementItem>(`/api/v1/admin/announcements/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteAdminAnnouncement(id: string): Promise<void> {
+  return requestJson<void>(`/api/v1/admin/announcements/${id}`, {
+    method: "DELETE",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Certificates & Notifications                                               */
+/* -------------------------------------------------------------------------- */
+
+export async function fetchAdminCertificates(
+  params: { eventId?: string; teamId?: string; search?: string; page?: number } = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<AdminCertificateItem>> {
+  const qs = new URLSearchParams();
+  if (params.eventId) qs.set("event_id", params.eventId);
+  if (params.teamId) qs.set("team_id", params.teamId);
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.page && params.page > 1) qs.set("page", String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<PaginatedResponse<AdminCertificateItem>>(
+    `/api/v1/admin/certificates${suffix}`,
+    { signal },
+  );
+}
+
+export async function issueAdminCertificates(payload: {
+  event_id?: string;
+  team_id?: string;
+}): Promise<{ issued_count: number; certificates: AdminCertificateItem[] }> {
+  return requestJson<{ issued_count: number; certificates: AdminCertificateItem[] }>(
+    "/api/v1/admin/certificates/issue",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function verifyAdminCertificate(
+  code: string,
+  signal?: AbortSignal,
+): Promise<CertificateVerificationResult> {
+  return requestJson<CertificateVerificationResult>(
+    `/api/v1/admin/certificates/verify?code=${encodeURIComponent(code.trim())}`,
+    { signal },
+  );
+}
+
+export async function fetchAdminNotifications(
+  params: {
+    type?: string;
+    isRead?: "ALL" | "true" | "false";
+    eventId?: string;
+    search?: string;
+    page?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<AdminNotificationItem>> {
+  const qs = new URLSearchParams();
+  if (params.type && params.type !== "ALL") qs.set("type", params.type);
+  if (params.isRead && params.isRead !== "ALL") qs.set("is_read", params.isRead);
+  if (params.eventId) qs.set("event_id", params.eventId);
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.page && params.page > 1) qs.set("page", String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<PaginatedResponse<AdminNotificationItem>>(
+    `/api/v1/admin/notifications${suffix}`,
+    { signal },
+  );
 }

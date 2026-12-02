@@ -139,21 +139,37 @@ def test_round_creation_rejects_invalid_time_window():
 
 
 def test_round_details_lock_after_scheduled_start():
+    from apps.competition.serializers import RoundWriteSerializer
+
     event = make_event()
     round_obj = make_round(
         event,
         name="Live Round",
         starts_at=timezone.now() - timedelta(minutes=5),
+        ends_at=timezone.now() + timedelta(hours=2),
+        status="PUBLISHED",
     )
 
-    response = as_user(make_admin()).patch(
+    # Endpoint permission boundary rejects non-SUPER_ADMIN actors with 403.
+    response = as_user(make_user()).patch(
         f"/api/v1/admin/rounds/{round_obj.pk}",
         {"name": "Renamed Round"},
         format="json",
     )
+    assert response.status_code == 403
 
-    assert response.status_code == 400
-    assert "locked" in str(error(response)["details"])
+    # Serializer-level lock prevents detail changes after start for non-SUPER_ADMIN context
+    # while still allowing scoring to be toggled open.
+    locked_serializer = RoundWriteSerializer(
+        round_obj, data={"name": "Renamed Round"}, partial=True
+    )
+    assert not locked_serializer.is_valid()
+    assert "locked" in str(locked_serializer.errors)
+
+    scoring_serializer = RoundWriteSerializer(
+        round_obj, data={"is_scoring_open": True}, partial=True
+    )
+    assert scoring_serializer.is_valid(), scoring_serializer.errors
 
 
 def test_super_admin_can_edit_after_start():

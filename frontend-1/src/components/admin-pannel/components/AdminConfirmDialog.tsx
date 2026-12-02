@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { AlertCircle, AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Trash2 } from "lucide-react";
+import { AdminButton } from "./AdminButton";
+import { useDocumentScrollLock } from "./useDocumentScrollLock";
 
 export default function AdminConfirmDialog({
   title,
@@ -18,6 +20,7 @@ export default function AdminConfirmDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useDocumentScrollLock(true);
 
   const handleConfirm = async () => {
     setBusy(true);
@@ -39,7 +42,8 @@ export default function AdminConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -69,27 +73,18 @@ export default function AdminConfirmDialog({
         ) : null}
 
         <div className="mt-5 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
-          >
+          <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy}
+          </AdminButton>
+          <AdminButton
+            variant={tone === "danger" ? "destructive-solid" : "primary"}
+            size="lg"
+            loading={busy}
+            accentDot={tone !== "danger"}
             onClick={handleConfirm}
-            className={`inline-flex h-10 items-center gap-2 rounded px-4 text-sm font-semibold text-white transition-colors disabled:opacity-40 ${
-              tone === "danger"
-                ? "bg-[#ba1a1a] hover:opacity-90"
-                : "bg-[#161716] hover:bg-[#ff4500]"
-            }`}
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {confirmLabel}
-          </button>
+          </AdminButton>
         </div>
       </div>
     </div>

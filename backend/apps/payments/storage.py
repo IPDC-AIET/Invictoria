@@ -31,6 +31,13 @@ def store_proof(uploaded_file, user_id):
     return f"{PROOF_FOLDER}/{name}"
 
 
+def store_qr_image(uploaded_file, config_id):
+    extension = Path(uploaded_file.name).suffix.lower() or ".png"
+    filename = f"qr-{config_id}-{uuid.uuid4().hex[:8]}{extension}"
+    name = qr_storage().save(filename, uploaded_file)
+    return f"{QR_FOLDER}/{name}"
+
+
 def _safe_relative_path(relative_path, expected_folder):
     if not relative_path:
         raise Http404("File not found.")

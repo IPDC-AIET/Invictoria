@@ -1,6 +1,5 @@
-import { Menu } from "lucide-react";
-import { useLocation } from "react-router-dom";
-import { getAuthSession } from "@/utils/auth";
+import { Menu, X } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import {
   ADMIN_PANEL_EYEBROW,
   ADMIN_PANEL_LABEL,
@@ -8,38 +7,67 @@ import {
 } from "./adminPannel.constants";
 
 export default function AdminPanelHeader({
-  onOpenMobileNav,
+  basePath = "/admin",
+  mobileNavOpen = false,
+  onToggleMobileNav,
 }: {
-  onOpenMobileNav: () => void;
+  basePath?: string;
+  mobileNavOpen?: boolean;
+  onToggleMobileNav: () => void;
 }) {
   const { pathname } = useLocation();
-  const session = getAuthSession();
   const sectionLabel = resolveAdminSectionLabel(pathname);
-  const roleLabel =
-    (session?.user?.role ?? "").toUpperCase() === "SUPER_ADMIN"
-      ? "SUPER ADMIN"
-      : ADMIN_PANEL_LABEL;
+  const cleanBase = basePath.replace(/\/$/, "");
 
   return (
-    <header className="sticky top-0 z-30 flex h-20 items-center gap-3 border-b border-[#161716]/5 bg-[#fefcf6]/90 px-5 backdrop-blur-md sm:gap-4 sm:px-8">
-      <button
-        type="button"
-        aria-label="Open navigation"
-        onClick={onOpenMobileNav}
-        className="rounded-md border border-[#161716]/10 p-2 text-[#161716] transition-colors hover:bg-[#eae9e5] lg:hidden"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
+    <header className="admin-topbar sticky top-0 z-30 border-b border-[#161716]/10 bg-[#fefcf6]/95 backdrop-blur-md">
+      <div className="admin-topbar-inner">
+        <div className="admin-topbar-mobile">
+          <button
+            type="button"
+            aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileNavOpen}
+            aria-controls="admin-mobile-drawer"
+            onClick={onToggleMobileNav}
+            className="inv-btn inv-btn--outline inv-btn--icon"
+          >
+            {mobileNavOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
 
-      <div className="min-w-0 flex-1">
-        <p className="m-0 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
-          {roleLabel}
-          <span className="px-1">/</span>
-          {sectionLabel}
-        </p>
-        <p className="m-0 truncate text-sm font-semibold tracking-tight text-[#161716]">
-          {ADMIN_PANEL_EYEBROW}
-        </p>
+          <Link
+            to={cleanBase}
+            aria-label="Invictoria Super Admin — Overview"
+            className="flex shrink-0 items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4500]"
+          >
+            <img
+              src="/logo.png"
+              alt="Invictoria"
+              width={1024}
+              height={334}
+              className="admin-brand-logo admin-brand-logo--header"
+            />
+          </Link>
+
+          <span
+            className="hidden h-6 w-px shrink-0 bg-[#161716]/10 sm:block"
+            aria-hidden="true"
+          />
+        </div>
+
+        <div className="admin-topbar-title-group">
+          <nav aria-label="Breadcrumb" className="admin-topbar-crumb truncate">
+            <span>{ADMIN_PANEL_LABEL}</span>
+            <span className="px-1.5 text-[#161716]/30" aria-hidden="true">
+              /
+            </span>
+            <span className="text-[#161716]">{sectionLabel}</span>
+          </nav>
+          <p className="admin-topbar-title truncate">{ADMIN_PANEL_EYEBROW}</p>
+        </div>
       </div>
     </header>
   );

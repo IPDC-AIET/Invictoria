@@ -258,6 +258,35 @@ class JoinRequestSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminJoinRequestSerializer(JoinRequestSerializer):
+    event_title = serializers.SerializerMethodField()
+    team_size = serializers.IntegerField(source="team.team_size", read_only=True)
+    team_approval_status = serializers.CharField(source="team.approval_status", read_only=True)
+    leader_email = serializers.CharField(source="team.leader.email", read_only=True)
+    reviewed_by_name = serializers.SerializerMethodField()
+
+    class Meta(JoinRequestSerializer.Meta):
+        fields = JoinRequestSerializer.Meta.fields + (
+            "event_title",
+            "team_size",
+            "team_approval_status",
+            "leader_email",
+            "reviewed_by_name",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_event_title(self, obj):
+        if obj.event_id and obj.event:
+            return obj.event.title
+        return obj.team.event.title if obj.team_id and obj.team and obj.team.event else None
+
+    def get_reviewed_by_name(self, obj):
+        if obj.reviewed_by_user_id and obj.reviewed_by_user:
+            return obj.reviewed_by_user.full_name
+        return None
+
+
 class AdminTeamCreateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     event_id = serializers.UUIDField()
     name = StrictStringField(max_length=150, trim_whitespace=True)

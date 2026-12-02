@@ -50,7 +50,7 @@ def test_register_rejects_role_escalation():
     client = APIClient()
     response = client.post(
         "/api/v1/auth/register",
-        register_payload(role="ADMIN"),
+        register_payload(role="SUPER_ADMIN"),
         format="json",
     )
 
@@ -131,7 +131,7 @@ def test_admin_login_and_refresh_resolve_from_admins_table():
     assert login.status_code == 200
     tokens = data(login)
     assert tokens["user"]["id"] == str(admin.pk)
-    assert tokens["user"]["role"] == Admin.Role.ADMIN
+    assert tokens["user"]["role"] == Admin.Role.SUPER_ADMIN
 
     me = client.get(
         "/api/v1/auth/me", HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
@@ -243,3 +243,168 @@ def test_user_can_edit_profile_details_only_once():
 
     user.refresh_from_db()
     assert user.department == "CSE"
+
+
+def test_admin_login_rejects_non_super_admin_and_inactive():
+    legacy_admin = Admin(email="legacy@example.com", full_name="Legacy", role="ADMIN", is_active=True)
+    legacy_admin.set_password(PASSWORD)
+    legacy_admin.save()
+
+    inactive_super = Admin.objects.create_admin(
+        email="inactive-sa@example.com", password=PASSWORD, full_name="Inactive SA", is_active=False
+    )
+    assert inactive_super.is_active is False
+
+    client = APIClient()
+    legacy_res = client.post(
+        "/api/v1/admin/auth/login",
+        {"email": "legacy@example.com", "password": PASSWORD},
+        format="json",
+    )
+    assert legacy_res.status_code == 401
+    assert error(legacy_res)["code"] == "UNAUTHORIZED"
+
+    inactive_res = client.post(
+        "/api/v1/admin/auth/login",
+        {"email": "inactive-sa@example.com", "password": PASSWORD},
+        format="json",
+    )
+    assert inactive_res.status_code == 401
+    assert error(inactive_res)["code"] == "UNAUTHORIZED"
+
+
+def test_admin_refresh_and_jwt_auth_reject_non_super_admin_and_inactive():
+    from apps.users.serializers import AdminLoginSerializer
+
+    legacy_admin = Admin(email="legacy2@example.com", full_name="Legacy", role="ADMIN", is_active=True)
+    legacy_admin.set_password(PASSWORD)
+    legacy_admin.save()
+
+    super_admin = Admin.objects.create_admin(
+        email="sa@example.com", password=PASSWORD, full_name="Super Admin", is_active=True
+    )
+
+    client = APIClient()
+
+    # Legacy ADMIN token claim is rejected on refresh, /me, and admin endpoints
+    legacy_refresh = AdminLoginSerializer.get_token(legacy_admin)
+    assert (
+        client.post(
+            "/api/v1/auth/token/refresh",
+            {"refresh": str(legacy_refresh)},
+            format="json",
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/auth/me",
+            HTTP_AUTHORIZATION=f"Bearer {legacy_refresh.access_token}",
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/admin/dashboard/summary",
+            HTTP_AUTHORIZATION=f"Bearer {legacy_refresh.access_token}",
+        ).status_code
+        == 401
+    )
+
+    # Valid SUPER_ADMIN token is rejected once DB row is no longer SUPER_ADMIN
+    super_refresh = AdminLoginSerializer.get_token(super_admin)
+    Admin.objects.filter(pk=super_admin.pk).update(role="ADMIN")
+    assert (
+        client.post(
+            "/api/v1/auth/token/refresh",
+            {"refresh": str(super_refresh)},
+            format="json",
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/auth/me",
+            HTTP_AUTHORIZATION=f"Bearer {super_refresh.access_token}",
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/admin/dashboard/summary",
+            HTTP_AUTHORIZATION=f"Bearer {super_refresh.access_token}",
+        ).status_code
+        == 401
+    )
+
+    # Valid SUPER_ADMIN token is rejected once DB row becomes inactive
+    Admin.objects.filter(pk=super_admin.pk).update(role="SUPER_ADMIN", is_active=False)
+    assert (
+        client.post(
+            "/api/v1/auth/token/refresh",
+            {"refresh": str(super_refresh)},
+            format="json",
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/auth/me",
+            HTTP_AUTHORIZATION=f"Bearer {super_refresh.access_token}",
+        ).status_code
+        == 401
+    )
+
+
+def test_admin_manager_rejects_non_super_admin_role():
+    with pytest.raises(ValueError, match="SUPER_ADMIN"):
+        Admin.objects.create_admin(email="bad1@example.com", password=PASSWORD, role="ADMIN")
+
+    with pytest.raises(ValueError, match="SUPER_ADMIN"):
+        Admin.objects.create_superuser(email="bad2@example.com", password=PASSWORD, role="ADMIN")
+
+
+def test_normal_user_participant_and_volunteer_auth_preserved():
+    from django.core.cache import cache
+
+    client = APIClient()
+    for idx, role in enumerate((User.Role.USER, User.Role.PARTICIPANT, User.Role.VOLUNTEER)):
+        cache.clear()
+        user = User.objects.create_user(
+            email=f"role-{idx}@example.com",
+            password=PASSWORD,
+            full_name=f"Role {role}",
+            usn=f"USN-ROLE-{idx}",
+            department="CSE",
+            contact_number="9876543210",
+            role=role,
+        )
+        login_res = client.post(
+            "/api/v1/auth/login",
+            {"email": user.email, "password": PASSWORD},
+            format="json",
+        )
+        assert login_res.status_code == 200
+        tokens = data(login_res)
+        assert tokens["user"]["role"] == role
+
+        me_res = client.get(
+            "/api/v1/auth/me",
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}",
+        )
+        assert me_res.status_code == 200
+        assert data(me_res)["role"] == role
+
+        refresh_res = client.post(
+            "/api/v1/auth/token/refresh",
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+        assert refresh_res.status_code == 200
+        assert data(refresh_res)["access"]
+
+        admin_res = client.get(
+            "/api/v1/admin/dashboard/summary",
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}",
+        )
+        assert admin_res.status_code == 403

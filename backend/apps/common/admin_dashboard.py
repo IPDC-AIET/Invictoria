@@ -1,4 +1,4 @@
-﻿"""Admin dashboard summary and activity endpoints."""
+"""Admin dashboard summary and activity endpoints."""
 
 from django.db.models import Q, Sum
 from django.utils import timezone
@@ -7,9 +7,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.common.models import AuditLog
+from apps.common.models import AuditLog, Certificate
 from apps.common.permissions import IsAdmin
-from apps.competition.models import Event, Round
+from apps.competition.models import Event, Match, Round, Topic
 from apps.payments.models import MemberPayment
 from apps.scores.models import Score
 from apps.teams.models import Team, TeamJoinRequest
@@ -56,8 +56,9 @@ ACTION_LABELS = {
     "TEAM_UPDATED": ("Team details updated", "warning"),
     "TEAM_APPROVAL_CHANGED": ("Team status updated", "info"),
     "TEAM_DELETED": ("Team deleted", "danger"),
-    "ANNOUNCEMENT_CREATED": ("Announcement published", "info"),
+    "ANNOUNCEMENT_CREATED": ("Announcement created", "info"),
     "ANNOUNCEMENT_UPDATED": ("Announcement updated", "warning"),
+    "ANNOUNCEMENT_DELETED": ("Draft announcement deleted", "danger"),
     "VOLUNTEER_ASSIGNED": ("Volunteer assigned", "info"),
     "VOLUNTEER_UNASSIGNED": ("Volunteer unassigned", "warning"),
     "JOIN_REQUEST_CREATED": ("Join request received", "info"),
@@ -74,12 +75,23 @@ ACTION_LABELS = {
     "PARTICIPANT_REMOVED": ("Participant removed", "warning"),
     "EVENT_CREATED": ("Event created", "success"),
     "EVENT_UPDATED": ("Event updated", "info"),
+    "EVENT_DELETED": ("Draft event deleted", "danger"),
+    "TOPIC_CREATED": ("Topic created", "success"),
+    "TOPIC_UPDATED": ("Topic updated", "info"),
+    "TOPIC_DELETED": ("Topic deleted", "danger"),
     "ROUND_CREATED": ("Round created", "success"),
     "ROUND_UPDATED": ("Round updated", "info"),
+    "ROUND_DELETED": ("Draft round deleted", "danger"),
     "ROUND_CRITERION_CREATED": ("Round criterion added", "success"),
     "ROUND_CRITERION_UPDATED": ("Round criterion updated", "info"),
+    "ROUND_CRITERION_DELETED": ("Round criterion deleted", "danger"),
+    "MATCH_CREATED": ("Match scheduled", "success"),
+    "MATCH_UPDATED": ("Match updated", "info"),
+    "MATCH_DELETED": ("Match deleted", "danger"),
     "SCORE_CREATED": ("Score recorded", "success"),
     "SCORE_UPDATED": ("Score updated", "info"),
+    "SCORE_DELETED": ("Score deleted", "danger"),
+    "CERTIFICATE_ISSUED": ("Certificate issued", "success"),
 }
 
 
@@ -102,7 +114,7 @@ def _actor_info(log: AuditLog):
         admin = Admin.objects.filter(pk=log.actor_admin_id).only("full_name", "email", "role").first()
         if admin:
             return (admin.full_name or admin.email), admin.role
-        return "Admin", "ADMIN"
+        return "Super Admin", "SUPER_ADMIN"
     if log.actor_user_id:
         user = User.objects.filter(pk=log.actor_user_id).only("full_name", "email", "role").first()
         if user:
@@ -134,6 +146,16 @@ def _entity_meta(log: AuditLog):
         return "TEAM", str(log.target_team_id), _target_name(log) or str(log.target_team_id)[:8]
     if log.target_user_id:
         return "USER", str(log.target_user_id), _target_name(log) or str(log.target_user_id)[:8]
+    if log.action.startswith("ANNOUNCEMENT_") or "announcement_id" in changes:
+        return "ANNOUNCEMENT", str(changes.get("announcement_id") or ""), str(changes.get("title") or "Announcement")
+    if log.action == "PAYMENT_CONFIG_UPDATED" or "payment_config_id" in changes:
+        return "PAYMENT_CONFIG", str(changes.get("payment_config_id") or ""), "Payment Configuration"
+    if log.action.startswith("TOPIC_") or "topic_id" in changes:
+        return "TOPIC", str(changes.get("topic_id") or ""), str(changes.get("title") or "Topic")
+    if log.action.startswith("MATCH_") or "match_id" in changes:
+        return "MATCH", str(changes.get("match_id") or ""), "Match"
+    if log.action.startswith("CERTIFICATE_") or "certificate_id" in changes:
+        return "CERTIFICATE", str(changes.get("certificate_id") or ""), "Certificate"
     if "score_id" in changes:
         return "SCORE", str(changes["score_id"]), str(changes.get("criterion") or "Score")
     if "event_id" in changes:
@@ -141,7 +163,7 @@ def _entity_meta(log: AuditLog):
     if "round_id" in changes:
         return "ROUND", str(changes["round_id"]), "Round"
     if "admin_id" in changes:
-        return "ADMIN", str(changes["admin_id"]), str(changes.get("email") or "Admin")
+        return "SUPER_ADMIN", str(changes["admin_id"]), str(changes.get("email") or "Super Admin")
     return "SYSTEM", "", _target_name(log) or "Platform"
 
 
@@ -213,6 +235,10 @@ class AdminDashboardSummaryView(APIView):
         open_scoring_rounds = sum(1 for r in rounds if r.is_scoring_open)
 
         total_scores_recorded = Score.objects.count()
+        total_topics = Topic.objects.count()
+        published_topics = Topic.objects.filter(status=Topic.Status.PUBLISHED).count()
+        total_matches = Match.objects.count()
+        total_certificates = Certificate.objects.count()
         pending_join_requests = TeamJoinRequest.objects.filter(
             status=TeamJoinRequest.Status.PENDING
         ).count()
@@ -363,6 +389,10 @@ class AdminDashboardSummaryView(APIView):
                     "draft_rounds": total_rounds - published_rounds,
                     "open_scoring_rounds": open_scoring_rounds,
                     "total_scores_recorded": total_scores_recorded,
+                    "total_topics": total_topics,
+                    "published_topics": published_topics,
+                    "total_matches": total_matches,
+                    "total_certificates": total_certificates,
                     "pending_join_requests": pending_join_requests,
                     "pending_incomplete_activities": (
                         teams_pending
@@ -419,7 +449,19 @@ class AdminActivityView(APIView):
                 Q(action__startswith="EVENT_") | Q(action__startswith="ROUND_")
             )
         elif entity_filter == "PAYMENT":
-            queryset = queryset.filter(action__startswith="PAYMENT_")
+            queryset = queryset.filter(action__startswith="PAYMENT_").exclude(
+                action="PAYMENT_CONFIG_UPDATED"
+            )
+        elif entity_filter == "PAYMENT_CONFIG":
+            queryset = queryset.filter(action="PAYMENT_CONFIG_UPDATED")
+        elif entity_filter == "ANNOUNCEMENT":
+            queryset = queryset.filter(action__startswith="ANNOUNCEMENT_")
+        elif entity_filter == "TOPIC":
+            queryset = queryset.filter(action__startswith="TOPIC_")
+        elif entity_filter == "MATCH":
+            queryset = queryset.filter(action__startswith="MATCH_")
+        elif entity_filter == "CERTIFICATE":
+            queryset = queryset.filter(action__startswith="CERTIFICATE_")
 
         actor_filter = (request.query_params.get("actor") or "").strip().lower()
         if actor_filter:

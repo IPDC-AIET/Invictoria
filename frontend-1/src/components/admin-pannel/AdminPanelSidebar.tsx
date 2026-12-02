@@ -8,7 +8,7 @@ import {
 } from "./adminPannel.constants";
 
 export default function AdminPanelSidebar({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
   mobileOpen,
   onCloseMobile,
 }: {
@@ -22,24 +22,27 @@ export default function AdminPanelSidebar({
   const cleanBase = basePath.replace(/\/$/, "");
   const isOverview = pathname === cleanBase || pathname === `${cleanBase}/`;
 
-  const roleBadge =
-    (session?.user?.role ?? "").toUpperCase() === "SUPER_ADMIN"
-      ? "SUPER ADMIN"
-      : ADMIN_PANEL_LABEL;
-
-  const brand = (
+  const renderBrand = (variant: "sidebar" | "drawer") => (
     <Link
       to={cleanBase}
-      className="flex items-center gap-2 group"
-      aria-label="Invictoria Admin — Overview"
+      onClick={variant === "drawer" ? onCloseMobile : undefined}
+      className="admin-brand-link"
+      aria-label="Invictoria Super Admin — Overview"
     >
       <img
         src="/logo.png"
         alt="Invictoria"
-        className="h-9 w-auto shrink-0 object-contain"
+        width={1024}
+        height={334}
+        className={`admin-brand-logo ${
+          variant === "drawer"
+            ? "admin-brand-logo--drawer"
+            : "admin-brand-logo--sidebar"
+        }`}
       />
-      <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
-        {roleBadge}
+      <span className="admin-brand-role">
+        <span className="admin-brand-dot" aria-hidden="true" />
+        <span>{ADMIN_PANEL_LABEL}</span>
       </span>
     </Link>
   );
@@ -62,14 +65,20 @@ export default function AdminPanelSidebar({
             to={href}
             onClick={onCloseMobile}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+            className={`admin-nav-link ${
               active
                 ? "bg-[#ff4500]/10 font-semibold text-[#ff4500]"
-                : "font-medium text-[#161716]/75 hover:bg-[#eae9e5]/70 hover:text-[#161716]"
+                : "font-medium text-[#161716]/75 hover:bg-[#eae9e5]/75 hover:text-[#161716]"
             }`}
           >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span className="flex-1">{item.label}</span>
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {active ? (
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ff4500]"
+                aria-hidden="true"
+              />
+            ) : null}
           </Link>
         );
       })}
@@ -77,13 +86,13 @@ export default function AdminPanelSidebar({
   );
 
   const footer = (
-    <div className="border-t border-[#161716]/10 p-4">
+    <div className="border-t border-[#161716]/10 px-3 py-4">
       {session?.user ? (
-        <div className="mb-3 rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2">
+        <div className="mx-1 mb-3 rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2.5">
           <p className="m-0 truncate text-xs font-semibold text-[#161716]">
             {session.user.full_name || session.user.email}
           </p>
-          <p className="m-0 truncate font-mono text-[10px] uppercase tracking-wider text-[#817f79]">
+          <p className="m-0 mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-[#817f79]">
             {session.user.role}
           </p>
         </div>
@@ -91,9 +100,9 @@ export default function AdminPanelSidebar({
       <Link
         to="/"
         onClick={onCloseMobile}
-        className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#161716]/75 transition-colors hover:bg-[#eae9e5]"
+        className="admin-nav-link font-medium text-[#161716]/75 hover:bg-[#eae9e5] hover:text-[#161716]"
       >
-        <ChevronLeft className="h-4 w-4 text-[#817f79]" />
+        <ChevronLeft className="h-4 w-4 shrink-0 text-[#817f79]" aria-hidden="true" />
         <span>Back to website</span>
       </Link>
       {session?.user ? (
@@ -104,9 +113,9 @@ export default function AdminPanelSidebar({
             clearAuthSession();
             navigate("/signin");
           }}
-          className="mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[#161716]/75 transition-colors hover:bg-[#ba1a1a]/10 hover:text-[#ba1a1a]"
+          className="admin-nav-link mt-1 w-full text-left font-medium text-[#161716]/75 hover:bg-[#ba1a1a]/10 hover:text-[#ba1a1a]"
         >
-          <LogOut className="h-4 w-4" />
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Sign out</span>
         </button>
       ) : null}
@@ -115,12 +124,18 @@ export default function AdminPanelSidebar({
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-[#161716]/10 bg-[#fefcf6] lg:flex">
-        <div className="flex h-20 items-center border-b border-[#161716]/10 px-6">
-          {brand}
+      <aside
+        aria-label="Admin sidebar navigation"
+        className="admin-sidebar-desktop fixed inset-y-0 left-0 z-40 w-[264px] flex-col border-r border-[#161716]/10 bg-[#fefcf6]"
+      >
+        <div className="flex h-20 shrink-0 items-center border-b border-[#161716]/10 px-6">
+          {renderBrand("sidebar")}
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
+        <div
+          data-lenis-prevent=""
+          className="flex-1 overflow-y-auto overscroll-contain px-3 py-6"
+        >
+          <p className="m-0 mb-3 px-3 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
             Workspace
           </p>
           {navList}
@@ -129,22 +144,35 @@ export default function AdminPanelSidebar({
       </aside>
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-[#161716]/10 bg-[#fefcf6] transition-transform duration-200 lg:hidden ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        id="admin-mobile-drawer"
+        aria-label="Mobile admin navigation"
+        aria-hidden={!mobileOpen}
+        className={`admin-sidebar-drawer fixed inset-y-0 left-0 z-[60] w-[280px] max-w-[85vw] flex-col border-r border-[#161716]/10 bg-[#fefcf6] shadow-xl ${
+          mobileOpen
+            ? "pointer-events-auto visible translate-x-0"
+            : "is-closed pointer-events-none invisible -translate-x-full"
         }`}
       >
-        <div className="flex h-20 items-center justify-between border-b border-[#161716]/10 px-5">
-          {brand}
+        <div className="flex h-20 shrink-0 items-center justify-between gap-3 border-b border-[#161716]/10 px-5">
+          {renderBrand("drawer")}
           <button
             type="button"
             aria-label="Close navigation"
             onClick={onCloseMobile}
-            className="rounded-md p-2 text-[#161716] transition-colors hover:bg-[#eae9e5]"
+            className="inv-btn inv-btn--ghost inv-btn--icon"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-6">{navList}</div>
+        <div
+          data-lenis-prevent=""
+          className="flex-1 overflow-y-auto overscroll-contain px-3 py-6"
+        >
+          <p className="m-0 mb-3 px-3 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#817f79]">
+            Workspace
+          </p>
+          {navList}
+        </div>
         {footer}
       </aside>
     </>

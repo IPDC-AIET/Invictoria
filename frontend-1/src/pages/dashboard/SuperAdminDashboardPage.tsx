@@ -1,5 +1,12 @@
-import AdminPanel from "@/components/admin-pannel/AdminPanel";
+import { Navigate, useLocation } from "react-router-dom";
+import { resolveSuperAdminRedirectTarget } from "@/utils/adminRoute";
 
 export default function SuperAdminDashboardPage() {
-  return <AdminPanel basePath="/dashboard/super-admin" />;
+  const { pathname, search } = useLocation();
+  return (
+    <Navigate
+      to={resolveSuperAdminRedirectTarget(pathname, search)}
+      replace
+    />
+  );
 }

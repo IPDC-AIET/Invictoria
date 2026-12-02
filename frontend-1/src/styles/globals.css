@@ -2,6 +2,11 @@
 @import "./shortscut-original.css" layer(base);
 @import "./shortscut-embeds.css" layer(base);
 
+@theme {
+  --font-sans: "Gt Standard", "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 :root {
   --swatch--accent: #ff4500;
   --swatch--dark: #161716;
@@ -212,77 +217,79 @@ body {
   letter-spacing: -0.01em;
 }
 
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 48px;
-  padding: 0 20px;
-  border-radius: 4px;
-  background-color: #eae9e5;
-  color: #161716;
-  font-size: 1.09375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  position: relative;
-  overflow: hidden;
-  transition: background-color 0.4s cubic-bezier(0.625, 0.05, 0, 1), color 0.2s ease, transform 0.15s ease;
-  cursor: pointer;
-  text-decoration: none;
-}
+@layer components {
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 48px;
+    padding: 0 20px;
+    border-radius: 4px;
+    background-color: #eae9e5;
+    color: #161716;
+    font-size: 1.09375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    position: relative;
+    overflow: hidden;
+    transition: background-color 0.4s cubic-bezier(0.625, 0.05, 0, 1), color 0.2s ease, transform 0.15s ease;
+    cursor: pointer;
+    text-decoration: none;
+  }
 
-.btn-primary:hover {
-  background-color: #ff4500;
-  color: #ffffff;
-}
+  .btn-primary:hover {
+    background-color: #ff4500;
+    color: #ffffff;
+  }
 
-.btn-primary:active {
-  transform: scale(0.96);
-}
+  .btn-primary:active {
+    transform: scale(0.96);
+  }
 
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 4px;
-  background-color: #fefcf6;
-  color: #161716;
-  font-size: 1.09375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  transition: background-color 0.3s ease, color 0.2s ease, border-color 0.2s ease;
-  cursor: pointer;
-  text-decoration: none;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-}
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 4px;
+    background-color: #fefcf6;
+    color: #161716;
+    font-size: 1.09375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    transition: background-color 0.3s ease, color 0.2s ease, border-color 0.2s ease;
+    cursor: pointer;
+    text-decoration: none;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+  }
 
-.btn-secondary:hover {
-  background-color: #ff4500;
-  color: #ffffff;
-  border-color: #ff4500;
-}
+  .btn-secondary:hover {
+    background-color: #ff4500;
+    color: #ffffff;
+    border-color: #ff4500;
+  }
 
-.tag-pill {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  line-height: 14px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: transparent;
-  border: 1px solid rgba(22, 23, 22, 0.15);
-  color: #161716;
-  transition: all 0.2s ease;
-  display: inline-flex;
-  align-items: center;
-}
+  .tag-pill {
+    font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    background: transparent;
+    border: 1px solid rgba(22, 23, 22, 0.15);
+    color: #161716;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+  }
 
-.tag-pill:hover {
-  background: #161716;
-  color: #fefcf6;
+  .tag-pill:hover {
+    background: #161716;
+    color: #fefcf6;
+  }
 }
 
 @keyframes marquee {
@@ -475,12 +482,14 @@ body[data-social-status="is-open"] {
 
 /* Isolate dashboard UI from Webflow global typography trims and element defaults */
 .dashboard-root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.5;
   font-weight: 400;
-  letter-spacing: normal;
+  letter-spacing: -0.01em;
   text-transform: none;
+  color: var(--swatch--dark);
+  background-color: var(--swatch--surface);
 }
 
 .dashboard-root :is(h1, h2, h3, h4, h5, h6, p)::before,
@@ -499,6 +508,522 @@ body[data-social-status="is-open"] {
 .dashboard-root button.hover\:text-white:hover,
 .dashboard-root a.hover\:text-white:hover {
   color: #ffffff;
+}
+
+/* Shared Invictoria button variants for admin & console controls (reuses DESIGN.md & button-032/097 timings) */
+.inv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 4px;
+  border-style: solid;
+  border-width: 1px;
+  border-color: transparent;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 0.45s var(--easing--bounce),
+    color 0.2s ease,
+    border-color 0.25s ease,
+    box-shadow 0.3s var(--easing--default),
+    transform 0.15s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s ease;
+}
+
+.inv-btn:active:not(:disabled) {
+  transform: scale(0.955, 0.925);
+}
+
+.inv-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.125em var(--swatch--accent);
+}
+
+.inv-btn:disabled,
+.inv-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.inv-btn.inv-btn--sm {
+  height: 2rem;
+  padding: 0 0.65rem;
+  font-size: 0.75rem;
+}
+
+.inv-btn.inv-btn--md {
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+}
+
+.inv-btn.inv-btn--lg {
+  height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+}
+
+.inv-btn.inv-btn--icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.inv-btn.inv-btn--primary {
+  background-color: var(--swatch--surface-container);
+  color: var(--swatch--dark);
+  border-color: #d8d6d0;
+}
+
+.inv-btn.inv-btn--primary:hover:not(:disabled) {
+  background-color: var(--swatch--accent);
+  border-color: var(--swatch--accent);
+  color: #ffffff;
+}
+
+.inv-btn.inv-btn--primary .inv-btn__dot {
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 9999px;
+  background-color: var(--swatch--accent);
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, transform 0.25s var(--easing--bounce);
+}
+
+.inv-btn.inv-btn--primary:hover:not(:disabled) .inv-btn__dot {
+  background-color: #ffffff;
+  transform: scale(1.15);
+}
+
+.inv-btn.inv-btn--secondary,
+.inv-btn.inv-btn--outline {
+  background-color: var(--swatch--surface);
+  color: var(--swatch--dark);
+  border-color: rgba(22, 23, 22, 0.14);
+}
+
+.inv-btn.inv-btn--secondary:hover:not(:disabled),
+.inv-btn.inv-btn--outline:hover:not(:disabled) {
+  background-color: var(--swatch--surface-container);
+  border-color: rgba(22, 23, 22, 0.26);
+  color: var(--swatch--dark);
+}
+
+.inv-btn.inv-btn--approve {
+  background-color: var(--swatch--surface-low);
+  color: var(--swatch--dark);
+  border-color: rgba(22, 23, 22, 0.18);
+}
+
+.inv-btn.inv-btn--approve:hover:not(:disabled) {
+  background-color: var(--swatch--surface-container);
+  border-color: var(--swatch--accent);
+  color: var(--swatch--dark);
+}
+
+.inv-btn.inv-btn--destructive {
+  background-color: var(--swatch--surface);
+  color: #ba1a1a;
+  border-color: rgba(186, 26, 26, 0.3);
+}
+
+.inv-btn.inv-btn--destructive:hover:not(:disabled) {
+  background-color: rgba(255, 218, 214, 0.55);
+  border-color: #ba1a1a;
+  color: #93000a;
+}
+
+.inv-btn.inv-btn--destructive-solid {
+  background-color: #ba1a1a;
+  color: #ffffff;
+  border-color: #ba1a1a;
+}
+
+.inv-btn.inv-btn--destructive-solid:hover:not(:disabled) {
+  background-color: #93000a;
+  border-color: #93000a;
+  color: #ffffff;
+}
+
+.inv-btn.inv-btn--ghost {
+  background-color: transparent;
+  color: var(--swatch--dark);
+  border-color: transparent;
+}
+
+.inv-btn.inv-btn--ghost:hover:not(:disabled) {
+  background-color: var(--swatch--surface-container);
+}
+
+/* Admin panel shell, branding, header & Invictoria transitions */
+.dashboard-root .admin-sidebar-desktop {
+  display: none;
+}
+
+.dashboard-root .admin-sidebar-drawer {
+  display: flex;
+  transition:
+    transform 0.3s var(--easing--menu),
+    visibility 0s linear 0s;
+}
+
+.dashboard-root .admin-sidebar-drawer.is-closed {
+  transition:
+    transform 0.3s var(--easing--menu),
+    visibility 0s linear 0.3s;
+}
+
+.dashboard-root .admin-mobile-backdrop {
+  display: block;
+  animation: admin-fade-in 0.2s var(--easing--default) both;
+}
+
+.dashboard-root .admin-topbar {
+  display: flex;
+  align-items: center;
+  height: 5rem;
+}
+
+.dashboard-root .admin-topbar-inner {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: 1400px;
+  margin-left: auto;
+  margin-right: auto;
+  gap: 0.75rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .dashboard-root .admin-topbar-inner {
+    gap: 1rem;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+.dashboard-root .admin-topbar-mobile {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .dashboard-root .admin-topbar-mobile {
+    gap: 0.875rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dashboard-root .admin-sidebar-desktop {
+    display: flex;
+  }
+
+  .dashboard-root .admin-sidebar-drawer,
+  .dashboard-root .admin-mobile-backdrop,
+  .dashboard-root .admin-topbar-mobile {
+    display: none;
+  }
+}
+
+.dashboard-root .admin-brand-link {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  text-decoration: none;
+  border-radius: 4px;
+  transition: opacity 0.25s var(--easing--default);
+}
+
+.dashboard-root .admin-brand-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.125em var(--swatch--accent);
+}
+
+.dashboard-root .admin-brand-logo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 1.5rem;
+  aspect-ratio: 1024 / 334;
+  object-fit: contain;
+  object-position: left center;
+  flex-shrink: 0;
+}
+
+.dashboard-root .admin-brand-logo--sidebar {
+  height: 1.875rem;
+}
+
+.dashboard-root .admin-brand-logo--drawer {
+  height: 1.75rem;
+}
+
+.dashboard-root .admin-brand-logo--header {
+  height: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .dashboard-root .admin-brand-logo--header {
+    height: 1.75rem;
+  }
+}
+
+.dashboard-root .admin-brand-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--swatch--outline);
+  white-space: nowrap;
+  transition: color 0.25s var(--easing--default);
+}
+
+.dashboard-root .admin-brand-link:hover .admin-brand-role {
+  color: var(--swatch--dark);
+}
+
+.dashboard-root .admin-brand-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--swatch--accent);
+  flex-shrink: 0;
+  transition: transform 0.3s var(--easing--bounce);
+}
+
+.dashboard-root .admin-brand-link:hover .admin-brand-dot {
+  transform: scale(1.25);
+}
+
+.dashboard-root .admin-topbar-title-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.dashboard-root .admin-topbar-crumb {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--swatch--outline);
+}
+
+.dashboard-root .admin-topbar-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--swatch--dark);
+}
+
+@media (min-width: 640px) {
+  .dashboard-root .admin-topbar-title {
+    font-size: 1rem;
+  }
+}
+
+.dashboard-root .admin-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 6px;
+  padding: 0.625rem 0.75rem;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition:
+    background-color 0.28s var(--easing--default),
+    color 0.2s ease,
+    box-shadow 0.25s var(--easing--default);
+}
+
+.dashboard-root .admin-nav-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.125em var(--swatch--accent);
+}
+
+.dashboard-root .admin-nav-link svg {
+  transition: transform 0.28s var(--easing--bounce);
+}
+
+.dashboard-root .admin-nav-link:hover svg {
+  transform: translateX(2px);
+}
+
+.dashboard-root .admin-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.dashboard-root .admin-page-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--swatch--accent);
+}
+
+.dashboard-root .admin-page-title {
+  margin: 0.5rem 0 0;
+  font-family: var(--font-sans);
+  font-size: clamp(1.75rem, 2.5vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--swatch--dark);
+}
+
+.dashboard-root .admin-page-subtitle {
+  margin: 0.5rem 0 0;
+  max-width: 42rem;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: -0.005em;
+  color: var(--swatch--outline);
+}
+
+@media (min-width: 640px) {
+  .dashboard-root .admin-page-subtitle {
+    font-size: 1rem;
+  }
+}
+
+.dashboard-root .admin-stat-tile {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(22, 23, 22, 0.1);
+  background-color: var(--swatch--surface);
+  padding: 1.25rem;
+  transition:
+    border-color 0.35s var(--easing--bounce),
+    background-color 0.35s var(--easing--bounce),
+    transform 0.35s var(--easing--default);
+}
+
+.dashboard-root a .admin-stat-tile:hover {
+  border-color: rgba(255, 69, 0, 0.45);
+  background-color: var(--swatch--surface-low);
+  transform: translateY(-2px);
+}
+
+.dashboard-root .admin-view-enter {
+  animation: admin-rise-in 0.28s var(--easing--default) both;
+}
+
+.dashboard-root .admin-dialog-backdrop {
+  animation: admin-fade-in 0.2s var(--easing--default) both;
+}
+
+.dashboard-root .admin-dialog-panel {
+  animation: admin-rise-in 0.26s var(--easing--default) both;
+}
+
+.dashboard-root .admin-drawer-panel {
+  animation: admin-drawer-slide 0.28s var(--easing--menu) both;
+}
+
+@keyframes admin-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes admin-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes admin-drawer-slide {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-btn,
+  .inv-btn.inv-btn--primary .inv-btn__dot,
+  .dashboard-root .admin-sidebar-drawer,
+  .dashboard-root .admin-sidebar-drawer.is-closed,
+  .dashboard-root .admin-brand-link,
+  .dashboard-root .admin-brand-role,
+  .dashboard-root .admin-brand-dot,
+  .dashboard-root .admin-nav-link,
+  .dashboard-root .admin-nav-link svg,
+  .dashboard-root .admin-stat-tile {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+
+  .inv-btn:active:not(:disabled),
+  .inv-btn.inv-btn--primary:hover:not(:disabled) .inv-btn__dot,
+  .dashboard-root .admin-brand-link:hover .admin-brand-dot,
+  .dashboard-root .admin-nav-link:hover svg,
+  .dashboard-root a .admin-stat-tile:hover {
+    transform: none !important;
+  }
+
+  .dashboard-root .admin-mobile-backdrop,
+  .dashboard-root .admin-view-enter,
+  .dashboard-root .admin-dialog-backdrop,
+  .dashboard-root .admin-dialog-panel,
+  .dashboard-root .admin-drawer-panel {
+    animation: none !important;
+  }
 }
 
 /* Navbar wave toggle button */

@@ -19,7 +19,9 @@ import { Panel, StatusPill } from "@/components/dashboard/ui";
 import type { StatusTone } from "@/components/dashboard/types";
 import { isValidEmail, isValidPhone, sanitizePhoneInput } from "@/utils/validation";
 import { buildAdminHref } from "../adminPannel.constants";
+import { AdminButton } from "../components/AdminButton";
 import AdminConfirmDialog from "../components/AdminConfirmDialog";
+import { useDocumentScrollLock } from "../components/useDocumentScrollLock";
 import {
   addAdminParticipant,
   fetchAdminEvents,
@@ -57,7 +59,7 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 export default function AdminParticipantsPage({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
 }: {
   basePath?: string;
 }) {
@@ -82,6 +84,7 @@ export default function AdminParticipantsPage({
 
   const [detailParticipant, setDetailParticipant] =
     useState<AdminParticipantItem | null>(null);
+  useDocumentScrollLock(Boolean(detailParticipant));
 
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -107,8 +110,14 @@ export default function AdminParticipantsPage({
         setTeams(t);
         setEvents(e.results);
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load teams or events filter options.",
+          );
+        }
       });
     return () => {
       cancelled = true;
@@ -168,22 +177,19 @@ export default function AdminParticipantsPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={refresh}
-            className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-          >
+          <AdminButton variant="secondary" size="lg" onClick={refresh}>
             <RefreshCw className="h-4 w-4 text-[#ff4500]" />
             Refresh
-          </button>
-          <button
-            type="button"
+          </AdminButton>
+          <AdminButton
+            variant="primary"
+            size="lg"
+            accentDot
             onClick={() => setModal({ mode: "create" })}
-            className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500]"
           >
             <Plus className="h-4 w-4" />
             Add Participant
-          </button>
+          </AdminButton>
         </div>
       </header>
 
@@ -383,26 +389,27 @@ export default function AdminParticipantsPage({
                     </td>
                     <td className="px-3 py-3.5 pr-0 align-top text-right">
                       <div className="flex justify-end gap-1.5">
-                        <button
-                          type="button"
+                        <AdminButton
+                          variant="outline"
+                          size="sm"
                           onClick={() => setDetailParticipant(p)}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Details
-                        </button>
-                        <button
-                          type="button"
+                        </AdminButton>
+                        <AdminButton
+                          variant="outline"
+                          size="sm"
                           onClick={() =>
                             setModal({ mode: "edit", participant: p })
                           }
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Edit
-                        </button>
-                        <button
-                          type="button"
+                        </AdminButton>
+                        <AdminButton
+                          variant="destructive"
+                          size="sm"
                           onClick={() =>
                             setConfirmState({
                               title: `Remove ${p.full_name} from ${p.team_name}?`,
@@ -421,10 +428,9 @@ export default function AdminParticipantsPage({
                             })
                           }
                           aria-label={`Remove ${p.full_name}`}
-                          className="inline-flex h-8 items-center rounded border border-[#ba1a1a]/25 bg-[#fefcf6] px-2 text-xs font-semibold text-[#ba1a1a] hover:bg-[#ffdad6]/50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        </AdminButton>
                       </div>
                     </td>
                   </tr>
@@ -439,36 +445,37 @@ export default function AdminParticipantsPage({
             {pageData?.count ?? 0} total · page {page} of {totalPages}
           </span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" /> Prev
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="outline"
+              size="md"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="inline-flex h-9 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5] disabled:opacity-40"
             >
               Next <ChevronRight className="h-4 w-4" />
-            </button>
+            </AdminButton>
           </div>
         </div>
       </Panel>
 
       {detailParticipant ? (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#161716]/40"
+          className="fixed inset-0 z-50 flex justify-end bg-[#161716]/40"
           onClick={() => setDetailParticipant(null)}
         >
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="Participant details"
-            className="h-full w-full max-w-md overflow-y-auto border-l border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
+            className="h-full w-full max-w-md overflow-y-auto overscroll-contain border-l border-[#161716]/10 bg-[#fefcf6] p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -581,6 +588,7 @@ function AdminParticipantModal({
   onSaved: (msg: string) => void;
 }) {
   const openTeams = teams.filter((t) => t.team_size < 2);
+  useDocumentScrollLock(true);
   const [teamId, setTeamId] = useState(
     participant?.team_id ?? openTeams[0]?.id ?? "",
   );
@@ -658,7 +666,8 @@ function AdminParticipantModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === "create" ? "Add Participant" : "Edit Participant"}
-        className="w-full max-w-lg rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -802,22 +811,19 @@ function AdminParticipantModal({
           ) : null}
 
           <div className="flex justify-end gap-2 border-t border-[#161716]/10 pt-4">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
+            </AdminButton>
+            <AdminButton
               type="submit"
-              disabled={busy || (mode === "create" && openTeams.length === 0)}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
+              variant="primary"
+              size="lg"
+              accentDot
+              loading={busy}
+              disabled={mode === "create" && openTeams.length === 0}
             >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {mode === "create" ? "Add Participant" : "Save Changes"}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

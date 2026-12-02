@@ -87,3 +87,17 @@ def canonical_schema(django_db_setup, django_db_blocker):
         with connection.schema_editor() as editor:
             for model in reversed(CANONICAL_MODELS):
                 editor.delete_model(model)
+
+
+@pytest.fixture(autouse=True)
+def _clear_django_cache_between_tests():
+    """Isolate throttling/cache state between tests.
+
+    `DEFAULT_THROTTLE_CLASSES` use Django's cache; with LocMemCache shared across
+    a pytest session, counts would otherwise accumulate across tests.
+    """
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()

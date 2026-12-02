@@ -14,7 +14,7 @@ from .models import AuditLog, Notification
 def _actor_fields(actor):
     if actor is None or not getattr(actor, "is_authenticated", False):
         return {}
-    if isinstance(actor, Admin) or getattr(actor, "role", None) in {"ADMIN", "SUPER_ADMIN"}:
+    if isinstance(actor, Admin) or getattr(actor, "role", None) == "SUPER_ADMIN":
         admin_id = getattr(actor, "pk", None)
         return {"actor_admin_id": admin_id} if admin_id else {}
     user_id = getattr(actor, "pk", None)

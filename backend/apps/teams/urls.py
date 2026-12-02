@@ -9,6 +9,7 @@ from .admin_views import (
     AdminTeamParticipantDeleteView,
 )
 from .views import (
+    AdminJoinRequestListView,
     AdminJoinRequestReviewView,
     AdminTeamAssignmentView,
     AdminTeamListView,
@@ -17,12 +18,14 @@ from .views import (
     JoinRequestByNameCreateView,
     JoinRequestCreateView,
     JoinRequestListView,
+    JoinRequestReviewView,
     MyJoinRequestListView,
     MyTeamDetailView,
     TeamRegistrationView,
 )
 from .volunteer_views import (
     VolunteerDashboardView,
+    VolunteerJoinRequestReviewView,
     VolunteerParticipantCreateView,
     VolunteerParticipantDeleteView,
     VolunteerParticipantListView,
@@ -67,9 +70,24 @@ urlpatterns = [
     path("teams/<uuid:team_id>/join-requests", JoinRequestCreateView.as_view(), name="join-request-create"),
     path("teams/<uuid:team_id>/join-requests/list", JoinRequestListView.as_view(), name="join-request-list"),
     path(
+        "teams/join-requests/<uuid:pk>/review",
+        JoinRequestReviewView.as_view(),
+        name="join-request-review",
+    ),
+    path(
+        "admin/team-join-requests",
+        AdminJoinRequestListView.as_view(),
+        name="admin-join-request-list",
+    ),
+    path(
         "admin/team-join-requests/<uuid:pk>/review",
         AdminJoinRequestReviewView.as_view(),
         name="admin-join-request-review",
+    ),
+    path(
+        "volunteer/team-join-requests/<uuid:pk>/review",
+        VolunteerJoinRequestReviewView.as_view(),
+        name="volunteer-join-request-review",
     ),
     path("volunteer/dashboard", VolunteerDashboardView.as_view(), name="volunteer-dashboard"),
     path("volunteer/teams", VolunteerTeamListView.as_view(), name="volunteer-team-list"),

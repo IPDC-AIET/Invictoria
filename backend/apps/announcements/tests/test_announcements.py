@@ -136,3 +136,94 @@ def test_participant_cannot_patch_announcement():
 
     assert response.status_code == 403
     assert error(response)["code"] == "FORBIDDEN"
+
+
+def test_admin_announcement_list_filters_search_and_pagination_counts():
+    admin = make_admin()
+    event_debate = make_event(title="Parliamentary Debate")
+    event_quiz = make_event(title="Tech Quiz")
+
+    # 22 matching published ALL announcements + extra non-matching records
+    for idx in range(22):
+        make_announcement(
+            title=f"Global Brief {idx:02d}",
+            body="General platform schedule update",
+            status=Announcement.Status.PUBLISHED,
+            audience=Announcement.Audience.ALL,
+        )
+    make_announcement(
+        title="Debate Draft Notice",
+        body="Secret prep room details",
+        status=Announcement.Status.DRAFT,
+        audience=Announcement.Audience.EVENT,
+        event=event_debate,
+    )
+    make_announcement(
+        title="Quiz Stage Alert",
+        body="Bring laptops to Hall B",
+        status=Announcement.Status.PUBLISHED,
+        audience=Announcement.Audience.EVENT,
+        event=event_quiz,
+    )
+
+    client = as_user(admin)
+
+    # Status filter
+    drafts = client.get("/api/v1/admin/announcements", {"status": "DRAFT"})
+    assert drafts.status_code == 200
+    assert data(drafts)["count"] == 1
+    assert data(drafts)["results"][0]["title"] == "Debate Draft Notice"
+
+    # Audience filter
+    event_only = client.get("/api/v1/admin/announcements", {"audience": "EVENT"})
+    assert event_only.status_code == 200
+    assert data(event_only)["count"] == 2
+    assert {item["title"] for item in data(event_only)["results"]} == {
+        "Debate Draft Notice",
+        "Quiz Stage Alert",
+    }
+
+    # Search by title, body, and event title + whitespace-only search
+    by_body = client.get("/api/v1/admin/announcements", {"search": "Hall B"})
+    assert by_body.status_code == 200
+    assert data(by_body)["count"] == 1
+    assert data(by_body)["results"][0]["title"] == "Quiz Stage Alert"
+
+    by_event = client.get("/api/v1/admin/announcements", {"search": "Parliamentary"})
+    assert by_event.status_code == 200
+    assert data(by_event)["count"] == 1
+    assert data(by_event)["results"][0]["title"] == "Debate Draft Notice"
+
+    blank_search = client.get("/api/v1/admin/announcements", {"search": "   "})
+    assert blank_search.status_code == 200
+    assert data(blank_search)["count"] == 24
+
+    # Combined filters + pagination counts before pagination
+    page_1 = client.get(
+        "/api/v1/admin/announcements",
+        {"status": "PUBLISHED", "audience": "ALL", "search": "Global Brief", "page": 1},
+    )
+    assert page_1.status_code == 200
+    assert data(page_1)["count"] == 22
+    assert len(data(page_1)["results"]) == 20
+    assert data(page_1)["next"] is not None
+
+    page_2 = client.get(
+        "/api/v1/admin/announcements",
+        {"status": "PUBLISHED", "audience": "ALL", "search": "Global Brief", "page": 2},
+    )
+    assert page_2.status_code == 200
+    assert data(page_2)["count"] == 22
+    assert len(data(page_2)["results"]) == 2
+    assert data(page_2)["next"] is None
+
+
+def test_admin_announcement_list_rejects_invalid_filter_values():
+    admin = make_admin()
+    client = as_user(admin)
+
+    bad_status = client.get("/api/v1/admin/announcements", {"status": "ARCHIVED"})
+    assert bad_status.status_code == 400
+
+    bad_audience = client.get("/api/v1/admin/announcements", {"audience": "VOLUNTEERS"})
+    assert bad_audience.status_code == 400

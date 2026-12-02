@@ -4,8 +4,9 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from apps.common.permissions import is_admin
+from apps.teams.models import Team
 
-from .models import Event, Round, RoundCriteria, Topic
+from .models import Event, Match, Round, RoundCriteria, Topic
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -160,6 +161,8 @@ class EventWriteSerializer(serializers.ModelSerializer):
 class AdminRoundSerializer(serializers.ModelSerializer):
     event_id = serializers.UUIDField(read_only=True)
     event_title = serializers.CharField(source="event.title", read_only=True)
+    topic_id = serializers.UUIDField(read_only=True, allow_null=True)
+    topic_title = serializers.SerializerMethodField()
     criteria = RoundCriterionSerializer(many=True, read_only=True)
 
     class Meta:
@@ -172,6 +175,7 @@ class AdminRoundSerializer(serializers.ModelSerializer):
             "sequence",
             "description",
             "topic_id",
+            "topic_title",
             "starts_at",
             "ends_at",
             "status",
@@ -182,6 +186,9 @@ class AdminRoundSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_topic_title(self, obj):
+        return obj.topic.title if obj.topic_id and obj.topic else None
 
 
 class RoundWriteSerializer(serializers.ModelSerializer):
@@ -289,6 +296,12 @@ class RoundWriteSerializer(serializers.ModelSerializer):
                         "Round details are locked after the scheduled start time."
                     )
 
+        topic = attrs.get("topic", getattr(self.instance, "topic", None) if self.instance else None)
+        if topic is not None and topic.event_id is not None and topic.event_id != event.pk:
+            raise serializers.ValidationError(
+                {"topic_id": "Selected topic belongs to a different event."}
+            )
+
         attrs["event"] = event
         return attrs
 
@@ -304,3 +317,215 @@ class RoundWriteSerializer(serializers.ModelSerializer):
         ):
             validated_data["published_at"] = timezone.now()
         return super().update(instance, validated_data)
+
+
+class TopicSerializer(serializers.ModelSerializer):
+    event_id = serializers.UUIDField(read_only=True, allow_null=True)
+    event_title = serializers.SerializerMethodField()
+    created_by_id = serializers.UUIDField(read_only=True, allow_null=True)
+    created_by_name = serializers.SerializerMethodField()
+    rounds_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Topic
+        fields = [
+            "id",
+            "event_id",
+            "event_title",
+            "title",
+            "description",
+            "status",
+            "created_by_id",
+            "created_by_name",
+            "published_at",
+            "rounds_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_event_title(self, obj):
+        return obj.event.title if obj.event_id and obj.event else None
+
+    def get_created_by_name(self, obj):
+        if obj.created_by_id and obj.created_by:
+            return obj.created_by.full_name or obj.created_by.email
+        return None
+
+    def get_rounds_count(self, obj):
+        return obj.round_set.count()
+
+
+class TopicWriteSerializer(serializers.ModelSerializer):
+    event_id = serializers.PrimaryKeyRelatedField(
+        source="event",
+        queryset=Event.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Topic
+        fields = ["event_id", "title", "description", "status"]
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+    def validate_title(self, value):
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            raise serializers.ValidationError("Topic title is required.")
+        return cleaned
+
+    def validate(self, attrs):
+        event = attrs.get("event", getattr(self.instance, "event", None) if self.instance else None)
+        title = attrs.get("title", getattr(self.instance, "title", None) if self.instance else None)
+        qs = Topic.objects.filter(event=event, title__iexact=title)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                {"title": "A topic with this title already exists for this scope."}
+            )
+        return attrs
+
+    def create(self, validated_data):
+        if validated_data.get("status") == Topic.Status.PUBLISHED:
+            validated_data["published_at"] = timezone.now()
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        if (
+            validated_data.get("status") == Topic.Status.PUBLISHED
+            and instance.published_at is None
+        ):
+            validated_data["published_at"] = timezone.now()
+        return super().update(instance, validated_data)
+
+
+class MatchTeamSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Team
+        fields = ["id", "name", "institution", "approval_status"]
+        read_only_fields = fields
+
+
+class AdminMatchSerializer(serializers.ModelSerializer):
+    round_id = serializers.UUIDField(read_only=True)
+    round_name = serializers.CharField(source="round.name", read_only=True)
+    round_sequence = serializers.IntegerField(source="round.sequence", read_only=True)
+    event_id = serializers.UUIDField(source="round.event_id", read_only=True)
+    event_title = serializers.CharField(source="round.event.title", read_only=True)
+    team_a = MatchTeamSummarySerializer(read_only=True)
+    team_b = MatchTeamSummarySerializer(read_only=True)
+    winner_team = MatchTeamSummarySerializer(read_only=True)
+    scores_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Match
+        fields = [
+            "id",
+            "round_id",
+            "round_name",
+            "round_sequence",
+            "event_id",
+            "event_title",
+            "team_a",
+            "team_b",
+            "scheduled_at",
+            "status",
+            "winner_team",
+            "scores_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_scores_count(self, obj):
+        return obj.score_set.count()
+
+
+class MatchWriteSerializer(serializers.ModelSerializer):
+    round_id = serializers.PrimaryKeyRelatedField(
+        source="round", queryset=Round.objects.select_related("event").all()
+    )
+    team_a_id = serializers.PrimaryKeyRelatedField(
+        source="team_a",
+        queryset=Team.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    team_b_id = serializers.PrimaryKeyRelatedField(
+        source="team_b",
+        queryset=Team.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    winner_team_id = serializers.PrimaryKeyRelatedField(
+        source="winner_team",
+        queryset=Team.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Match
+        fields = [
+            "round_id",
+            "team_a_id",
+            "team_b_id",
+            "scheduled_at",
+            "status",
+            "winner_team_id",
+        ]
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = set(data) - set(self.fields)
+            if unknown:
+                raise serializers.ValidationError(
+                    {"non_field_errors": [f"Unsupported field(s): {', '.join(sorted(unknown))}."]}
+                )
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        round_obj = attrs.get("round", getattr(self.instance, "round", None) if self.instance else None)
+        if round_obj is None:
+            raise serializers.ValidationError({"round_id": "A round is required."})
+
+        team_a = attrs.get("team_a", getattr(self.instance, "team_a", None) if self.instance else None)
+        team_b = attrs.get("team_b", getattr(self.instance, "team_b", None) if self.instance else None)
+        winner = attrs.get(
+            "winner_team",
+            getattr(self.instance, "winner_team", None) if self.instance else None,
+        )
+        next_status = attrs.get(
+            "status",
+            getattr(self.instance, "status", Match.Status.SCHEDULED)
+            if self.instance
+            else Match.Status.SCHEDULED,
+        )
+
+        if team_a is not None and team_a.event_id != round_obj.event_id:
+            raise serializers.ValidationError({"team_a_id": "Team A must belong to the round's event."})
+        if team_b is not None and team_b.event_id != round_obj.event_id:
+            raise serializers.ValidationError({"team_b_id": "Team B must belong to the round's event."})
+        if team_a is not None and team_b is not None and team_a.pk == team_b.pk:
+            raise serializers.ValidationError({"team_b_id": "Team A and Team B must be distinct teams."})
+
+        if winner is not None:
+            if winner.pk not in {team_a.pk if team_a else None, team_b.pk if team_b else None}:
+                raise serializers.ValidationError(
+                    {"winner_team_id": "Winner team must be one of the two assigned match teams."}
+                )
+            if next_status != Match.Status.COMPLETED:
+                raise serializers.ValidationError(
+                    {"winner_team_id": "A winner can only be recorded when match status is COMPLETED."}
+                )
+        return attrs

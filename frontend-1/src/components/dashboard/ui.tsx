@@ -95,7 +95,7 @@ export function Panel({
   return (
     <section
       id={id}
-      className={`scroll-mt-28 rounded-xl border border-[#161716]/10 bg-[#fefcf6] ${className}`}
+      className={`scroll-mt-28 min-w-0 rounded-xl border border-[#161716]/10 bg-[#fefcf6] ${className}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#161716]/10 px-5 py-4 sm:px-6">
         <div>

@@ -27,7 +27,6 @@ All accounts use password: `DemoPass123!`
 | Table | Email | Role |
 |---|---|---|
 | `admins` | `superadmin@invictoria.demo` | `SUPER_ADMIN` |
-| `admins` | `admin@invictoria.demo` | `ADMIN` |
 | `users` | `volunteer@invictoria.demo` | `VOLUNTEER` |
 | `users` | `leader@invictoria.demo` | `PARTICIPANT` |
 | `users` | `member@invictoria.demo` | `PARTICIPANT` |

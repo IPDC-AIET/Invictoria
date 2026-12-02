@@ -16,7 +16,9 @@ import { ActivityFeed, Panel, StatusPill } from "@/components/dashboard/ui";
 import type { StatusTone } from "@/components/dashboard/types";
 import { isValidEmail, isValidPhone, sanitizePhoneInput } from "@/utils/validation";
 import { buildAdminHref } from "../adminPannel.constants";
+import { AdminButton, AdminLinkButton } from "../components/AdminButton";
 import AdminConfirmDialog from "../components/AdminConfirmDialog";
+import { useDocumentScrollLock } from "../components/useDocumentScrollLock";
 import {
   addAdminParticipant,
   createAdminScore,
@@ -45,7 +47,7 @@ const PAY_TONE: Record<string, StatusTone> = {
 };
 
 export default function AdminTeamDetailPage({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
 }: {
   basePath?: string;
 }) {
@@ -210,12 +212,14 @@ export default function AdminTeamDetailPage({
         <p className="m-0 text-sm font-semibold text-[#161716]">
           {error ?? "Team not found."}
         </p>
-        <Link
+        <AdminLinkButton
           to={buildAdminHref(basePath, "teams")}
-          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded bg-[#161716] px-4 text-xs font-semibold text-[#fefcf6] no-underline"
+          variant="secondary"
+          size="md"
+          className="mt-4"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Teams
-        </Link>
+        </AdminLinkButton>
       </div>
     );
   }
@@ -242,14 +246,10 @@ export default function AdminTeamDetailPage({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-        >
+        <AdminButton variant="secondary" size="lg" onClick={refresh}>
           <RefreshCw className="h-4 w-4 text-[#ff4500]" />
           Refresh
-        </button>
+        </AdminButton>
       </div>
 
       {notice ? (
@@ -369,14 +369,15 @@ export default function AdminTeamDetailPage({
       >
         <div className="mb-3 flex justify-end">
           {team.team_size < 2 ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="md"
+              accentDot
               onClick={() => setAddMemberOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded bg-[#161716] px-3.5 text-xs font-semibold text-[#fefcf6] hover:bg-[#ff4500]"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Second Member
-            </button>
+            </AdminButton>
           ) : null}
         </div>
         <div className="grid gap-3 md:grid-cols-2">
@@ -407,8 +408,9 @@ export default function AdminTeamDetailPage({
               </p>
               {p.role_in_team === "MEMBER_2" ? (
                 <div className="mt-3 flex justify-end">
-                  <button
-                    type="button"
+                  <AdminButton
+                    variant="destructive"
+                    size="sm"
                     onClick={() =>
                       setConfirmState({
                         title: `Remove ${p.full_name} from ${team.name}?`,
@@ -424,11 +426,10 @@ export default function AdminTeamDetailPage({
                         },
                       })
                     }
-                    className="inline-flex h-8 items-center gap-1 rounded border border-[#ba1a1a]/30 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#ba1a1a] hover:bg-[#ffdad6]/50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Remove Member
-                  </button>
+                  </AdminButton>
                 </div>
               ) : null}
             </div>
@@ -464,8 +465,9 @@ export default function AdminTeamDetailPage({
                   />
                   {jr.status === "PENDING" ? (
                     <>
-                      <button
-                        type="button"
+                      <AdminButton
+                        variant="approve"
+                        size="sm"
                         onClick={async () => {
                           try {
                             await reviewTeamJoinRequest(jr.id, {
@@ -481,12 +483,12 @@ export default function AdminTeamDetailPage({
                             );
                           }
                         }}
-                        className="inline-flex h-8 items-center rounded bg-[#161716] px-2.5 text-xs font-semibold text-[#fefcf6] hover:bg-[#ff4500]"
                       >
                         Accept
-                      </button>
-                      <button
-                        type="button"
+                      </AdminButton>
+                      <AdminButton
+                        variant="destructive"
+                        size="sm"
                         onClick={async () => {
                           try {
                             await reviewTeamJoinRequest(jr.id, {
@@ -503,10 +505,9 @@ export default function AdminTeamDetailPage({
                             );
                           }
                         }}
-                        className="inline-flex h-8 items-center rounded border border-[#ba1a1a]/30 px-2.5 text-xs font-semibold text-[#ba1a1a]"
                       >
                         Reject
-                      </button>
+                      </AdminButton>
                     </>
                   ) : null}
                 </div>
@@ -606,19 +607,17 @@ export default function AdminTeamDetailPage({
                               aria-label={`${c.label} feedback`}
                               className="h-9 min-w-[140px] flex-1 rounded border border-[#161716]/15 bg-[#fafafa] px-2.5 text-xs text-[#161716]"
                             />
-                            <button
-                              type="button"
-                              disabled={savingScoreKey === key}
+                            <AdminButton
+                              variant="primary"
+                              size="md"
+                              loading={savingScoreKey === key}
                               onClick={() => handleSaveCriterionScore(r.id, c)}
-                              className="inline-flex h-9 items-center gap-1 rounded bg-[#161716] px-3 text-xs font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
                             >
-                              {savingScoreKey === key ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
+                              {savingScoreKey !== key ? (
                                 <Save className="h-3.5 w-3.5" />
-                              )}
+                              ) : null}
                               Save
-                            </button>
+                            </AdminButton>
                           </div>
                         );
                       })}
@@ -683,6 +682,7 @@ function AddSecondMemberModal({
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
+  useDocumentScrollLock(true);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [usn, setUsn] = useState("");
@@ -728,7 +728,8 @@ function AddSecondMemberModal({
         role="dialog"
         aria-modal="true"
         aria-label="Add second member"
-        className="w-full max-w-md rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -812,22 +813,12 @@ function AddSecondMemberModal({
             </p>
           ) : null}
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716]"
-            >
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] hover:bg-[#ff4500] disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
               Add Member
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

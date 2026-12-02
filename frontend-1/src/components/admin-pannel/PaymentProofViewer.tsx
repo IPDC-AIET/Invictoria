@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ImageOff, Loader2, Maximize2, Minimize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useDocumentScrollLock } from "./components/useDocumentScrollLock";
 import { fetchProofObjectUrl, PaymentApiError } from "./paymentApi";
 
 /**
@@ -37,6 +38,7 @@ export default function PaymentProofViewer({
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState(true);
+  useDocumentScrollLock(open);
 
   const release = useCallback(() => {
     setObjectUrl((prev) => {
@@ -104,7 +106,7 @@ export default function PaymentProofViewer({
         disabled={!hasProof}
         aria-disabled={!hasProof}
         title={hasProof ? "View private payment proof" : "No proof submitted"}
-        className="inline-flex h-9 items-center gap-2 rounded-md border border-[#161716]/10 bg-[#fefcf6] px-3 text-xs font-semibold text-[#161716] transition-colors hover:bg-[#eae9e5] disabled:cursor-not-allowed disabled:opacity-50"
+        className="inv-btn inv-btn--outline inv-btn--md"
       >
         <Maximize2 className="h-4 w-4 text-[#ff4500]" aria-hidden="true" />
         View proof
@@ -148,7 +150,10 @@ export default function PaymentProofViewer({
               </div>
             </div>
 
-            <div className="flex min-h-[40vh] items-center justify-center overflow-auto bg-[#fafafa] p-4">
+            <div
+              data-lenis-prevent=""
+              className="flex min-h-[40vh] items-center justify-center overflow-auto overscroll-contain bg-[#fafafa] p-4"
+            >
               {phase === "loading" ? (
                 <p className="flex items-center gap-2 text-sm text-[#817f79]"><Loader2 className="h-4 w-4 animate-spin" /> Loading proof…</p>
               ) : phase === "error" ? (

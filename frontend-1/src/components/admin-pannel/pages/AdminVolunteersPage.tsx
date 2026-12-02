@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link } from "react-router-dom";
 import {
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Eye,
   Loader2,
+  Plus,
   RefreshCw,
   Search,
   UserCheck,
@@ -15,9 +16,13 @@ import {
   X,
 } from "lucide-react";
 import { Panel, StatusPill } from "@/components/dashboard/ui";
+import { isValidEmail, isValidPhone, sanitizePhoneInput } from "@/utils/validation";
 import { buildAdminHref } from "../adminPannel.constants";
+import { AdminButton } from "../components/AdminButton";
 import AdminConfirmDialog from "../components/AdminConfirmDialog";
+import { useDocumentScrollLock } from "../components/useDocumentScrollLock";
 import {
+  createAdminUser,
   fetchAdminUserDetail,
   fetchAllAdminTeamsExtended,
   updateAdminUser,
@@ -42,7 +47,7 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 export default function AdminVolunteersPage({
-  basePath = "/dashboard/admin",
+  basePath = "/admin",
 }: {
   basePath?: string;
 }) {
@@ -69,6 +74,11 @@ export default function AdminVolunteersPage({
   const [detailVolunteerId, setDetailVolunteerId] = useState<string | null>(null);
   const [detailData, setDetailData] = useState<AdminUserDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  useDocumentScrollLock(Boolean(detailVolunteerId || assignVolunteer));
+
+  // Add Volunteer modal
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
   // Promote eligible user selector
   const [promoteUserId, setPromoteUserId] = useState("");
@@ -85,12 +95,14 @@ export default function AdminVolunteersPage({
   const openVolunteerDetail = useCallback((volunteerId: string) => {
     setDetailVolunteerId(volunteerId);
     setDetailData(null);
+    setDetailError(null);
     setDetailLoading(true);
   }, []);
 
   const closeVolunteerDetail = useCallback(() => {
     setDetailVolunteerId(null);
     setDetailData(null);
+    setDetailError(null);
     setDetailLoading(false);
   }, []);
 
@@ -141,8 +153,14 @@ export default function AdminVolunteersPage({
       .then((res) => {
         if (!cancelled) setDetailData(res);
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setDetailError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load volunteer details.",
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setDetailLoading(false);
@@ -304,14 +322,21 @@ export default function AdminVolunteersPage({
             Manage volunteers, assign one or multiple teams, reassign coverage, and revoke volunteer access with immediate effect.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex h-10 items-center gap-2 rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
-        >
-          <RefreshCw className="h-4 w-4 text-[#ff4500]" />
-          Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <AdminButton variant="secondary" size="lg" onClick={refresh}>
+            <RefreshCw className="h-4 w-4 text-[#ff4500]" />
+            Refresh
+          </AdminButton>
+          <AdminButton
+            variant="primary"
+            size="lg"
+            accentDot
+            onClick={() => setAddModalOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add Volunteer
+          </AdminButton>
+        </div>
       </header>
 
       {/* Quick summary strip */}
@@ -410,15 +435,16 @@ export default function AdminVolunteersPage({
               </option>
             ))}
           </select>
-          <button
-            type="button"
+          <AdminButton
+            variant="primary"
+            size="lg"
+            accentDot
             disabled={!promoteUserId}
             onClick={handlePromoteSelectedUser}
-            className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
           >
             <UserCheck className="h-4 w-4" />
             Promote to Volunteer
-          </button>
+          </AdminButton>
         </div>
       </Panel>
 
@@ -545,25 +571,26 @@ export default function AdminVolunteersPage({
                     </td>
                     <td className="px-3 py-3.5 pr-0 align-top text-right">
                       <div className="flex flex-wrap justify-end gap-1.5">
-                        <button
-                          type="button"
+                        <AdminButton
+                          variant="primary"
+                          size="sm"
                           onClick={() => openAssignModal(vol)}
                           disabled={!vol.is_active}
-                          className="inline-flex h-8 items-center gap-1 rounded bg-[#161716] px-2.5 text-xs font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
                         >
                           <UsersRound className="h-3.5 w-3.5" />
                           Assign Teams
-                        </button>
-                        <button
-                          type="button"
+                        </AdminButton>
+                        <AdminButton
+                          variant="outline"
+                          size="sm"
                           onClick={() => openVolunteerDetail(vol.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Details
-                        </button>
-                        <button
-                          type="button"
+                        </AdminButton>
+                        <AdminButton
+                          variant="outline"
+                          size="sm"
                           onClick={() =>
                             setConfirmState({
                               title: vol.is_active
@@ -588,12 +615,12 @@ export default function AdminVolunteersPage({
                               },
                             })
                           }
-                          className="inline-flex h-8 items-center rounded border border-[#161716]/10 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#161716] hover:bg-[#eae9e5]"
                         >
                           {vol.is_active ? "Deactivate" : "Activate"}
-                        </button>
-                        <button
-                          type="button"
+                        </AdminButton>
+                        <AdminButton
+                          variant="destructive"
+                          size="sm"
                           onClick={() =>
                             setConfirmState({
                               title: `Revoke Volunteer role for ${vol.full_name}?`,
@@ -611,11 +638,10 @@ export default function AdminVolunteersPage({
                               },
                             })
                           }
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#ba1a1a]/30 bg-[#fefcf6] px-2.5 text-xs font-semibold text-[#ba1a1a] hover:bg-[#ffdad6]/50"
                         >
                           <UserMinus className="h-3.5 w-3.5" />
                           Revoke
-                        </button>
+                        </AdminButton>
                       </div>
                     </td>
                   </tr>
@@ -763,7 +789,10 @@ export default function AdminVolunteersPage({
               />
             </div>
 
-            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+            <div
+              data-lenis-prevent=""
+              className="flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1"
+            >
               {modalFilteredTeams.map((team) => {
                 const checked = selectedTeamIds.has(team.id);
                 const otherVolunteer =
@@ -827,25 +856,23 @@ export default function AdminVolunteersPage({
                 {selectedTeamIds.size} selected
               </span>
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <AdminButton
+                  variant="outline"
+                  size="lg"
                   disabled={savingModal}
                   onClick={() => setAssignVolunteer(null)}
-                  className="inline-flex h-10 items-center rounded border border-[#161716]/15 bg-[#fefcf6] px-4 text-sm font-semibold text-[#161716] hover:bg-[#eae9e5]"
                 >
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={savingModal}
+                </AdminButton>
+                <AdminButton
+                  variant="primary"
+                  size="lg"
+                  accentDot
+                  loading={savingModal}
                   onClick={handleSaveBulkAssignments}
-                  className="inline-flex h-10 items-center gap-2 rounded bg-[#161716] px-4 text-sm font-semibold text-[#fefcf6] transition-colors hover:bg-[#ff4500] disabled:opacity-40"
                 >
-                  {savingModal ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : null}
                   Save Assignments
-                </button>
+                </AdminButton>
               </div>
             </div>
           </div>
@@ -855,14 +882,15 @@ export default function AdminVolunteersPage({
       {/* Volunteer Detail Drawer */}
       {detailVolunteerId ? (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#161716]/40"
+          className="fixed inset-0 z-50 flex justify-end bg-[#161716]/40"
           onClick={closeVolunteerDetail}
         >
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="Volunteer details"
-            className="h-full w-full max-w-md overflow-y-auto border-l border-[#161716]/10 bg-[#fefcf6] p-5"
+            data-lenis-prevent=""
+            className="h-full w-full max-w-md overflow-y-auto overscroll-contain border-l border-[#161716]/10 bg-[#fefcf6] p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#161716]/10 pb-4">
@@ -878,9 +906,17 @@ export default function AdminVolunteersPage({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {detailLoading || !detailData ? (
+            {detailLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-sm text-[#817f79]">
                 <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+              </div>
+            ) : detailError || !detailData ? (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-[#ba1a1a]/25 bg-[#ffdad6]/50 px-4 py-3 text-sm font-medium text-[#410002]"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#ba1a1a]" />
+                <span>{detailError ?? "Volunteer details unavailable."}</span>
               </div>
             ) : (
               <div className="mt-4 space-y-4">
@@ -966,6 +1002,17 @@ export default function AdminVolunteersPage({
         </div>
       ) : null}
 
+      {addModalOpen ? (
+        <AddVolunteerModal
+          onClose={() => setAddModalOpen(false)}
+          onCreated={(msg) => {
+            setAddModalOpen(false);
+            setNotice(msg);
+            refresh();
+          }}
+        />
+      ) : null}
+
       {confirmState ? (
         <AdminConfirmDialog
           title={confirmState.title}
@@ -976,6 +1023,196 @@ export default function AdminVolunteersPage({
           onConfirm={confirmState.run}
         />
       ) : null}
+    </div>
+  );
+}
+
+function AddVolunteerModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (msg: string) => void;
+}) {
+  useDocumentScrollLock(true);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [usn, setUsn] = useState("");
+  const [department, setDepartment] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!fullName.trim()) {
+      setError("Full name is required.");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (!usn.trim()) {
+      setError("USN / ID is required.");
+      return;
+    }
+    if (!department.trim()) {
+      setError("Department is required.");
+      return;
+    }
+    if (!isValidPhone(contactNumber)) {
+      setError("Enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await createAdminUser({
+        email: email.trim().toLowerCase(),
+        password,
+        full_name: fullName.trim(),
+        usn: usn.trim().toUpperCase(),
+        department: department.trim(),
+        contact_number: contactNumber.trim(),
+        role: "VOLUNTEER",
+        is_active: true,
+      });
+      onCreated(`Created volunteer account ${fullName.trim()}.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to create volunteer.",
+      );
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#161716]/70 p-4"
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add Volunteer"
+        data-lenis-prevent=""
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-[#161716]/10 bg-[#fefcf6] p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[#161716]/10 pb-3">
+          <h2 className="m-0 text-lg font-bold tracking-tight text-[#161716]">
+            Add Volunteer
+          </h2>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            aria-label="Close"
+            className="inv-btn inv-btn--ghost inv-btn--icon"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                Full Name *
+              </span>
+              <input
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                USN / ID *
+              </span>
+              <input
+                required
+                value={usn}
+                onChange={(e) => setUsn(e.target.value)}
+                className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 font-mono text-sm uppercase text-[#161716] outline-none focus:border-[#ff4500]"
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-[#161716]">
+              Email *
+            </span>
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                Department *
+              </span>
+              <input
+                required
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#161716]">
+                10-digit Mobile *
+              </span>
+              <input
+                required
+                value={contactNumber}
+                onChange={(e) =>
+                  setContactNumber(sanitizePhoneInput(e.target.value))
+                }
+                className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 font-mono text-sm text-[#161716] outline-none focus:border-[#ff4500]"
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-[#161716]">
+              Initial Password *
+            </span>
+            <input
+              required
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-10 w-full rounded border border-[#161716]/15 bg-[#fafafa] px-3 text-sm text-[#161716] outline-none focus:border-[#ff4500]"
+            />
+          </label>
+
+          {error ? (
+            <p role="alert" className="m-0 text-xs font-semibold text-[#ba1a1a]">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex items-center justify-end gap-2 border-t border-[#161716]/10 pt-4">
+            <AdminButton variant="outline" size="lg" disabled={busy} onClick={onClose}>
+              Cancel
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="lg" accentDot loading={busy}>
+              Add Volunteer
+            </AdminButton>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

@@ -24,9 +24,6 @@ from .admin_models import Admin
 from .models import User
 from .serializers import (
     PROFILE_EDIT_AUDIT_ACTION,
-    AdminAccountCreateSerializer,
-    AdminAccountSerializer,
-    AdminAccountUpdateSerializer,
     AdminLoginSerializer,
     AdminSerializer,
     AdminUserCreateSerializer,
@@ -533,67 +530,3 @@ class AdminUserRoleUpdateView(APIView):
             )
 
         return Response(AdminUserSerializer(target_user).data)
-
-
-class AdminAccountListCreateView(APIView):
-    """Super-admin-only listing and creation of canonical admin accounts."""
-
-    permission_classes = [permissions.IsAuthenticated, IsSuperAdmin]
-    serializer_class = AdminAccountSerializer
-
-    def get(self, request):
-        admins = Admin.objects.all().order_by("-role", "email")
-        return Response({"results": AdminAccountSerializer(admins, many=True).data})
-
-    def post(self, request):
-        serializer = AdminAccountCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        with transaction.atomic():
-            admin = serializer.save()
-            record_audit(
-                request.user,
-                "ADMIN_CREATED",
-                changes={
-                    "admin_id": str(admin.pk),
-                    "email": admin.email,
-                    "role": admin.role,
-                },
-            )
-        return Response(AdminAccountSerializer(admin).data, status=201)
-
-
-class AdminAccountDetailView(APIView):
-    """Super-admin-only update for other admin accounts (prevents self-modification)."""
-
-    permission_classes = [permissions.IsAuthenticated, IsSuperAdmin]
-    serializer_class = AdminAccountSerializer
-
-    def patch(self, request, pk):
-        with transaction.atomic():
-            target_admin = get_object_or_404(Admin.objects.select_for_update(), pk=pk)
-            if target_admin.pk == getattr(request.user, "pk", None):
-                raise Conflict(
-                    "You cannot modify or deactivate your own administrator account."
-                )
-
-            serializer = AdminAccountUpdateSerializer(
-                target_admin, data=request.data, partial=True
-            )
-            serializer.is_valid(raise_exception=True)
-
-            changes = {}
-            for field, new_val in serializer.validated_data.items():
-                old_val = getattr(target_admin, field)
-                if old_val != new_val:
-                    changes[field] = {"before": old_val, "after": new_val}
-                    setattr(target_admin, field, new_val)
-
-            if changes:
-                target_admin.save()
-                record_audit(
-                    request.user,
-                    "ADMIN_UPDATED",
-                    changes={"admin_id": str(target_admin.pk), **changes},
-                )
-
-        return Response(AdminAccountSerializer(target_admin).data)
