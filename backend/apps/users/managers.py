@@ -58,11 +58,13 @@ class UserManager(BaseUserManager):
 class AdminManager(BaseUserManager):
     use_in_migrations = False
 
-    def create_admin(self, email, password=None, full_name=None, role="SUPER_ADMIN", **extra_fields):
+    VALID_ADMIN_ROLES = {"ADMIN", "SUPER_ADMIN"}
+
+    def create_admin(self, email, password=None, full_name=None, role="ADMIN", **extra_fields):
         if not email:
             raise ValueError("Email is required")
-        if role != "SUPER_ADMIN":
-            raise ValueError("SUPER_ADMIN is the only valid administrator role.")
+        if role not in self.VALID_ADMIN_ROLES:
+            raise ValueError("ADMIN or SUPER_ADMIN is required for an administrator account.")
         email = self.normalize_email(email).strip().lower()
         admin = self.model(
             email=email,
@@ -77,5 +79,5 @@ class AdminManager(BaseUserManager):
     def create_superuser(self, email, password=None, **extra_fields):
         role = extra_fields.pop("role", "SUPER_ADMIN")
         if role != "SUPER_ADMIN":
-            raise ValueError("SUPER_ADMIN is the only valid administrator role.")
+            raise ValueError("create_superuser always creates a SUPER_ADMIN account.")
         return self.create_admin(email, password, role="SUPER_ADMIN", **extra_fields)

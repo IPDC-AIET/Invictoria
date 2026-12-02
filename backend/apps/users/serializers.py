@@ -404,8 +404,8 @@ class AdminLoginSerializer(TokenObtainPairSerializer):
             raise AuthenticationFailed("Unable to log in with provided credentials.")
         if not admin.is_active:
             raise AuthenticationFailed("Admin account is disabled.")
-        if admin.role != Admin.Role.SUPER_ADMIN:
-            raise AuthenticationFailed("Only SUPER_ADMIN administrator accounts may sign in.")
+        if admin.role not in {Admin.Role.ADMIN, Admin.Role.SUPER_ADMIN}:
+            raise AuthenticationFailed("Only administrator accounts may sign in.")
 
         self.user = admin
         refresh = self.get_token(admin)
@@ -447,13 +447,14 @@ class InvictoriaTokenRefreshSerializer(TokenRefreshSerializer):
             raise AuthenticationFailed("Token contains no user identifier.")
 
         if actor_type == "admin":
-            if refresh.get("role") != Admin.Role.SUPER_ADMIN:
-                raise AuthenticationFailed("Only SUPER_ADMIN administrator tokens can be refreshed.")
+            token_role = refresh.get("role")
+            if token_role not in {Admin.Role.ADMIN, Admin.Role.SUPER_ADMIN}:
+                raise AuthenticationFailed("Only administrator tokens can be refreshed.")
             admin = Admin.objects.filter(
-                pk=user_id, is_active=True, role=Admin.Role.SUPER_ADMIN
+                pk=user_id, is_active=True, role=token_role
             ).first()
             if admin is None:
-                raise AuthenticationFailed("Super administrator account not found or inactive.")
+                raise AuthenticationFailed("Administrator account not found, inactive, or role changed.")
         else:
             user = User.objects.filter(pk=user_id, is_active=True).first()
             if user is None:

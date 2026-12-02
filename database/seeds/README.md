@@ -18,6 +18,8 @@ psql "$env:DATABASE_URL" -f database/schema/004-scores-leaderboard.sql
 psql "$env:DATABASE_URL" -f database/migrations/006-canonical-platform.sql
 psql "$env:DATABASE_URL" -f database/schema/007-indexes.sql
 psql "$env:DATABASE_URL" -f database/migrations/008-medium-priority-fixes.sql
+psql "$env:DATABASE_URL" -f database/migrations/009-super-admin-only.sql
+psql "$env:DATABASE_URL" -f database/migrations/010-admin-role-restored.sql
 psql "$env:DATABASE_URL" -f database/seeds/001-canonical-demo.sql
 ```
 
@@ -28,6 +30,7 @@ All accounts use password: `DemoPass123!`
 | Table | Email | Role |
 |---|---|---|
 | `admins` | `superadmin@invictoria.demo` | `SUPER_ADMIN` |
+| `admins` | `admin@invictoria.demo` | `ADMIN` |
 | `users` | `volunteer@invictoria.demo` | `VOLUNTEER` |
 | `users` | `leader@invictoria.demo` | `PARTICIPANT` |
 | `users` | `member@invictoria.demo` | `PARTICIPANT` |

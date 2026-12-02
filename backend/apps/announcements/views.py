@@ -12,7 +12,6 @@ from rest_framework.views import APIView
 from apps.common.exceptions import Conflict
 from apps.common.permissions import IsAdmin, IsAdminOrVolunteer, is_admin, is_volunteer
 from apps.common.services import record_audit
-from apps.users.admin_models import Admin
 
 from .models import Announcement
 from .serializers import AnnouncementSerializer
@@ -49,7 +48,7 @@ def _published_feed(user):
 
 
 def _set_author(serializer, actor):
-    if isinstance(actor, Admin) or getattr(actor, "role", None) == "SUPER_ADMIN":
+    if is_admin(actor):
         serializer.save(author_admin=actor, created_by=actor, author_user=None)
     else:
         serializer.save(author_user=actor, author_admin=None, created_by=None)

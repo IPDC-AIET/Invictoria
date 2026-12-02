@@ -119,7 +119,10 @@ def test_user_login_refresh_me_and_logout():
 
 def test_admin_login_and_refresh_resolve_from_admins_table():
     admin = Admin.objects.create_admin(
-        email="admin@example.com", password=PASSWORD, full_name="Head Admin"
+        email="admin@example.com",
+        password=PASSWORD,
+        full_name="Head Admin",
+        role=Admin.Role.SUPER_ADMIN,
     )
     client = APIClient()
 
@@ -245,75 +248,103 @@ def test_user_can_edit_profile_details_only_once():
     assert user.department == "CSE"
 
 
-def test_admin_login_rejects_non_super_admin_and_inactive():
-    legacy_admin = Admin(email="legacy@example.com", full_name="Legacy", role="ADMIN", is_active=True)
-    legacy_admin.set_password(PASSWORD)
-    legacy_admin.save()
-
-    inactive_super = Admin.objects.create_admin(
-        email="inactive-sa@example.com", password=PASSWORD, full_name="Inactive SA", is_active=False
-    )
-    assert inactive_super.is_active is False
-
-    client = APIClient()
-    legacy_res = client.post(
-        "/api/v1/admin/auth/login",
-        {"email": "legacy@example.com", "password": PASSWORD},
-        format="json",
-    )
-    assert legacy_res.status_code == 401
-    assert error(legacy_res)["code"] == "UNAUTHORIZED"
-
-    inactive_res = client.post(
-        "/api/v1/admin/auth/login",
-        {"email": "inactive-sa@example.com", "password": PASSWORD},
-        format="json",
-    )
-    assert inactive_res.status_code == 401
-    assert error(inactive_res)["code"] == "UNAUTHORIZED"
-
-
-def test_admin_refresh_and_jwt_auth_reject_non_super_admin_and_inactive():
-    from apps.users.serializers import AdminLoginSerializer
-
-    legacy_admin = Admin(email="legacy2@example.com", full_name="Legacy", role="ADMIN", is_active=True)
-    legacy_admin.set_password(PASSWORD)
-    legacy_admin.save()
+def test_admin_login_accepts_both_admin_roles_and_rejects_inactive_or_unknown():
+    admin = Admin(email="legacy@example.com", full_name="Legacy", role="ADMIN", is_active=True)
+    admin.set_password(PASSWORD)
+    admin.save()
 
     super_admin = Admin.objects.create_admin(
-        email="sa@example.com", password=PASSWORD, full_name="Super Admin", is_active=True
+        email="login-sa@example.com",
+        password=PASSWORD,
+        full_name="Super Admin",
+        role=Admin.Role.SUPER_ADMIN,
+    )
+
+    inactive_admin = Admin.objects.create_admin(
+        email="inactive-admin@example.com",
+        password=PASSWORD,
+        full_name="Inactive Admin",
+        role=Admin.Role.ADMIN,
+        is_active=False,
+    )
+    unknown_role = Admin(
+        email="unknown-role@example.com",
+        full_name="Unknown Role",
+        role="OWNER",
+        is_active=True,
+    )
+    unknown_role.set_password(PASSWORD)
+    unknown_role.save()
+
+    client = APIClient()
+    for account, expected_role in (
+        (admin, Admin.Role.ADMIN),
+        (super_admin, Admin.Role.SUPER_ADMIN),
+    ):
+        response = client.post(
+            "/api/v1/admin/auth/login",
+            {"email": account.email, "password": PASSWORD},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert data(response)["user"]["role"] == expected_role
+        assert data(response)["user"]["id"] == str(account.pk)
+
+    for account in (inactive_admin, unknown_role):
+        response = client.post(
+            "/api/v1/admin/auth/login",
+            {"email": account.email, "password": PASSWORD},
+            format="json",
+        )
+        assert response.status_code == 401
+        assert error(response)["code"] == "UNAUTHORIZED"
+
+
+def test_admin_refresh_and_jwt_auth_accept_both_roles_and_reject_changes_or_inactive():
+    from apps.users.serializers import AdminLoginSerializer
+
+    admin = Admin(email="legacy2@example.com", full_name="Legacy", role=Admin.Role.ADMIN)
+    admin.set_password(PASSWORD)
+    admin.save()
+
+    super_admin = Admin.objects.create_admin(
+        email="sa@example.com",
+        password=PASSWORD,
+        full_name="Super Admin",
+        role=Admin.Role.SUPER_ADMIN,
     )
 
     client = APIClient()
-
-    # Legacy ADMIN token claim is rejected on refresh, /me, and admin endpoints
-    legacy_refresh = AdminLoginSerializer.get_token(legacy_admin)
-    assert (
-        client.post(
-            "/api/v1/auth/token/refresh",
-            {"refresh": str(legacy_refresh)},
-            format="json",
-        ).status_code
-        == 401
-    )
-    assert (
-        client.get(
-            "/api/v1/auth/me",
-            HTTP_AUTHORIZATION=f"Bearer {legacy_refresh.access_token}",
-        ).status_code
-        == 401
-    )
-    assert (
-        client.get(
-            "/api/v1/admin/dashboard/summary",
-            HTTP_AUTHORIZATION=f"Bearer {legacy_refresh.access_token}",
-        ).status_code
-        == 401
-    )
-
-    # Valid SUPER_ADMIN token is rejected once DB row is no longer SUPER_ADMIN
+    admin_refresh = AdminLoginSerializer.get_token(admin)
     super_refresh = AdminLoginSerializer.get_token(super_admin)
-    Admin.objects.filter(pk=super_admin.pk).update(role="ADMIN")
+
+    # Both administrator roles keep access to refresh, identity, and admin APIs.
+    for refresh in (admin_refresh, super_refresh):
+        assert (
+            client.post(
+                "/api/v1/auth/token/refresh",
+                {"refresh": str(refresh)},
+                format="json",
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                "/api/v1/auth/me",
+                HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}",
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                "/api/v1/admin/dashboard/summary",
+                HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}",
+            ).status_code
+            == 200
+        )
+
+    # Role changes invalidate existing tokens even between valid administrator roles.
+    Admin.objects.filter(pk=super_admin.pk).update(role=Admin.Role.ADMIN)
     assert (
         client.post(
             "/api/v1/auth/token/refresh",
@@ -337,8 +368,20 @@ def test_admin_refresh_and_jwt_auth_reject_non_super_admin_and_inactive():
         == 401
     )
 
-    # Valid SUPER_ADMIN token is rejected once DB row becomes inactive
-    Admin.objects.filter(pk=super_admin.pk).update(role="SUPER_ADMIN", is_active=False)
+    Admin.objects.filter(pk=admin.pk).update(role=Admin.Role.SUPER_ADMIN)
+    assert (
+        client.post(
+            "/api/v1/auth/token/refresh",
+            {"refresh": str(admin_refresh)},
+            format="json",
+        ).status_code
+        == 401
+    )
+
+    # Inactive administrators lose both refresh and access-token access.
+    Admin.objects.filter(pk=super_admin.pk).update(
+        role=Admin.Role.SUPER_ADMIN, is_active=False
+    )
     assert (
         client.post(
             "/api/v1/auth/token/refresh",
@@ -356,9 +399,24 @@ def test_admin_refresh_and_jwt_auth_reject_non_super_admin_and_inactive():
     )
 
 
-def test_admin_manager_rejects_non_super_admin_role():
-    with pytest.raises(ValueError, match="SUPER_ADMIN"):
-        Admin.objects.create_admin(email="bad1@example.com", password=PASSWORD, role="ADMIN")
+def test_admin_manager_accepts_both_roles_and_create_superuser_requires_super_admin():
+    admin = Admin.objects.create_admin(
+        email="created-admin@example.com", password=PASSWORD, role=Admin.Role.ADMIN
+    )
+    assert admin.role == Admin.Role.ADMIN
+
+    default_admin = Admin.objects.create_admin(
+        email="created-default@example.com", password=PASSWORD
+    )
+    assert default_admin.role == Admin.Role.ADMIN
+
+    super_admin = Admin.objects.create_admin(
+        email="created-super@example.com", password=PASSWORD, role=Admin.Role.SUPER_ADMIN
+    )
+    assert super_admin.role == Admin.Role.SUPER_ADMIN
+
+    with pytest.raises(ValueError, match="ADMIN or SUPER_ADMIN"):
+        Admin.objects.create_admin(email="bad1@example.com", password=PASSWORD, role="OWNER")
 
     with pytest.raises(ValueError, match="SUPER_ADMIN"):
         Admin.objects.create_superuser(email="bad2@example.com", password=PASSWORD, role="ADMIN")

@@ -7,7 +7,9 @@ const { resolveSuperAdminRedirectTarget } = await import(
 );
 
 describe("R1 canonical /admin routing", () => {
-  it("resolves SUPER_ADMIN to /admin and preserves user/volunteer routes", () => {
+  it("resolves ADMIN and SUPER_ADMIN to /admin and preserves user/volunteer routes", () => {
+    assert.equal(getDashboardPathForRole("ADMIN"), "/admin");
+    assert.equal(getDashboardPathForRole("admin"), "/admin");
     assert.equal(getDashboardPathForRole("SUPER_ADMIN"), "/admin");
     assert.equal(getDashboardPathForRole("super_admin"), "/admin");
     assert.equal(getDashboardPathForRole("VOLUNTEER"), "/dashboard/volunteer");

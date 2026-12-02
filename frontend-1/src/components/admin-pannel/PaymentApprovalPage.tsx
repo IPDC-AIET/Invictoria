@@ -277,10 +277,10 @@ export default function PaymentApprovalPage() {
           <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#ff4500]" aria-hidden="true" />
           <div className="min-w-0">
             <p className="m-0 text-sm font-semibold tracking-tight text-[#161716]">
-              {unauthorized ? "Unauthorized" : "Authenticated SUPER_ADMIN session required"}
+              {unauthorized ? "Unauthorized" : "Authenticated administrator session required"}
             </p>
             <p className="mt-1 mb-0 text-xs leading-relaxed text-[#817f79]">
-              Payment data and actions require an authorized SUPER_ADMIN session. This `/admin` preview has no credentials; nothing is bypassed. An `actor_type="admin"` `SUPER_ADMIN` JWT stored in `invictoria_auth_session` is required by the backend (`IsSuperAdmin`).
+              Payment data and actions require an authorized administrator session. This `/admin` preview has no credentials; nothing is bypassed. An `actor_type="admin"` ADMIN or SUPER_ADMIN JWT stored in `invictoria_auth_session` is required by the backend (`IsAdmin`).
             </p>
           </div>
         </div>
@@ -340,7 +340,7 @@ export default function PaymentApprovalPage() {
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <Lock className="h-6 w-6 text-[#ff4500]" />
               <p className="m-0 text-sm font-semibold text-[#161716]">Unauthorized</p>
-              <p className="m-0 max-w-md text-xs text-[#817f79]">An authenticated SUPER_ADMIN session is required to view payment submissions.</p>
+              <p className="m-0 max-w-md text-xs text-[#817f79]">An authenticated administrator session is required to view payment submissions.</p>
             </div>
           ) : error ? (
             <div role="alert" className="flex flex-col items-center gap-2 py-12 text-center">
@@ -448,7 +448,7 @@ export default function PaymentApprovalPage() {
               <PaymentProofViewer paymentId={selected.id} hasProof={!!selected.proof_url} proofLabel={`Payment proof · ${selected.participant_name ?? selected.id}`} />
             </div>
 
-            {/* Approve / Reject — only authorized SUPER_ADMIN + SUBMITTED + real endpoint; no fake success */}
+            {/* Approve / Reject — only authorized administrator + SUBMITTED + real endpoint; no fake success */}
             <div className="mt-5 border-t border-[#161716]/10 pt-5">
               {selected.status === "SUBMITTED" && authorized ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -459,7 +459,7 @@ export default function PaymentApprovalPage() {
                 <p className="m-0 text-xs text-[#817f79]">
                   {selected.status !== "SUBMITTED"
                     ? `Only SUBMITTED payments can be reviewed. This payment is ${selected.status}.`
-                    : "An authenticated SUPER_ADMIN session is required to approve or reject."}
+                    : "An authenticated administrator session is required to approve or reject."}
                 </p>
               )}
             </div>
@@ -512,7 +512,7 @@ export default function PaymentApprovalPage() {
           {configs.length === 0 ? (
             <p className="py-6 text-center text-xs text-[#817f79]">
               {unauthorized || !authorized
-                ? "Sign in as SUPER_ADMIN to view and update payment tier configurations."
+                ? "Sign in as an administrator to view and update payment tier configurations."
                 : "No payment configurations found for the active event."}
             </p>
           ) : (

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Loader2, Lock } from "lucide-react";
 import {
+  AUTH_CHANGE_EVENT,
   clearAuthSession,
   getAuthSession,
   getDashboardPathForRole,
@@ -25,11 +26,11 @@ import { AdminServiceError, fetchAdminSessionUser } from "./adminService";
 import { AdminLinkButton } from "./components/AdminButton";
 
 /**
- * Unified Admin Management Dashboard (SUPER_ADMIN only).
+ * Unified Admin Management Dashboard (ADMIN or SUPER_ADMIN).
  *
- * Verifies any existing JWT session against `/api/v1/auth/me` on mount and
- * blocks non-`SUPER_ADMIN` authenticated roles while letting `/admin` render
- * directly without a separate login screen (backend APIs still enforce JWT +
+ * Verifies any existing JWT session against `/api/v1/auth/me` on mount,
+ * redirects unauthenticated visitors to `/signin`, and blocks authenticated
+ * accounts that are not ADMIN/SUPER_ADMIN (backend APIs still enforce JWT +
  * `IsAdmin`/`IsSuperAdmin`).
  */
 export default function AdminPanel({
@@ -37,13 +38,19 @@ export default function AdminPanel({
 }: {
   basePath?: string;
 }) {
-  const session = getAuthSession();
+  const [session, setSession] = useState(() => getAuthSession());
   const [verifiedUser, setVerifiedUser] = useState<AuthUser | null>(
     session?.user ?? null,
   );
   const [checkingAuth, setCheckingAuth] = useState<boolean>(
     Boolean(session?.access),
   );
+
+  useEffect(() => {
+    const syncSession = () => setSession(getAuthSession());
+    window.addEventListener(AUTH_CHANGE_EVENT, syncSession);
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, syncSession);
+  }, []);
 
   useEffect(() => {
     if (!session?.access) {
@@ -85,11 +92,14 @@ export default function AdminPanel({
     );
   }
 
+  if (!session?.access) {
+    return <Navigate to="/signin" replace />;
+  }
+
   const role = (verifiedUser?.role ?? "").toUpperCase();
-  // Block authenticated non-SUPER_ADMIN accounts; unauthenticated visits open
-  // the panel shell directly in read-safe preview mode while backend endpoints
-  // continue enforcing 401/403.
-  if (verifiedUser && role !== "SUPER_ADMIN") {
+  const isAdministrator = role === "ADMIN" || role === "SUPER_ADMIN";
+  // Block authenticated non-administrator accounts from the admin UI.
+  if (verifiedUser && !isAdministrator) {
     return (
       <div className="dashboard-root flex min-h-screen items-center justify-center bg-[#fefcf6] px-5 text-[#161716]">
         <div className="w-full max-w-md rounded-2xl border border-[#161716]/10 bg-[#fafafa] p-6 text-center">

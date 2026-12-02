@@ -12,7 +12,7 @@ Status: schema files and seed are complete and syntax-validated. Live apply is p
 | ID type | `uuid` everywhere |
 | Connection | Django receives `DATABASE_URL`; the database team does not store credentials |
 | Canonical track | Owner schema files plus ordered migrations |
-| Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` in `users`; `SUPER_ADMIN` in `admins` |
+| Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` in `users`; `ADMIN`, `SUPER_ADMIN` in `admins` |
 | Time rules | Event, registration, round, and scoring locks use server-side timestamps/flags |
 | Leaderboard | 2-second API polling reads `leaderboard_public`; no paid WebSocket/Redis/Pusher service |
 | Payments | Manual QR screenshot plus admin verification; no payment gateway |
@@ -31,6 +31,8 @@ schema/004-scores-leaderboard.sql
 migrations/006-canonical-platform.sql
 schema/007-indexes.sql
 migrations/008-medium-priority-fixes.sql
+migrations/009-super-admin-only.sql
+migrations/010-admin-role-restored.sql
 seeds/001-canonical-demo.sql   ← optional local development data
 ```
 
@@ -41,7 +43,7 @@ seeds/001-canonical-demo.sql   ← optional local development data
 | Object | Type | Used by the website for | Important fields and rules |
 |---|---|---|---|
 | `users` | Table | Participant, volunteer and spectator accounts; dashboards, teams, payments, notifications, certificates | `id uuid`, `email`, `full_name`, `usn`, `department`, `contact_number`, `password_hash`, `role`. Role check allows `USER`, `PARTICIPANT`, `VOLUNTEER`. Email and USN are unique case-insensitively. |
-| `admins` | Table | Admin accounts; payment review, approvals, announcements, audit actions | `id uuid`, `email`, `password_hash`, `full_name`, `role`. Role check allows `SUPER_ADMIN`. Email is unique case-insensitively. |
+| `admins` | Table | Admin accounts; payment review, approvals, announcements, audit actions | `id uuid`, `email`, `password_hash`, `full_name`, `role`. Role check allows `ADMIN` and `SUPER_ADMIN`; `SUPER_ADMIN` is required for super-only actions. Email is unique case-insensitively. |
 | `events` | Table | Multiple competitions; event pages, registration windows, results, certificates | `id uuid`, `title`, `description`, `venue`, `starts_at`, `ends_at`, `registration_closes_at`, `is_completed`, `currency`. All timing locks are evaluated by the backend using server time. |
 | `payment_config` | Table | Server-managed payment UI data; QR image, payee UPI/name, fee amounts | `event_id`, `payment_type`, `amount_paise`, `currency`, `qr_image_path`, `payee_upi_id`, `payee_name`, `is_active`. Types: `SOLO` (₹50), `PAIR_TOTAL` (₹100), `JOINER` (₹50). One active row per event/type. |
 
@@ -117,7 +119,7 @@ No gateway tables exist. There is no `payment_orders`, `webhook_events`, `stripe
 ## 6. Backend integration notes
 
 - The canonical DB uses UUID primary keys everywhere. The Django `User` model already uses `UUIDField` as its primary key — no bridge is needed.
-- `admins` and `users` are separate identity tables. Login and permission code must know which table owns `SUPER_ADMIN` versus `USER`/`PARTICIPANT`/`VOLUNTEER`.
+- `admins` and `users` are separate identity tables. Login and permission code must know which table owns `ADMIN`/`SUPER_ADMIN` versus `USER`/`PARTICIPANT`/`VOLUNTEER`.
 - Before returning exact scores, check role, event completion, round publication, and whether the requester owns the team or is an admin.
 - Rank polling should call a read endpoint backed by `leaderboard_public`; the 2-second interval is a client timing choice, not a database subscription.
 - Payment verification must be a server-side state transition. The browser must never send amounts, payee details, or verified status.

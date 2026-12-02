@@ -455,16 +455,16 @@ export default function RoleManagementPage() {
           <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#ff4500]" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="m-0 text-sm font-semibold tracking-tight text-[#161716]">
-              Authenticated SUPER_ADMIN session required
+              Authenticated administrator session required
             </p>
             <p className="mt-1 mb-0 text-xs leading-relaxed text-[#817f79]">
-              Managing user roles and volunteer team assignments requires an active SUPER_ADMIN JWT session.
+              Managing user roles and volunteer team assignments requires an active administrator JWT session.
             </p>
             <Link
               to="/signin"
               className="inv-btn inv-btn--primary inv-btn--md mt-3"
             >
-              Sign in as Super Admin
+              Sign in as Administrator
             </Link>
           </div>
         </div>

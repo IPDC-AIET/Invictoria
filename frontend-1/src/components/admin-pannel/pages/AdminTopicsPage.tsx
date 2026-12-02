@@ -271,7 +271,7 @@ export default function AdminTopicsPage() {
                     <p className="m-0 text-sm text-[#817f79]">{topic.description}</p>
                   ) : null}
                   <p className="m-0 font-mono text-[11px] text-[#817f79]">
-                    Created by {topic.created_by_name ?? "SUPER_ADMIN"} ·{" "}
+                    Created by {topic.created_by_name ?? "Administrator"} ·{" "}
                     {topic.published_at
                       ? `Published ${formatDate(topic.published_at)}`
                       : `Updated ${formatDate(topic.updated_at)}`}

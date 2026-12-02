@@ -40,12 +40,12 @@ export class PaymentApiError extends Error {
   }
 }
 
-/** Authorized admin session check (UX only; backend `IsAdmin`/`IsSuperAdmin` is the boundary). SUPER_ADMIN is the privileged role for /admin. */
+/** Authorized admin session check (UX only; backend `IsAdmin`/`IsSuperAdmin` is the boundary). */
 export function isAuthorizedAdmin(): boolean {
   const session = getAuthSession();
   if (!session?.access) return false;
   const role = (session.user?.role ?? "").toUpperCase();
-  return role === "SUPER_ADMIN";
+  return role === "ADMIN" || role === "SUPER_ADMIN";
 }
 
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {

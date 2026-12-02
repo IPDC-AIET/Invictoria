@@ -27,16 +27,17 @@ class InvictoriaJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed("Token contains no user identifier.")
 
         if actor_type == "admin":
-            if validated_token.get("role") != Admin.Role.SUPER_ADMIN:
-                raise AuthenticationFailed("Only SUPER_ADMIN administrator tokens are permitted.")
+            token_role = validated_token.get("role")
+            if token_role not in {Admin.Role.ADMIN, Admin.Role.SUPER_ADMIN}:
+                raise AuthenticationFailed("Only administrator tokens are permitted.")
             try:
                 admin = Admin.objects.get(pk=user_id)
             except (Admin.DoesNotExist, ValueError, TypeError) as exc:
                 raise AuthenticationFailed("Admin account not found.") from exc
             if not admin.is_active:
                 raise AuthenticationFailed("Admin account is inactive.")
-            if admin.role != Admin.Role.SUPER_ADMIN:
-                raise AuthenticationFailed("Only SUPER_ADMIN administrator accounts are permitted.")
+            if admin.role != token_role:
+                raise AuthenticationFailed("Administrator role changed; please sign in again.")
             return admin
 
         return super().get_user(validated_token)

@@ -188,8 +188,9 @@ export async function logoutSession(): Promise<void> {
 
 export function getDashboardPathForRole(role?: string): string {
   switch ((role ?? "").toUpperCase()) {
+    case "ADMIN":
     case "SUPER_ADMIN":
-      // SUPER_ADMIN is the sole administrator; canonical Admin Panel is /admin.
+      // Both administrator roles use the canonical Admin Panel at /admin.
       return "/admin";
     case "VOLUNTEER":
       return "/dashboard/volunteer";

@@ -6,7 +6,7 @@ Invictoria's canonical Django REST backend. The physical PostgreSQL schema belon
 |---|---|
 | API prefix | `/api/v1` |
 | Identity | Separate `users` and `admins` tables; JWT `actor_type` claim |
-| Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` (users); `SUPER_ADMIN` (admins) |
+| Roles | `USER`, `PARTICIPANT`, `VOLUNTEER` (users); `ADMIN`, `SUPER_ADMIN` (admins) |
 | Payments | Manual QR screenshot upload + admin verification; no gateway, webhooks, or paid services |
 | Scores | Exact scores filtered by backend; public leaderboard is rank-only for 2-second polling |
 | Docs | `/api/schema/` and `/api/docs/` |
@@ -66,7 +66,7 @@ All paths below are relative to `/api/v1`.
 | PATCH | `admin/teams/{id}/status` | Admin | Approve or reject a team |
 | PATCH | `admin/teams/{id}/assign-volunteer` | Admin | Assign a volunteer |
 | PATCH | `teams/join-requests/{id}/review` | Team leader | Accept or reject a join request for own team |
-| PATCH | `admin/team-join-requests/{id}/review` | SUPER_ADMIN | Accept or reject a join request globally |
+| PATCH | `admin/team-join-requests/{id}/review` | Admin | Accept or reject a join request globally |
 | PATCH | `volunteer/team-join-requests/{id}/review` | Volunteer | Accept or reject a join request for an assigned team |
 | GET | `payments/qr` | Authenticated | Server-managed payee, amount, and QR URL |
 | GET | `payments/qr-image/{id}` | Authenticated | Private QR image bytes |

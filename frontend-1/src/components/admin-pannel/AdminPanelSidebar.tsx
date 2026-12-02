@@ -27,7 +27,7 @@ export default function AdminPanelSidebar({
       to={cleanBase}
       onClick={variant === "drawer" ? onCloseMobile : undefined}
       className="admin-brand-link"
-      aria-label="Invictoria Super Admin — Overview"
+      aria-label="Invictoria Admin — Overview"
     >
       <img
         src="/logo.png"

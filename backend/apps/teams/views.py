@@ -391,7 +391,7 @@ class AdminJoinRequestReviewView(APIView):
     serializer_class = JoinRequestReviewSerializer
 
     @extend_schema(
-        summary="Accept or reject a join request (SUPER_ADMIN only)",
+        summary="Accept or reject a join request (administrator only)",
         tags=["Teams"],
         request=JoinRequestReviewSerializer,
         responses={200: JoinRequestSerializer},

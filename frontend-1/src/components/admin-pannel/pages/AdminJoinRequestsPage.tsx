@@ -314,7 +314,7 @@ export default function AdminJoinRequestsPage({
                       {req.reviewed_at ? (
                         <>
                           <p className="m-0 font-medium text-[#161716]">
-                            {req.reviewed_by_name ?? "SUPER_ADMIN"}
+                            {req.reviewed_by_name ?? "Administrator"}
                           </p>
                           <p className="m-0">{formatDate(req.reviewed_at)}</p>
                           {req.rejection_reason ? (

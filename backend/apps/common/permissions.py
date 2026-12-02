@@ -1,29 +1,33 @@
 """Role-aware DRF permissions for the canonical Invictoria role model.
 
 Canonical identities are split: ``users`` carry USER/PARTICIPANT/VOLUNTEER and
-``admins`` carry SUPER_ADMIN (SUPER_ADMIN is the sole administrator role).
+``admins`` carry ADMIN/SUPER_ADMIN. Both administrator roles can operate the
+admin API; SUPER_ADMIN additionally retains the privileged super-admin checks.
 """
 
 from rest_framework.permissions import BasePermission
 
-from apps.users.admin_models import Admin
+ADMIN_ROLES = {"ADMIN", "SUPER_ADMIN"}
 
 
 def is_admin(actor):
-    """SUPER_ADMIN-only administrator check. SUPER_ADMIN is the SOLE privileged
-    administrator role; a separate ADMIN role no longer exists. `Admin`
-    instances are admins, but must still carry `role=="SUPER_ADMIN"`.
-    Normal USER/PARTICIPANT/VOLUNTEER are never admins. (Backward-compatible
-    name; `is_super_admin` is identical.)"""
-    return is_super_admin(actor)
+    """Allow an active canonical administrator carrying ADMIN or SUPER_ADMIN."""
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        return False
+    if getattr(actor, "role", None) not in ADMIN_ROLES:
+        return False
+    # reject inactive administrators; canonical admins carry `is_active`.
+    if getattr(actor, "is_active", True) is False:
+        return False
+    return True
 
 
 def is_super_admin(actor):
+    """Allow only an active SUPER_ADMIN administrator."""
     if actor is None or not getattr(actor, "is_authenticated", False):
         return False
     if getattr(actor, "role", None) != "SUPER_ADMIN":
         return False
-    # reject inactive administrators; canonical admins carry `is_active`.
     if getattr(actor, "is_active", True) is False:
         return False
     return True
@@ -58,11 +62,11 @@ def is_team_member(actor, team):
 
 
 class IsAdmin(BasePermission):
-    """Backward-compatible name; SUPER_ADMIN-only (same as `IsSuperAdmin`)."""
-    message = "Super administrator access is required."
+    """Allow active ADMIN or SUPER_ADMIN administrator accounts."""
+    message = "Administrator access is required."
 
     def has_permission(self, request, view):
-        return is_super_admin(request.user)
+        return is_admin(request.user)
 
 
 class IsSuperAdmin(BasePermission):

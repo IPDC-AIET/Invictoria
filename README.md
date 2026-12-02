@@ -45,6 +45,7 @@ schema/000-core.sql → 001-topics-admin.sql → 002-teams.sql → 002-announcem
 → 003-rounds-matches.sql → 004-scores-leaderboard.sql
 → migrations/006-canonical-platform.sql → schema/007-indexes.sql
 → migrations/008-medium-priority-fixes.sql
+→ migrations/009-super-admin-only.sql → migrations/010-admin-role-restored.sql
 # optional demo data: seeds/001-canonical-demo.sql
 ```
 

@@ -24,7 +24,7 @@ def set_postgres_actor(actor) -> None:
         clear_postgres_actor()
         return
 
-    if isinstance(actor, Admin) or getattr(actor, "role", None) == "SUPER_ADMIN":
+    if isinstance(actor, Admin) or getattr(actor, "role", None) in {"ADMIN", "SUPER_ADMIN"}:
         admin_val = str(actor_pk)
         user_val = ""
     else:

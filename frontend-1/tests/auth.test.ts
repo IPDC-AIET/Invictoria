@@ -98,6 +98,62 @@ describe("auth.ts S2 plaintext password removal", () => {
     }
   });
 
+  it("falls back to admin login when the user endpoint rejects an ADMIN account", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+
+    globalThis.fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push(url);
+      if (url.includes("/api/v1/auth/login")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: {
+              code: "UNAUTHORIZED",
+              message: "No active account found with the given credentials",
+            },
+          }),
+          { status: 401, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            access: "admin-access-token",
+            refresh: "admin-refresh-token",
+            user: {
+              id: "admin-1",
+              email: "admin@invictoria.demo",
+              full_name: "Demo Admin",
+              role: "ADMIN",
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    };
+
+    try {
+      const result = await auth.loginAccount({
+        email: "admin@invictoria.demo",
+        password: "DemoPass123!",
+        rememberMe: false,
+      });
+
+      assert.deepEqual(calls.map((url) => new URL(url, "http://localhost").pathname), [
+        "/api/v1/auth/login",
+        "/api/v1/admin/auth/login",
+      ]);
+      assert.equal(result.user.role, "ADMIN");
+      assert.equal(result.redirectTo, "/admin");
+      assert.equal(auth.getAuthSession()?.user.role, "ADMIN");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("does not fall back to localStorage when offline during login and preserves backend login", async () => {
     const originalFetch = globalThis.fetch;
     localStorageMock.setItem(

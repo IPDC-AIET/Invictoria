@@ -16,11 +16,11 @@ CREATE TABLE IF NOT EXISTS admins (
   -- full_name is nullable in SQL. Django inserts '' not NULL; display logic must
   -- coalesce(nullif(full_name,''), email). (audit 4.7)
   full_name varchar(120),
-  role varchar(20) NOT NULL DEFAULT 'SUPER_ADMIN',
+  role varchar(20) NOT NULL DEFAULT 'ADMIN',
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT admins_role_check CHECK (role = 'SUPER_ADMIN'),
+  CONSTRAINT admins_role_check CHECK (role IN ('ADMIN', 'SUPER_ADMIN')),
   CONSTRAINT admins_password_hash_not_blank CHECK (btrim(password_hash) <> '')
 );
 
@@ -42,7 +42,7 @@ AS $$
     SELECT 1 FROM admins a
     WHERE a.id = invictoria_actor_admin_id()
       AND a.is_active
-      AND a.role = 'SUPER_ADMIN'
+      AND a.role IN ('ADMIN', 'SUPER_ADMIN')
   );
 $$;
 

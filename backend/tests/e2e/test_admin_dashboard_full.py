@@ -539,8 +539,8 @@ def test_user_delete_supports_both_admin_roles_and_rejects_related_records(monke
 
     from apps.common.models import Certificate
 
-    # Canonical model: SUPER_ADMIN is the sole administrator role (no `Role.ADMIN`).
-    admin = make_admin(role=Admin.Role.SUPER_ADMIN)
+    # Both administrator roles can manage and delete users.
+    admin = make_admin(role=Admin.Role.ADMIN)
     super_admin = make_admin(role=Admin.Role.SUPER_ADMIN)
 
     def fail_model_delete(*args, **kwargs):

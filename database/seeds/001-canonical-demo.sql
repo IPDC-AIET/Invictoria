@@ -43,6 +43,15 @@ VALUES
     'SUPER_ADMIN',
     true,
     now(), now()
+  ),
+  (
+    '00000000-0000-4000-8000-000000000002',
+    'admin@invictoria.demo',
+    'pbkdf2_sha256$1000000$GDDj4yP15k8ggO1ybRl6BQ$qSMyOUe/qeUlCiFZfLwtlXL6EgRK6WVdWorlLjffFlw=',
+    'Demo Admin',
+    'ADMIN',
+    true,
+    now(), now()
   )
 ON CONFLICT (id) DO NOTHING;
 

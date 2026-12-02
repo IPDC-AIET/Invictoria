@@ -12,13 +12,14 @@ class Admin(AbstractBaseUser):
     """Admin/super-admin identity from the separate canonical ``admins`` table."""
 
     class Role(models.TextChoices):
+        ADMIN = "ADMIN", "Admin"
         SUPER_ADMIN = "SUPER_ADMIN", "Super Admin"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.CharField(max_length=255, unique=True)
     password = models.CharField(max_length=255, db_column="password_hash")
     full_name = models.CharField(max_length=120, blank=True)
-    role = models.CharField(max_length=20, choices=Role.choices, default=Role.SUPER_ADMIN)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.ADMIN)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

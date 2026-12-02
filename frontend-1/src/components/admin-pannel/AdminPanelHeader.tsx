@@ -40,7 +40,7 @@ export default function AdminPanelHeader({
 
           <Link
             to={cleanBase}
-            aria-label="Invictoria Super Admin — Overview"
+            aria-label="Invictoria Admin — Overview"
             className="flex shrink-0 items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4500]"
           >
             <img
