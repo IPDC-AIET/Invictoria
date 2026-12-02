@@ -1,0 +1,49 @@
+# Keeps the free-tier Render API awake so the live registration page can reach
+# it without a 30-60s cold start. Render sleeps a free web service after ~15
+# minutes without traffic; a 5-minute ping keeps it within that window.
+#
+# This job is scoped to the Invictoria Debate Championship event window so it
+# does not burn the account's 750 free Render instance-hours outside the event.
+# After 2026-12-06 the guard makes the job a no-op; delete this file (or widen
+# the window) when the next event is scheduled.
+
+name: Keep API warm
+
+on:
+  schedule:
+    # Every 5 minutes. GitHub can delay scheduled jobs, but Render only sleeps
+    # after 15 minutes idle, so the margin is comfortable.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping API health endpoint during the event window
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          now=$(date -u +%s)
+          window_start=$(date -u -d "2026-12-03T00:00:00Z" +%s)
+          window_end=$(date -u -d "2026-12-06T00:00:00Z" +%s)
+
+          if (( now < window_start || now >= window_end )); then
+            echo "Outside the event window; skipping keep-alive ping."
+            exit 0
+          fi
+
+          # Retry a few times so a service that is already waking has time to
+          # answer instead of failing this run.
+          curl --silent --show-error --fail \
+            --max-time 90 \
+            --retry 3 \
+            --retry-delay 10 \
+            --retry-all-errors \
+            "https://invictoria-api.onrender.com/health"
+          echo
+          echo "API is awake."
