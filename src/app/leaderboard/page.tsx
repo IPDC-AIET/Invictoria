@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Header from "@/components/Header";
+import Footer from "@/components/Footer";
 import LeaderboardView from "@/components/leaderboard/LeaderboardView";
 
 export const metadata: Metadata = {
@@ -9,13 +11,15 @@ export const metadata: Metadata = {
 
 export default function LeaderboardPage() {
   return (
-    <main
-      className="min-h-screen w-full"
+    <div
+      className="flex min-h-screen w-full flex-col"
       style={{ backgroundColor: "#fefcf6", color: "#161716" }}
     >
-      <div className="mx-auto w-full max-w-[1380px] px-4 py-12 sm:px-6 sm:py-16">
+      <Header />
+      <main className="w-full flex-1">
         <LeaderboardView />
-      </div>
-    </main>
+      </main>
+      <Footer />
+    </div>
   );
 }

@@ -1,188 +1,88 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ArrowUp } from "lucide-react";
-import { SITE_METADATA, NAV_LINKS } from "@/data/content";
+import { ArrowUp, Mail, MapPin } from "lucide-react";
+import { NAV_LINKS } from "@/data/content";
+
+const CONTACT_EMAIL = "invictusgrig@aiet.org.in";
 
 export default function Footer() {
-  const [localTime, setLocalTime] = useState("");
-
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      const options: Intl.DateTimeFormatOptions = {
-        timeZone: "Asia/Kolkata",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-      };
-      const timeStr = new Intl.DateTimeFormat("en-US", options).format(now);
-      const dateStr = now.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
-      setLocalTime(`${timeStr} ${dateStr} (UTC+05:30)`);
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
-    <footer className="w-full bg-[#161716] text-[#fefcf6] pt-20 pb-12 transition-colors">
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6">
-        {/* Big CTA Section in Footer */}
-        <div className="border-b border-[#fefcf6]/15 pb-16 mb-16">
-          <div className="max-w-4xl">
-            <span className="text-xs font-mono uppercase tracking-widest text-[#817f79] mb-4 block">
-              // Ready to build
-            </span>
-            <h2 className="text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-[#fefcf6] leading-[1.05] mb-8">
-              Create content people <br className="hidden sm:inline" />
-              <span className="text-[#ff4500]">want to watch</span>
-            </h2>
-
-            <div className="flex flex-wrap items-center gap-6">
-              <Link
-                href="/work-with-us"
-                className="inline-flex items-center gap-2 bg-[#ff4500] text-white px-7 py-4 rounded font-bold text-lg hover:bg-white hover:text-[#161716] transition-all"
-              >
-                <span>Register NOW</span>
-                <ArrowUpRight className="w-5 h-5" />
-              </Link>
-
-              <div className="text-sm font-semibold text-[#817f79]">
-                Prefer email instead?{" "}
-                <a
-                  href={`mailto:${SITE_METADATA.email}?subject=Shortscut%20Project%20Inquiry`}
-                  className="text-[#fefcf6] underline hover:text-[#ff4500] transition-colors ml-1 font-mono"
-                >
-                  {SITE_METADATA.email}
-                </a>
-              </div>
+    <footer className="w-full bg-[#161716] text-[#fefcf6]">
+      <div className="mx-auto max-w-[1380px] px-4 py-14 sm:px-6 sm:py-16">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-[1.4fr_1fr_1.2fr]">
+          <div>
+            <div className="flex items-center gap-2">
+              <img
+                src="/logo.png"
+                alt="Invictoria"
+                className="shrink-0 object-contain brightness-0 invert"
+                style={{ height: 32, width: "auto", maxWidth: 120, objectFit: "contain" }}
+              />
+              <span className="text-lg font-bold tracking-tight">Invictoria</span>
             </div>
-          </div>
-        </div>
-
-        {/* Middle Footer Columns */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 pb-16 border-b border-[#fefcf6]/10">
-          {/* Col 1: Brand Info */}
-          <div className="md:col-span-1">
-            <div className="flex items-center gap-2 text-2xl font-bold text-white mb-4">
-              <img src="/logo.png" alt="Logo" className="h-10 w-auto object-contain brightness-0 invert" />
-            </div>
-            <p className="text-sm text-[#817f79] leading-relaxed max-w-xs">
-              Launch videos and social content for fast-growing tech startups and established brands.
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#fefcf6]/60">
+              The Invictoria technical debate at IPDC. Public team rankings,
+              refreshed live throughout the event.
             </p>
           </div>
 
-          {/* Col 2: Navigation */}
-          <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
+          <nav aria-label="Footer navigation">
+            <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#fefcf6]/50">
               Navigation
-            </div>
-            <ul className="space-y-2.5">
+            </h2>
+            <ul className="mt-4 space-y-2.5">
               {NAV_LINKS.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors"
+                    className="text-sm font-semibold text-[#fefcf6]/80 transition-colors hover:text-[#ff4500]"
                   >
                     {link.label}
                   </Link>
                 </li>
               ))}
-              <li>
-                <Link
-                  href="/work-with-us"
-                  className="text-sm font-semibold text-[#ff4500] hover:underline"
-                >
-                  Work with us →
-                </Link>
-              </li>
             </ul>
-          </div>
+          </nav>
 
-          {/* Col 3: Socials */}
           <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
-              Socials
-            </div>
-            <ul className="space-y-2.5">
-              <li>
-                <a
-                  href={SITE_METADATA.socials.x}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                >
-                  <span>X (Twitter)</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                </a>
+            <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#fefcf6]/50">
+              Event
+            </h2>
+            <ul className="mt-4 space-y-3 text-sm font-semibold text-[#fefcf6]/80">
+              <li className="flex items-start gap-2">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#ff4500]" aria-hidden="true" />
+                <span>
+                  Alva&apos;s Institute of Engineering and Technology, Mijar
+                </span>
               </li>
-              <li>
+              <li className="flex items-start gap-2">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#ff4500]" aria-hidden="true" />
                 <a
-                  href={SITE_METADATA.socials.instagram}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
+                  href={`mailto:${CONTACT_EMAIL}`}
+                  className="break-all underline-offset-2 hover:text-[#ff4500] hover:underline"
                 >
-                  <span>Instagram</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
-                </a>
-              </li>
-              <li>
-                <a
-                  href={SITE_METADATA.socials.linkedin}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-semibold text-[#fefcf6]/80 hover:text-[#ff4500] transition-colors inline-flex items-center gap-1"
-                >
-                  <span>LinkedIn</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#817f79]" />
+                  {CONTACT_EMAIL}
                 </a>
               </li>
             </ul>
-          </div>
-
-          {/* Col 4: Headquarters */}
-          <div>
-            <div className="text-xs font-mono uppercase tracking-wider text-[#817f79] mb-4">
-              Headquarters
-            </div>
-            <div className="text-sm font-semibold text-white mb-2">
-              {SITE_METADATA.location}
-            </div>
-            <div className="text-xs font-mono text-[#817f79] bg-[#fefcf6]/5 p-3 rounded border border-white/5">
-              <div className="flex items-center gap-1.5 text-emerald-400 mb-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-                <span>Live Studio Time</span>
-              </div>
-              <div>{localTime || "IST Local Time"}</div>
-            </div>
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-[#817f79]">
-          <div className="flex items-center gap-4">
-            <span>Website version 3.0</span>
-            <span>•</span>
-            <button
-              onClick={scrollToTop}
-              className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer"
-            >
-              <span>Back to top</span>
-              <ArrowUp className="w-3.5 h-3.5 text-[#ff4500]" />
-            </button>
-          </div>
-
-          <div>
-            © {new Date().getFullYear()} All rights reserved, Shortscut Inc.
-          </div>
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-[#fefcf6]/10 pt-8 text-xs font-mono text-[#fefcf6]/50 sm:flex-row">
+          <span>&copy; {new Date().getFullYear()} Invictoria &middot; IPDC. All rights reserved.</span>
+          <button
+            type="button"
+            onClick={scrollToTop}
+            className="flex items-center gap-1 transition-colors hover:text-[#fefcf6]"
+          >
+            <span>Back to top</span>
+            <ArrowUp className="h-3.5 w-3.5 text-[#ff4500]" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </footer>

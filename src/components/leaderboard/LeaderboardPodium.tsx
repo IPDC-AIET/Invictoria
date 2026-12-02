@@ -1,43 +1,58 @@
 import { Crown } from "lucide-react";
 import { StatusPill } from "@/components/dashboard/ui";
 import type { LeaderboardEntry } from "@/types/leaderboard";
+import { teamInitials, ordinal } from "./monogram";
 import { formatStatusLabel, statusToTone } from "./status";
 
 interface LeaderboardPodiumProps {
   entries: LeaderboardEntry[];
 }
 
-const PODIUM_STYLES: Record<
-  number,
-  { ring: string; badge: string; label: string; order: string }
-> = {
+interface PodiumStyle {
+  card: string;
+  badge: string;
+  monogram: string;
+  name: string;
+  order: string;
+  height: string;
+}
+
+const PODIUM_STYLES: Record<number, PodiumStyle> = {
   1: {
-    ring: "border-[#ff4500] bg-[#fafafa]",
+    card: "border-[#ff4500] bg-[#fafafa] shadow-[0_0_0_1px_rgba(255,69,0,0.35)]",
     badge: "bg-[#ff4500] text-white",
-    label: "text-[#ff4500]",
+    monogram: "bg-[#ff4500] text-white",
+    name: "text-[#161716]",
     order: "sm:order-2",
+    height: "sm:min-h-[340px]",
   },
   2: {
-    ring: "border-[#cccccc] bg-[#fafafa]",
+    card: "border-[#cccccc] bg-[#fafafa]",
     badge: "bg-[#161716] text-[#fefcf6]",
-    label: "text-[#817f79]",
+    monogram: "bg-[#eae9e5] text-[#161716]",
+    name: "text-[#161716]",
     order: "sm:order-1",
+    height: "sm:min-h-[270px]",
   },
   3: {
-    ring: "border-[#cccccc] bg-[#fafafa]",
+    card: "border-[#cccccc] bg-[#fafafa]",
     badge: "bg-[#161716] text-[#fefcf6]",
-    label: "text-[#817f79]",
+    monogram: "bg-[#eae9e5] text-[#161716]",
+    name: "text-[#161716]",
     order: "sm:order-3",
+    height: "sm:min-h-[240px]",
   },
 };
 
-// Neutral, non-ranked styling for any unexpected rank value so it is never
-// mistaken for a specific podium position.
-const FALLBACK_PODIUM_STYLE = {
-  ring: "border-[#cccccc] bg-[#fafafa]",
+// Neutral styling for any unexpected rank so it is never styled as a
+// specific podium position.
+const FALLBACK_PODIUM_STYLE: PodiumStyle = {
+  card: "border-[#cccccc] bg-[#fafafa]",
   badge: "bg-[#eae9e5] text-[#161716]",
-  label: "text-[#817f79]",
+  monogram: "bg-[#eae9e5] text-[#161716]",
+  name: "text-[#161716]",
   order: "",
+  height: "sm:min-h-[240px]",
 };
 
 export default function LeaderboardPodium({ entries }: LeaderboardPodiumProps) {
@@ -45,8 +60,8 @@ export default function LeaderboardPodium({ entries }: LeaderboardPodiumProps) {
   if (top.length === 0) return null;
 
   return (
-    <section aria-labelledby="podium-heading" className="mt-14">
-      <div className="mb-6 flex items-baseline justify-between gap-4">
+    <section aria-labelledby="podium-heading">
+      <div className="mb-8 flex items-baseline justify-between gap-4">
         <h2
           id="podium-heading"
           className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#817f79]"
@@ -58,37 +73,45 @@ export default function LeaderboardPodium({ entries }: LeaderboardPodiumProps) {
         </span>
       </div>
 
-      <ol className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
+      <ol className="grid grid-cols-1 gap-5 sm:grid-cols-3 sm:items-end">
         {top.map((entry) => {
           const style = PODIUM_STYLES[entry.rank] ?? FALLBACK_PODIUM_STYLE;
           const isFirst = entry.rank === 1;
           return (
             <li
               key={entry.team_id}
-              className={`${style.order} relative flex flex-col rounded-2xl border ${style.ring} p-6 ${
-                isFirst ? "sm:pb-8 sm:pt-8" : ""
-              }`}
+              className={`${style.order} ${style.height} relative flex flex-col justify-between rounded-2xl border p-7 ${style.card}`}
             >
-              <div className="flex items-center justify-between">
-                <span
-                  className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2 font-mono text-sm font-bold ${style.badge}`}
+              <div>
+                <div className="flex items-start justify-between">
+                  <span
+                    className={`flex h-14 w-14 items-center justify-center rounded-2xl font-mono text-lg font-bold ${style.monogram}`}
+                    aria-hidden="true"
+                  >
+                    {teamInitials(entry.team_name)}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {isFirst ? (
+                      <Crown className="h-5 w-5 text-[#ff4500]" aria-hidden="true" />
+                    ) : null}
+                    <span
+                      className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 font-mono text-sm font-bold ${style.badge}`}
+                    >
+                      {ordinal(entry.rank)}
+                    </span>
+                  </div>
+                </div>
+
+                <h3
+                  className={`mt-6 text-2xl font-bold leading-tight tracking-tight ${style.name} ${
+                    isFirst ? "sm:text-3xl" : ""
+                  }`}
                 >
-                  {entry.rank}
-                </span>
-                {isFirst ? (
-                  <Crown className="h-5 w-5 text-[#ff4500]" aria-hidden="true" />
-                ) : null}
+                  {entry.team_name}
+                </h3>
               </div>
 
-              <h3
-                className={`mt-5 text-2xl font-bold leading-tight tracking-tight text-[#161716] ${
-                  isFirst ? "sm:text-3xl" : ""
-                }`}
-              >
-                {entry.team_name}
-              </h3>
-
-              <div className="mt-4">
+              <div className="mt-6">
                 <StatusPill
                   label={formatStatusLabel(entry.status)}
                   tone={statusToTone(entry.status)}

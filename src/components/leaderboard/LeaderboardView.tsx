@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CalendarDays, Clock, MapPin, Radio } from "lucide-react";
 import { fetchLeaderboard, LeaderboardError } from "@/services/leaderboard";
 import type { LeaderboardEntry, LeaderboardPhase } from "@/types/leaderboard";
 import LeaderboardEmpty from "./LeaderboardEmpty";
@@ -152,7 +153,7 @@ export default function LeaderboardView() {
     const ctx = gsap.context(() => {
       gsap.fromTo(
         node.querySelectorAll("[data-reveal]"),
-        { opacity: 0, y: 16 },
+        { opacity: 0, y: 18 },
         { opacity: 1, y: 0, duration: 0.6, stagger: 0.08, ease: "power3.out" },
       );
     }, node);
@@ -169,79 +170,103 @@ export default function LeaderboardView() {
     void load();
   }, [load]);
 
+  const statusLabel = reconnecting
+    ? "Reconnecting\u2026"
+    : phase === "error"
+      ? "Service unavailable"
+      : phase === "initial-loading"
+        ? "Connecting\u2026"
+        : "Live \u00b7 Auto-refreshes every 2s";
+
+  const statusDot = reconnecting
+    ? "bg-amber-500"
+    : phase === "error"
+      ? "bg-red-500"
+      : "animate-pulse bg-emerald-500";
+
   return (
     <div className="w-full">
       <section
         ref={heroRef}
         aria-labelledby="leaderboard-title"
-        className="border-b border-[#cccccc] pb-10"
+        className="relative overflow-hidden border-b border-[#cccccc]"
       >
-        <div data-reveal className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#ff4500]/30 bg-[#ff4500]/5 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ff4500]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#ff4500]" />
-            IPDC &middot; Invictoria
-          </span>
-          <span
-            className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#817f79]"
-            aria-live="polite"
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                reconnecting
-                  ? "bg-amber-500"
-                  : phase === "error"
-                    ? "bg-red-500"
-                    : "animate-pulse bg-emerald-500"
-              }`}
-            />
-            {reconnecting
-              ? "Reconnecting"
-              : phase === "error"
-                ? "Offline"
-                : phase === "initial-loading"
-                  ? "Connecting"
-                  : "Live"}
-          </span>
-        </div>
-
-        <h1
-          id="leaderboard-title"
-          data-reveal
-          className="u-text-display mt-6 text-[#161716]"
-        >
-          THE LEADERBOARD<span className="text-[#ff4500]">.</span>
-        </h1>
-
-        <p
-          data-reveal
-          className="mt-5 max-w-xl text-base font-semibold leading-relaxed text-[#817f79] sm:text-lg"
-        >
-          Live public rankings for Invictoria. Standings update automatically every
-          two seconds &mdash; no refresh needed.
-        </p>
-
         <div
-          data-reveal
-          className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] text-[#817f79]"
-        >
-          <span>
-            {lastUpdated
-              ? `Last updated ${formatUpdatedTime(lastUpdated)} IST`
-              : "Awaiting first update"}
-          </span>
-          <span aria-hidden="true" className="text-[#cccccc]">
-            /
-          </span>
-          <span>Rank &middot; Team &middot; Status only</span>
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.5]"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 1px 1px, rgba(22,23,22,0.08) 1px, transparent 0)",
+            backgroundSize: "28px 28px",
+          }}
+        />
+        <div className="relative mx-auto w-full max-w-[1380px] px-4 py-14 sm:px-6 sm:py-20">
+          <div data-reveal className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#ff4500]/30 bg-[#ff4500]/5 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ff4500]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#ff4500]" />
+              IPDC &middot; Invictoria
+            </span>
+            <span
+              className="inline-flex items-center gap-2 rounded-full border border-[#161716]/10 bg-[#fefcf6] px-3 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-[#817f79]"
+              aria-live="polite"
+            >
+              <span className={`h-2 w-2 rounded-full ${statusDot}`} />
+              {statusLabel}
+            </span>
+          </div>
+
+          <h1
+            id="leaderboard-title"
+            data-reveal
+            className="u-text-display mt-7 max-w-4xl text-[#161716]"
+          >
+            THE LEADERBOARD<span className="text-[#ff4500]">.</span>
+          </h1>
+
+          <p
+            data-reveal
+            className="mt-6 max-w-2xl text-lg font-semibold leading-relaxed text-[#817f79] sm:text-xl"
+          >
+            The leading teams competing in the Invictoria technical debate at IPDC,
+            ranked live as results are published.
+          </p>
+
+          <div
+            data-reveal
+            className="mt-8 flex flex-wrap items-center gap-2 text-sm font-semibold text-[#161716]"
+          >
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2">
+              <CalendarDays className="h-4 w-4 text-[#ff4500]" aria-hidden="true" />
+              4&ndash;5 December
+            </span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2">
+              <MapPin className="h-4 w-4 text-[#ff4500]" aria-hidden="true" />
+              Alva&apos;s (AIET)
+            </span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2">
+              <MapPin className="h-4 w-4 text-[#ff4500]" aria-hidden="true" />
+              Mijar
+            </span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2">
+              <Radio className="h-4 w-4 text-[#ff4500]" aria-hidden="true" />
+              Public rankings
+            </span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-[#161716]/10 bg-[#fafafa] px-3 py-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[#817f79]">
+              <Clock className="h-4 w-4 text-[#ff4500]" aria-hidden="true" />
+              {lastUpdated
+                ? `Updated ${formatUpdatedTime(lastUpdated)} IST`
+                : "Awaiting first update"}
+            </span>
+          </div>
         </div>
       </section>
 
-      <div className="pt-10">
+      <div className="mx-auto w-full max-w-[1380px] px-4 py-12 sm:px-6 sm:py-16">
         {phase === "initial-loading" ? <LeaderboardSkeleton /> : null}
 
         {phase === "error" ? (
           <LeaderboardErrorState
-            message={errorMessage ?? "The leaderboard is currently unavailable."}
+            message={errorMessage ?? "The leaderboard is temporarily unavailable."}
             onRetry={handleRetry}
           />
         ) : null}

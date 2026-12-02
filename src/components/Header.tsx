@@ -37,7 +37,13 @@ export default function Header() {
             href="/"
             className="flex items-center gap-2 group font-bold tracking-tight text-xl sm:text-2xl text-[#161716] hover:opacity-85 transition-opacity"
           >
-            <img src="/logo.png" alt="Logo" className="h-9 w-auto object-contain" />
+            <img
+              src="/logo.png"
+              alt="Invictoria"
+              className="w-auto object-contain"
+              style={{ height: 36, width: "auto", maxWidth: 120, objectFit: "contain" }}
+            />
+            <span className="hidden sm:inline">Invictoria</span>
           </Link>
 
           {/* Live time indicator */}
@@ -48,7 +54,7 @@ export default function Header() {
         </div>
 
         {/* Center: Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1 sm:gap-2 bg-[#eae9e5]/60 p-1.5 rounded-md border border-[#161716]/5">
+        <nav className="hidden! md:flex! items-center gap-1 sm:gap-2 bg-[#eae9e5]/60 p-1.5 rounded-md border border-[#161716]/5">
           {NAV_LINKS.map((link) => {
             const isActive =
               link.href === "/"
@@ -136,7 +142,7 @@ export default function Header() {
 
           <div className="pt-4 border-t border-[#161716]/10 flex flex-col gap-3">
             <div className="text-xs font-mono text-[#817f79]">
-              Alva's (AIET), Mijar, Moodbidri ({localTime || "GMT+5:30"})
+              Alva&apos;s (AIET), Mijar, Moodbidri ({localTime || "GMT+5:30"})
             </div>
             <div className="flex gap-4 text-sm font-semibold text-[#161716]/70">
               <a href={SITE_METADATA.socials.x} target="_blank" rel="noreferrer" className="hover:text-[#ff4500]">X</a>
