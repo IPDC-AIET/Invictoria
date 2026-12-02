@@ -1038,6 +1038,7 @@ export function useSiteInteractions() {
   useCursorBubble();
   useDotIcons();
   useAboutCursorTrail();
+  useBunnyLightbox();
   useSocialModal();
   useFilters();
   useBackToTop();
