@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { AlertCircle, Loader2, RefreshCw, Search, UsersRound } from "lucide-react";
 import { Panel } from "@/components/dashboard/ui";
 import TeamCard from "../components/TeamCard";
@@ -10,13 +11,13 @@ export default function VolunteerTeamsListView() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   const refresh = useCallback(() => {
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

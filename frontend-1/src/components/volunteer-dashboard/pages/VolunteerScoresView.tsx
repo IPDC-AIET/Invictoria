@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Panel } from "@/components/dashboard/ui";
 import ScoreManagementPanel from "../components/ScoreManagementPanel";
@@ -19,13 +20,13 @@ export default function VolunteerScoresView() {
   const [data, setData] = useState<VolunteerScoresResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   const refresh = useCallback(() => {
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

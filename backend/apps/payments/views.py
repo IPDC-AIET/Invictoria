@@ -1,5 +1,6 @@
 """Manual QR payment endpoints: server-managed config, private proof, admin review."""
 
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
@@ -268,6 +269,10 @@ class AdminPaymentListView(APIView):
     def get(self, request):
         payments = MemberPayment.objects.select_related(
             "team", "user", "reviewed_by_admin", "proof_owner"
+        ).order_by(
+            # Newly submitted proofs appear first; unpaid obligations follow.
+            F("submitted_at").desc(nulls_last=True),
+            "-created_at",
         )
         status_filter = request.query_params.get("status")
         if status_filter:
@@ -280,8 +285,6 @@ class AdminPaymentListView(APIView):
             payments = payments.filter(payment_type=payment_type)
         search = request.query_params.get("search")
         if search:
-            from django.db.models import Q
-
             payments = payments.filter(
                 Q(payment_reference__icontains=search)
                 | Q(user__full_name__icontains=search)

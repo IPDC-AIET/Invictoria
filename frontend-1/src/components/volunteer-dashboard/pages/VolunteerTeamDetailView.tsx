@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -42,7 +43,7 @@ export default function VolunteerTeamDetailView() {
   const [detail, setDetail] = useState<VolunteerTeamDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<VolunteerApiError | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
   const [notice, setNotice] = useState<string | null>(null);
 
   // Team metadata edit modal
@@ -65,7 +66,7 @@ export default function VolunteerTeamDetailView() {
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     if (!teamId) return;

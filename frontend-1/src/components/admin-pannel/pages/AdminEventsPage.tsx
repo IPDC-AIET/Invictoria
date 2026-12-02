@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -54,7 +55,7 @@ export default function AdminEventsPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "completed">("all");
   const [search, setSearch] = useState("");
@@ -100,7 +101,7 @@ export default function AdminEventsPage({
     setError(null);
     if (detailEventId) setDetailLoading(true);
     setRefreshKey((k) => k + 1);
-  }, [detailEventId]);
+  }, [detailEventId, setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

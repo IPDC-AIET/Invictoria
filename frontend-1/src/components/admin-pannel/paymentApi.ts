@@ -48,7 +48,7 @@ export function isAuthorizedAdmin(): boolean {
   const session = getAuthSession();
   if (!session?.access) return false;
   const role = (session.user?.role ?? "").toUpperCase();
-  return role === "ADMIN";
+  return role === "ADMIN" || role === "SUPER_ADMIN";
 }
 
 function authHeaders(): Record<string, string> {

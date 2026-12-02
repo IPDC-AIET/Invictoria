@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -155,27 +156,6 @@ const DEFAULT_ROUNDS: RoundItem[] = [
   },
 ];
 
-const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] = [
-  {
-    id: "ann-1",
-    title: "Team Registration & QR Verification Open",
-    body: "Submit your 1–2 member roster and UPI screenshot via Event Register to lock your slot.",
-    timestamp: "Active",
-  },
-  {
-    id: "ann-2",
-    title: "Reporting Window · Dec 4, 08:30 AM IST",
-    body: "Carry your college ID card and confirmed digital pass for check-in at AIET Main Auditorium.",
-    timestamp: "Schedule",
-  },
-  {
-    id: "ann-3",
-    title: "Live Leaderboard Polling Enabled",
-    body: "Standings refresh automatically during competition rounds once scores are published.",
-    timestamp: "Platform",
-  },
-];
-
 async function fetchApiJson<T>(url: string, access: string): Promise<T | null> {
   try {
     const res = await fetch(url, {
@@ -226,10 +206,12 @@ export default function UserDashboard() {
   const [reviewingRequestId, setReviewingRequestId] = useState<string | null>(null);
   const [joinRequestFeedback, setJoinRequestFeedback] = useState<string | null>(null);
   const [joinRequestError, setJoinRequestError] = useState<string | null>(null);
-  const [rounds, setRounds] = useState<RoundItem[]>(DEFAULT_ROUNDS);
-  const [announcements, setAnnouncements] =
-    useState<AnnouncementItem[]>(DEFAULT_ANNOUNCEMENTS);
+  const [rounds, setRounds] = useState<RoundItem[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [ownScores, setOwnScores] = useState<OwnScoreItem[]>([]);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useAutoRefresh(() => setRefreshTick((tick) => tick + 1));
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -292,7 +274,7 @@ export default function UserDashboard() {
       if (payRes) setLivePayment(payRes);
       if (ticketRes?.ticket_id) setLiveTicket(ticketRes);
 
-      if (Array.isArray(eventRes?.rounds) && eventRes.rounds.length > 0) {
+      if (Array.isArray(eventRes?.rounds)) {
         setRounds(
           eventRes.rounds.map((r, idx) => ({
             id: String(r.id ?? `round-${idx + 1}`),
@@ -319,12 +301,12 @@ export default function UserDashboard() {
         );
       }
 
-      const rawAnns = Array.isArray(annRes)
-        ? annRes
-        : Array.isArray(annRes?.results)
-          ? annRes.results
-          : [];
-      if (rawAnns.length > 0) {
+      if (annRes !== null && annRes !== undefined) {
+        const rawAnns = Array.isArray(annRes)
+          ? annRes
+          : Array.isArray(annRes?.results)
+            ? annRes.results
+            : [];
         setAnnouncements(
           rawAnns.slice(0, 5).map((item, idx) => ({
             id: String(item.id ?? `ann-${idx}`),
@@ -340,7 +322,7 @@ export default function UserDashboard() {
         );
       }
 
-      if (Array.isArray(scoresRes) && scoresRes.length > 0) {
+      if (Array.isArray(scoresRes)) {
         setOwnScores(
           scoresRes.map((s, idx) => ({
             id: String(s.id ?? `score-${idx}`),
@@ -355,7 +337,7 @@ export default function UserDashboard() {
     return () => {
       active = false;
     };
-  }, [session?.access, localTeam?.teamName, user?.email]);
+  }, [session?.access, localTeam?.teamName, user?.email, refreshTick]);
 
   if (!user) {
     return <Navigate to="/signin" replace />;

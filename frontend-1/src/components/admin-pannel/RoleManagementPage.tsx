@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -82,7 +83,7 @@ function SummaryCard({
 export default function RoleManagementPage() {
   const authorized = isAuthorizedAdminSession();
   const [activeTab, setActiveTab] = useState<ActiveTab>("volunteers");
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   // Shared global lists for summary & volunteer assignment modals
   const [volunteers, setVolunteers] = useState<AdminUserItem[]>([]);
@@ -135,7 +136,7 @@ export default function RoleManagementPage() {
     setUsersLoading(true);
     setTeamsLoading(true);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   // Load volunteers + all teams for overview & assignment controls
   useEffect(() => {

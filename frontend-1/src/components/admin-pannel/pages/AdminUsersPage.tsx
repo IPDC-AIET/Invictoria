@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import {
   AlertCircle,
   CheckCircle2,
@@ -69,7 +70,7 @@ export default function AdminUsersPage() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | "true" | "false">("ALL");
   const [groupByRole, setGroupByRole] = useState(false);
   const [page, setPage] = useState(1);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   // Modals & Drawers
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -112,7 +113,7 @@ export default function AdminUsersPage() {
     if (isSuperAdmin) setAdminsLoading(true);
     if (selectedUserId) setDetailLoading(true);
     setRefreshKey((k) => k + 1);
-  }, [isSuperAdmin, selectedUserId]);
+  }, [isSuperAdmin, selectedUserId, setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

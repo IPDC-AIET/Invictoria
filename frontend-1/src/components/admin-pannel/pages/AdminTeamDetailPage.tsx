@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -54,7 +55,7 @@ export default function AdminTeamDetailPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<{
@@ -75,7 +76,7 @@ export default function AdminTeamDetailPage({
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     if (!teamId) return;

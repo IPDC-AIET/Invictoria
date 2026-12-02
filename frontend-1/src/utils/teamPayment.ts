@@ -249,42 +249,55 @@ async function tryBackendTeamAndPayment(params: {
   paymentReference: string;
   proofFile: File;
 }): Promise<boolean> {
-  try {
-    const activeEventId = await resolveActiveEventId(params.access);
-    if (activeEventId) {
-      await fetch("/api/v1/teams", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${params.access}`,
-        },
-        signal: AbortSignal.timeout(5000),
-        body: JSON.stringify({
-          event_id: activeEventId,
-          name: params.teamName.trim(),
-          institution: params.institution.trim(),
-          team_size: params.teamSize,
-          ...(params.teamSize === 2
-            ? { member_email: params.teammateEmail.trim().toLowerCase() }
-            : {}),
-        }),
-      });
-    }
-
-    const formData = new FormData();
-    formData.append("proof_image", params.proofFile);
-    formData.append("payment_reference", params.paymentReference);
-
-    const proofRes = await fetch("/api/v1/payments/submit-proof", {
+  const activeEventId = await resolveActiveEventId(params.access);
+  if (activeEventId) {
+    const teamRes = await fetch("/api/v1/teams", {
       method: "POST",
-      headers: { Authorization: `Bearer ${params.access}` },
-      body: formData,
-      signal: AbortSignal.timeout(8000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${params.access}`,
+      },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        event_id: activeEventId,
+        name: params.teamName.trim(),
+        institution: params.institution.trim(),
+        team_size: params.teamSize,
+        ...(params.teamSize === 2
+          ? { member_email: params.teammateEmail.trim().toLowerCase() }
+          : {}),
+      }),
     });
-    return proofRes.ok;
-  } catch {
-    return false;
+    // 409 means the user's team already exists; submitting the proof below is
+    // still valid. Any other failure must be surfaced instead of faked locally.
+    if (!teamRes.ok && teamRes.status !== 409) {
+      const payload = await teamRes.json().catch(() => null);
+      throw new Error(
+        extractApiErrorMessage(payload, "Could not register your team. Please try again.")
+      );
+    }
   }
+
+  const formData = new FormData();
+  formData.append("proof_image", params.proofFile);
+  formData.append("payment_reference", params.paymentReference);
+
+  const proofRes = await fetch("/api/v1/payments/submit-proof", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${params.access}` },
+    body: formData,
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!proofRes.ok) {
+    const payload = await proofRes.json().catch(() => null);
+    throw new Error(
+      extractApiErrorMessage(
+        payload,
+        "Could not submit payment proof. Please try again."
+      )
+    );
+  }
+  return true;
 }
 
 export async function submitPaymentAndRegisterTeam(params: {

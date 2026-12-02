@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -90,13 +91,13 @@ export default function AdminPanelOverview({
   const [activity, setActivity] = useState<AdminActivityLogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   const refresh = useCallback(() => {
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

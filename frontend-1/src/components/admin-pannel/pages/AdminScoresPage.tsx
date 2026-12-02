@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import {
   AlertCircle,
   CheckCircle2,
@@ -35,7 +36,7 @@ export default function AdminScoresPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   // Filters
   const [eventFilter, setEventFilter] = useState("");
@@ -57,7 +58,7 @@ export default function AdminScoresPage() {
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

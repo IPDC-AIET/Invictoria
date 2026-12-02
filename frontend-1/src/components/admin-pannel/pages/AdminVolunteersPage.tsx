@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -51,7 +52,7 @@ export default function AdminVolunteersPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   // Filters
   const [search, setSearch] = useState("");
@@ -98,7 +99,7 @@ export default function AdminVolunteersPage({
     setError(null);
     if (detailVolunteerId) setDetailLoading(true);
     setRefreshKey((k) => k + 1);
-  }, [detailVolunteerId]);
+  }, [detailVolunteerId, setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();

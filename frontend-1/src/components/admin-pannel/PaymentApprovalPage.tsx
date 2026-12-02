@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import {
   AlertCircle,
   CheckCircle2,
@@ -143,7 +144,7 @@ export default function PaymentApprovalPage() {
   const [pageNumber, setPageNumber] = useState(1);
 
   const [selected, setSelected] = useState<PaymentSubmission | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey, autoRefreshRef } = useAutoRefreshKey();
 
   const [confirm, setConfirm] = useState<{ type: "approve" | "reject"; payment: PaymentSubmission } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -157,9 +158,13 @@ export default function PaymentApprovalPage() {
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset transient state when inputs change
-    setLoading(true);
-    setError(null);
+    // Background/auto refreshes must not flash the loading skeleton.
+    const isAutoRefresh = autoRefreshRef.current;
+    autoRefreshRef.current = false;
+    if (!isAutoRefresh) {
+      setLoading(true);
+      setError(null);
+    }
 
     const statusParam = statusFilter === "ALL" ? null : statusFilter;
     const typeParam = typeFilter === "ALL" ? null : typeFilter;
@@ -175,6 +180,7 @@ export default function PaymentApprovalPage() {
       if (listRes.status === "fulfilled") {
         setPage(listRes.value);
         setUnauthorized(false);
+        setError(null);
       } else {
         const e = listRes.reason;
         if (e instanceof PaymentApiError && (e.kind === "unauthorized" || e.kind === "forbidden")) {
@@ -185,17 +191,17 @@ export default function PaymentApprovalPage() {
       }
       if (countsRes.status === "fulfilled") setCounts(countsRes.value);
       else if (countsRes.reason instanceof PaymentApiError && (countsRes.reason.kind === "unauthorized" || countsRes.reason.kind === "forbidden")) setUnauthorized(true);
-      setLoading(false);
+      if (!isAutoRefresh) setLoading(false);
     });
 
     return () => { cancelled = true; controller.abort(); };
-  }, [statusFilter, typeFilter, search, pageNumber, refreshKey]);
+  }, [statusFilter, typeFilter, search, pageNumber, refreshKey, autoRefreshRef]);
 
   const totalPages = page ? Math.max(1, Math.ceil(page.count / PAGE_SIZE)) : 1;
   const results = page?.results ?? [];
 
   const clearFilters = () => { setSearch(""); setStatusFilter("ALL"); setTypeFilter("ALL"); setPageNumber(1); };
-  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), [setRefreshKey]);
 
   const summaryCards: SummaryCard[] = [
     { label: "Total submissions", value: counts ? counts.total : "—", hint: "All payment submissions", icon: ReceiptText },

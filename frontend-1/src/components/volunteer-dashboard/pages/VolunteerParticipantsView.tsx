@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAutoRefreshKey } from "@/hooks/useAutoRefreshKey";
 import { AlertCircle, CheckCircle2, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { Panel } from "@/components/dashboard/ui";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -22,7 +23,7 @@ export default function VolunteerParticipantsView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { refreshKey, setRefreshKey } = useAutoRefreshKey();
 
   const [formModal, setFormModal] = useState<{
     mode: "create" | "edit";
@@ -36,7 +37,7 @@ export default function VolunteerParticipantsView() {
     setLoading(true);
     setError(null);
     setRefreshKey((k) => k + 1);
-  }, []);
+  }, [setRefreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();
