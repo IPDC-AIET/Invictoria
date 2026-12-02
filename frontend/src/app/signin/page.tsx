@@ -2,17 +2,70 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import styles from "./signin.module.css";
+import { getDashboardPathForRole, saveAuthSession, type AuthUser } from "@/lib/auth";
+
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000"
+).replace(/\/$/, "");
+
+type LoginPayload = {
+  access: string;
+  refresh: string;
+  user: AuthUser;
+};
+
+async function attemptLogin(path: string, email: string, password: string): Promise<LoginPayload | null> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) return null;
+  const payload = await res.json().catch(() => null);
+  const data = payload?.data ?? payload;
+  if (!data?.access || !data?.refresh || !data?.user) return null;
+  return data as LoginPayload;
+}
 
 export default function SignInPage() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Sign in attempt with:", { email, rememberMe });
+    if (loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      // Admins live in a separate identity table from participants/volunteers.
+      const data =
+        (await attemptLogin("/api/v1/admin/auth/login", email, password)) ??
+        (await attemptLogin("/api/v1/auth/login", email, password));
+
+      if (!data) {
+        setError("Invalid email or password. Please try again.");
+        return;
+      }
+
+      saveAuthSession({
+        mode: "api",
+        user: data.user,
+        access: data.access,
+        refresh: data.refresh,
+      });
+      router.replace(getDashboardPathForRole(data.user.role));
+    } catch {
+      setError("Unable to reach the server. Check that the backend is running.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const marqueeWords = [
@@ -246,9 +299,23 @@ export default function SignInPage() {
                 </Link>
               </div>
 
+              {error ? (
+                <p
+                  role="alert"
+                  style={{
+                    margin: "12px 0 0",
+                    color: "#b42318",
+                    fontSize: "13px",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {error}
+                </p>
+              ) : null}
+
               {/* Submit Button */}
-              <button type="submit" className={styles.submitBtn}>
-                <span>Sign In</span>
+              <button type="submit" className={styles.submitBtn} disabled={loading}>
+                <span>{loading ? "Signing in…" : "Sign In"}</span>
                 <span className={styles.submitArrow}>→</span>
               </button>
             </form>
