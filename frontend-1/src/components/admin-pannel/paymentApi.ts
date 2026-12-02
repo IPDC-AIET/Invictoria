@@ -1,4 +1,4 @@
-import { getAuthSession } from "@/utils/auth";
+import { authFetch, getAuthSession } from "@/utils/auth";
 import type { PaymentStatus, PaymentSubmission, PaymentType } from "./PaymentApprovalPage";
 
 /**
@@ -51,11 +51,6 @@ export function isAuthorizedAdmin(): boolean {
   return role === "ADMIN" || role === "SUPER_ADMIN";
 }
 
-function authHeaders(): Record<string, string> {
-  const session = getAuthSession();
-  return session?.access ? { Authorization: `Bearer ${session.access}` } : {};
-}
-
 function unwrap<T>(payload: unknown): T {
   if (
     payload &&
@@ -93,8 +88,7 @@ async function extractMessage(res: Response, fallback: string): Promise<string> 
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      headers: { ...authHeaders() },
+    res = await authFetch(`${API_BASE}${path}`, {
       signal,
     });
   } catch (err) {
@@ -109,9 +103,9 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await authFetch(`${API_BASE}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
+      headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (err) {
@@ -206,7 +200,7 @@ export async function fetchProofObjectUrl(id: string): Promise<string> {
   const url = `${API_BASE}${ADMIN_PAYMENTS}/${encodeURIComponent(id)}/proof`;
   let res: Response;
   try {
-    res = await fetch(url, { headers: { ...authHeaders() } });
+    res = await authFetch(url);
   } catch (err) {
     throw new PaymentApiError("network", err instanceof Error ? err.message : "Network error", null);
   }

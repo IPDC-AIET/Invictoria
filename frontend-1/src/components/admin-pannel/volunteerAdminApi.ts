@@ -1,4 +1,4 @@
-import { getAuthSession } from "@/utils/auth";
+import { authFetch, getAuthSession } from "@/utils/auth";
 
 const API_BASE =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -94,11 +94,6 @@ export function isAuthorizedAdminSession(): boolean {
   return role === "ADMIN" || role === "SUPER_ADMIN";
 }
 
-function authHeaders(): Record<string, string> {
-  const session = getAuthSession();
-  return session?.access ? { Authorization: `Bearer ${session.access}` } : {};
-}
-
 function unwrap<T>(payload: unknown): T {
   if (
     payload &&
@@ -158,11 +153,10 @@ async function requestJson<T>(
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await authFetch(`${API_BASE}${path}`, {
       ...init,
       headers: {
         ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...authHeaders(),
         ...(init.headers as Record<string, string> | undefined),
       },
     });

@@ -1,4 +1,4 @@
-import { getAuthSession } from "@/utils/auth";
+import { authFetch } from "@/utils/auth";
 
 const API_BASE =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -35,13 +35,6 @@ export class LeaderboardApiError extends Error {
   }
 }
 
-function authHeaders(): Record<string, string> {
-  const session = getAuthSession();
-  return session?.mode === "api" && session.access
-    ? { Authorization: `Bearer ${session.access}` }
-    : {};
-}
-
 function unwrap<T>(payload: unknown): T {
   if (
     payload &&
@@ -73,8 +66,7 @@ function messageFromPayload(payload: unknown, fallback: string): string {
 async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      headers: authHeaders(),
+    res = await authFetch(`${API_BASE}${path}`, {
       signal,
     });
   } catch (err) {

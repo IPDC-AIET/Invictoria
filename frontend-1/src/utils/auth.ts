@@ -80,6 +80,86 @@ export function getAuthSession(): AuthSession | null {
   }
 }
 
+let refreshPromise: Promise<string | null> | null = null;
+
+/**
+ * Exchanges the stored refresh token for a fresh access token.
+ *
+ * Access tokens are short-lived (30 minutes). Without this, an admin who keeps
+ * a dashboard open starts receiving 401 "token not valid" errors even though
+ * the session is still valid. Concurrent callers share one refresh request.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  const session = getAuthSession();
+  if (!session?.refresh) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/v1/auth/token/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ refresh: session.refresh }),
+        });
+        if (!response.ok) return null;
+
+        const payload = await response.json().catch(() => null);
+        const refreshed = unwrapEnvelope<{ access?: string }>(payload);
+        if (!refreshed?.access) return null;
+
+        const current = getAuthSession();
+        // A logout or account switch happened while the request was in flight.
+        if (!current?.refresh || current.refresh !== session.refresh) return null;
+
+        saveSession({ ...current, access: refreshed.access }, true);
+        return refreshed.access;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+
+  return refreshPromise;
+}
+
+/**
+ * `fetch` that attaches the current bearer token and retries once after
+ * refreshing an expired access token.
+ */
+export async function authFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> {
+  const session = getAuthSession();
+  const withAccess = (access?: string): Headers => {
+    const headers = new Headers(init.headers);
+    if (access && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${access}`);
+    }
+    return headers;
+  };
+
+  let response = await fetch(input, {
+    ...init,
+    headers: withAccess(session?.access),
+  });
+
+  if (response.status === 401 && session?.refresh) {
+    const access = await refreshAccessToken();
+    if (access) {
+      response = await fetch(input, {
+        ...init,
+        headers: withAccess(access),
+      });
+    }
+  }
+
+  return response;
+}
+
 export function clearAuthSession(): void {
   window.localStorage.removeItem(SESSION_STORAGE_KEY);
   window.sessionStorage.removeItem(SESSION_STORAGE_KEY);

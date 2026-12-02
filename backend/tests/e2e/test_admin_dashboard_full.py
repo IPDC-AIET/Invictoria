@@ -543,3 +543,61 @@ def test_identifier_search_score_validation_and_activity_filtering():
     assert filtered_act.status_code == 200
     assert data(filtered_act)["count"] >= 1
     assert any("Identifier" in item["detail"] for item in data(filtered_act)["results"])
+
+
+def test_user_delete_supports_both_admin_roles_and_rejects_related_records(monkeypatch):
+    """Deletion must not rely on Django's collector or its admin log table."""
+    import uuid
+
+    from apps.common.models import Certificate
+
+    admin = make_admin(role=Admin.Role.ADMIN)
+    super_admin = make_admin(role=Admin.Role.SUPER_ADMIN)
+
+    def fail_model_delete(*args, **kwargs):
+        raise AssertionError("User deletion must not run Django's collector.")
+
+    monkeypatch.setattr(User, "delete", fail_model_delete)
+
+    admin_target = make_user(role=User.Role.USER)
+    admin_del = as_user(admin).delete(f"/api/v1/admin/users/{admin_target.pk}")
+    assert admin_del.status_code == 204
+    assert not User.objects.filter(pk=admin_target.pk).exists()
+
+    super_target = make_user(role=User.Role.USER)
+    super_del = as_user(super_admin).delete(
+        f"/api/v1/admin/users/{super_target.pk}"
+    )
+    assert super_del.status_code == 204
+    assert not User.objects.filter(pk=super_target.pk).exists()
+
+    event = make_event()
+    make_payment_configs(event)
+
+    leader = make_user(role=User.Role.USER)
+    member = make_user(role=User.Role.USER)
+    make_team(event, leader=leader, member_2=member)
+    member_del = as_user(admin).delete(f"/api/v1/admin/users/{member.pk}")
+    assert member_del.status_code == 409
+    assert User.objects.filter(pk=member.pk).exists()
+
+    payer = make_user(role=User.Role.USER)
+    payer_team = make_team(event)
+    make_payment(event, payer_team, payer)
+    payment_del = as_user(admin).delete(f"/api/v1/admin/users/{payer.pk}")
+    assert payment_del.status_code == 409
+    assert User.objects.filter(pk=payer.pk).exists()
+
+    certificate_user = make_user(role=User.Role.USER)
+    certificate_team = make_team(event)
+    Certificate.objects.create(
+        user=certificate_user,
+        event=event,
+        team=certificate_team,
+        verification_code=f"CERT-{uuid.uuid4().hex}",
+    )
+    certificate_del = as_user(admin).delete(
+        f"/api/v1/admin/users/{certificate_user.pk}"
+    )
+    assert certificate_del.status_code == 409
+    assert User.objects.filter(pk=certificate_user.pk).exists()

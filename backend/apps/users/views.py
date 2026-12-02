@@ -421,7 +421,16 @@ class AdminUserDetailView(APIView):
                     "role": target_user.role,
                 },
             )
-            target_user.delete()
+            # The production database is owned outside Django and does not have
+            # Django's ``django_admin_log`` table. The default collector follows
+            # ``LogEntry.user`` and crashes on that missing table, so delete the
+            # row directly. Database FKs still enforce the same protections we
+            # checked above and cascade/set-null the remaining relations.
+            deleted_count = User.objects.filter(pk=target_user.pk)._raw_delete(
+                using=target_user._state.db or "default"
+            )
+            if deleted_count != 1:
+                raise Conflict("User could not be deleted because it no longer exists.")
 
         return Response(status=204)
 

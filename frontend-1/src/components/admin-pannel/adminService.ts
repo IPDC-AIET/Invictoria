@@ -1,4 +1,4 @@
-import { getAuthSession, type AuthUser } from "@/utils/auth";
+import { authFetch, type AuthUser } from "@/utils/auth";
 import type {
   AdminTeamItem,
   AdminUserItem,
@@ -33,11 +33,6 @@ export class AdminServiceError extends Error {
     this.kind = kind;
     this.status = status;
   }
-}
-
-function authHeaders(): Record<string, string> {
-  const session = getAuthSession();
-  return session?.access ? { Authorization: `Bearer ${session.access}` } : {};
 }
 
 function unwrap<T>(payload: unknown): T {
@@ -99,13 +94,7 @@ async function requestJson<T>(
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      headers: {
-        ...authHeaders(),
-        ...(init.headers ?? {}),
-      },
-    });
+    res = await authFetch(`${API_BASE}${path}`, init);
   } catch {
     throw new AdminServiceError("network", "Network error while contacting the server.");
   }
