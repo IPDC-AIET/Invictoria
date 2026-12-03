@@ -934,6 +934,7 @@ DECLARE
   v_admin_active boolean;
   v_trusted_share boolean;
   v_proof_change_allowed boolean := false;
+  v_review_change_allowed boolean := false;
 BEGIN
   IF invictoria_is_maintenance_write() THEN
     RETURN NEW;
@@ -1003,7 +1004,7 @@ BEGIN
       IF OLD.status IN ('NOT_SUBMITTED', 'REJECTED') AND NEW.status = 'SUBMITTED' THEN
         v_proof_change_allowed := true;
       ELSIF OLD.status IN ('SUBMITTED', 'REJECTED') AND NEW.status IN ('VERIFIED', 'REJECTED') THEN
-        NULL;
+        v_review_change_allowed := true;
       ELSIF v_trusted_share AND NEW.status = 'VERIFIED' THEN
         NULL; -- leader's verified pair proof fills the partner row
       ELSE
@@ -1014,6 +1015,8 @@ BEGIN
       NEW.proof_path := OLD.proof_path;
       NEW.payment_reference := OLD.payment_reference;
       NEW.submitted_at := OLD.submitted_at;
+    END IF;
+    IF NOT (v_review_change_allowed OR v_trusted_share) THEN
       NEW.reviewed_at := OLD.reviewed_at;
       NEW.reviewed_by_admin_id := OLD.reviewed_by_admin_id;
     END IF;
