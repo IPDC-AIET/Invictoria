@@ -6,13 +6,11 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   Lock,
   QrCode,
   RefreshCw,
   ShieldCheck,
-  UserPlus,
 } from "lucide-react";
 import { HomeFooter } from "@/components/HomeFooter";
 import { HomeNavbar } from "@/components/HomeNavbar";
@@ -24,14 +22,11 @@ import {
 } from "@/utils/auth";
 import {
   fetchLiveRegistrationState,
-  fetchMyJoinRequests,
   fetchPaymentConfig,
   getFallbackPaymentConfig,
   getPaymentAmountLabel,
   submitJoinerPaymentProof,
-  submitJoinRequestByName,
   submitPaymentAndRegisterTeam,
-  type JoinRequestItem,
   type LiveRegistrationState,
   type PaymentConfigInfo,
   type TeamPaymentRecord,
@@ -79,7 +74,6 @@ export default function EventRegisterPage() {
   // record must never make a team/payment look confirmed after a reload.
   const [registeredTeam, setRegisteredTeam] = useState<TeamPaymentRecord | null>(null);
 
-  const [registrationMode, setRegistrationMode] = useState<"create" | "join">("create");
   const [step, setStep] = useState<1 | 2>(1);
   const [teamSize, setTeamSize] = useState<1 | 2>(2);
   const [teamName, setTeamName] = useState("");
@@ -90,13 +84,9 @@ export default function EventRegisterPage() {
   const [teammateEmail, setTeammateEmail] = useState("");
   const [teammateUsn, setTeammateUsn] = useState("");
 
-  const [joinTeamName, setJoinTeamName] = useState("");
-  const [myJoinRequest, setMyJoinRequest] = useState<JoinRequestItem | null>(null);
   const [acceptedTeamToPay, setAcceptedTeamToPay] = useState<
     LiveRegistrationState["team"] | null
   >(null);
-  const [isSendingRequest, setIsSendingRequest] = useState(false);
-  const [isRefreshingJoinState, setIsRefreshingJoinState] = useState(false);
 
   const [paymentReference, setPaymentReference] = useState("");
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -136,13 +126,7 @@ export default function EventRegisterPage() {
 
   const syncLiveJoinAndTeamState = useCallback(async () => {
     if (!user?.email) return;
-    const [liveState, requests] = await Promise.all([
-      fetchLiveRegistrationState(),
-      fetchMyJoinRequests(),
-    ]);
-
-    const latestRequest = requests[0] ?? null;
-    setMyJoinRequest(latestRequest);
+    const liveState = await fetchLiveRegistrationState();
 
     if (liveState?.team) {
       const team = liveState.team;
@@ -194,15 +178,11 @@ export default function EventRegisterPage() {
 
       // Leader accepted the join request and the joiner still needs to pay.
       setAcceptedTeamToPay(team);
-      setRegistrationMode("join");
       setStep(2);
       return;
     }
 
     setAcceptedTeamToPay(null);
-    if (latestRequest && latestRequest.status === "PENDING") {
-      setRegistrationMode("join");
-    }
   }, [
     joinerPaymentConfig?.payeeName,
     joinerPaymentConfig?.payeeUpiId,
@@ -219,27 +199,6 @@ export default function EventRegisterPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [syncLiveJoinAndTeamState]);
-
-  useEffect(() => {
-    if (
-      registrationMode !== "join" ||
-      myJoinRequest?.status !== "PENDING" ||
-      acceptedTeamToPay ||
-      registeredTeam
-    ) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => {
-      void syncLiveJoinAndTeamState();
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [
-    acceptedTeamToPay,
-    myJoinRequest?.status,
-    registeredTeam,
-    registrationMode,
-    syncLiveJoinAndTeamState,
-  ]);
 
   useEffect(() => {
     let active = true;
@@ -370,20 +329,16 @@ export default function EventRegisterPage() {
       : selectedEvent.title;
   const dashboardPath = getDashboardPathForRole(user.role);
 
-  const activePaymentConfig =
-    registrationMode === "join" || acceptedTeamToPay
-      ? joinerPaymentConfig
-      : paymentConfig;
+  const activePaymentConfig = acceptedTeamToPay
+    ? joinerPaymentConfig
+    : paymentConfig;
   const activeAmountLabel =
     activePaymentConfig?.amountLabel ??
-    getPaymentAmountLabel(
-      registrationMode === "join" || acceptedTeamToPay ? "JOINER" : teamSize
-    );
+    getPaymentAmountLabel(acceptedTeamToPay ? "JOINER" : teamSize);
   // Payee QR images shipped with the app: ₹50 solo/joiner and ₹100 duo.
   // They mirror the server payee (Pushkar singh Baghel · …@okaxis). The
   // server-provided QR stays as a fallback if a local file cannot be loaded.
-  const isSoloPayment =
-    registrationMode === "join" || acceptedTeamToPay !== null || teamSize === 1;
+  const isSoloPayment = acceptedTeamToPay !== null || teamSize === 1;
   const localQrImage = isSoloPayment ? "/qr-solo.jpg" : "/qr-team.jpg";
   const qrImageSrc =
     [localQrImage, activePaymentConfig?.qrImageUrl ?? null]
@@ -416,48 +371,6 @@ export default function EventRegisterPage() {
       copyTimerRef.current = window.setTimeout(() => setCopiedUpi(false), 1800);
     } catch {
       setCopiedUpi(false);
-    }
-  };
-
-  const handleJoinRequestSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (sessionExpired || registrationOpen === false) {
-      setFormError(registrationBlockedMessage);
-      return;
-    }
-    const cleaned = joinTeamName.trim();
-    if (!cleaned) {
-      setFormError("Please enter your friend's team name.");
-      return;
-    }
-
-    setIsSendingRequest(true);
-    setFormError("");
-    try {
-      const created = await submitJoinRequestByName(
-        cleaned,
-        liveEventId ?? undefined
-      );
-      setMyJoinRequest(created);
-      setJoinTeamName("");
-    } catch (err) {
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : "Could not send join request. Please check the team name."
-      );
-    } finally {
-      setIsSendingRequest(false);
-    }
-  };
-
-  const handleRefreshJoinStatus = async () => {
-    setIsRefreshingJoinState(true);
-    setFormError("");
-    try {
-      await syncLiveJoinAndTeamState();
-    } finally {
-      setIsRefreshingJoinState(false);
     }
   };
 
@@ -824,63 +737,20 @@ export default function EventRegisterPage() {
                   </div>
                 ) : null}
 
-                {/* Registration Mode Selector: Create New Team vs Join Friend's Team */}
-                {!acceptedTeamToPay && step === 1 ? (
-                  <div className="er-field" style={{ marginBottom: 18 }}>
-                    <span className="er-label">Registration Option</span>
-                    <div className="er-format-grid">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRegistrationMode("create");
-                          setFormError("");
-                        }}
-                        className={`er-format-btn ${
-                          registrationMode === "create" ? "is-active" : ""
-                        }`}
-                      >
-                        <span className="er-format-btn__title">
-                          Create New Team
-                        </span>
-                        <span className="er-format-btn__fee">
-                          Start a solo or duo squad
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRegistrationMode("join");
-                          setFormError("");
-                        }}
-                        className={`er-format-btn ${
-                          registrationMode === "join" ? "is-active" : ""
-                        }`}
-                      >
-                        <span className="er-format-btn__title">
-                          Join Friend&apos;s Team
-                        </span>
-                        <span className="er-format-btn__fee">
-                          Send request by team name · {getPaymentAmountLabel("JOINER")}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
                 {/* Step Gate Indicator */}
                 <div className="er-steps" aria-label="Registration steps">
                   <span
                     className={`er-step-pill ${
-                      acceptedTeamToPay || (registrationMode === "create" && step === 2)
+                      acceptedTeamToPay || step === 2
                         ? "is-done"
                         : "is-active"
                     }`}
                   >
-                    {acceptedTeamToPay || (registrationMode === "create" && step === 2) ? (
+                    {acceptedTeamToPay || step === 2 ? (
                       <Check className="h-3.5 w-3.5" />
                     ) : null}
                     <span>
-                      {registrationMode === "join"
+                      {acceptedTeamToPay
                         ? "1. Join Request & Approval"
                         : "1. Team Details"}
                     </span>
@@ -888,12 +758,12 @@ export default function EventRegisterPage() {
                   <ArrowRight className="h-3.5 w-3.5 text-[#817f79]" />
                   <span
                     className={`er-step-pill ${
-                      acceptedTeamToPay || (registrationMode === "create" && step === 2)
+                      acceptedTeamToPay || step === 2
                         ? "is-accent"
                         : ""
                     }`}
                   >
-                    {!(acceptedTeamToPay || (registrationMode === "create" && step === 2)) ? (
+                    {!(acceptedTeamToPay || step === 2) ? (
                       <Lock className="h-3.5 w-3.5" />
                     ) : null}
                     <span>2. QR Payment &amp; UTR</span>
@@ -904,7 +774,7 @@ export default function EventRegisterPage() {
                 <div className="er-leader-box">
                   <div>
                     <div className="er-mono-label">
-                      {registrationMode === "join"
+                      {acceptedTeamToPay
                         ? "Joining As (Signed In)"
                         : "Team Leader (Signed In)"}
                     </div>
@@ -916,163 +786,7 @@ export default function EventRegisterPage() {
                   </div>
                 </div>
 
-                {registrationMode === "join" && !acceptedTeamToPay ? (
-                  <div className="er-form">
-                    {myJoinRequest && myJoinRequest.status === "PENDING" ? (
-                      <div
-                        className="er-card er-card--low"
-                        style={{ padding: 18 }}
-                      >
-                        <div className="er-card__header" style={{ marginBottom: 12 }}>
-                          <div>
-                            <span
-                              className="er-mono-label"
-                              style={{ color: "#ff4500" }}
-                            >
-                              Request Pending · Waiting for Leader
-                            </span>
-                            <h3
-                              className="er-card__title"
-                              style={{ fontSize: 20, marginTop: 4 }}
-                            >
-                              {myJoinRequest.team_name}
-                            </h3>
-                          </div>
-                          <span className="er-tag-pill er-tag-pill--live">
-                            <Clock className="h-3.5 w-3.5" />
-                            <span>Pending Approval</span>
-                          </span>
-                        </div>
-
-                        <p
-                          style={{
-                            margin: "0 0 14px",
-                            fontSize: 14.5,
-                            fontWeight: 500,
-                            lineHeight: "20px",
-                            color: "#161716",
-                          }}
-                        >
-                          Your request to join{" "}
-                          <strong>{myJoinRequest.team_name}</strong>
-                          {myJoinRequest.leader_name
-                            ? ` (led by ${myJoinRequest.leader_name})`
-                            : ""}{" "}
-                          has been sent. Ask your friend to open their{" "}
-                          <strong>Dashboard → My Team &amp; Pass</strong> and
-                          accept your request. Once accepted, you can pay{" "}
-                          <strong>{getPaymentAmountLabel("JOINER")}</strong> right
-                          here to complete your registration.
-                        </p>
-
-                        <div
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            alignItems: "center",
-                            gap: 10,
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={handleRefreshJoinStatus}
-                            disabled={isRefreshingJoinState}
-                            className="er-btn-primary"
-                          >
-                            <RefreshCw
-                              className={`h-4 w-4 ${
-                                isRefreshingJoinState ? "animate-spin" : ""
-                              }`}
-                            />
-                            <span>
-                              {isRefreshingJoinState
-                                ? "Checking Approval..."
-                                : "Check Approval Status"}
-                            </span>
-                          </button>
-                          <span className="er-mono-label">
-                            Auto-checks every 8s
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {myJoinRequest && myJoinRequest.status === "REJECTED" ? (
-                          <div
-                            role="alert"
-                            className="er-error"
-                            style={{ marginBottom: 4 }}
-                          >
-                            Your request to join{" "}
-                            <strong>{myJoinRequest.team_name}</strong> was
-                            declined
-                            {myJoinRequest.rejection_reason
-                              ? `: ${myJoinRequest.rejection_reason}`
-                              : "."}{" "}
-                            You can send a request to another team below.
-                          </div>
-                        ) : null}
-
-                        <form onSubmit={handleJoinRequestSubmit} className="er-form">
-                          <div className="er-field">
-                            <label htmlFor="er-join-team-name" className="er-label">
-                              Friend&apos;s Team Name
-                            </label>
-                            <input
-                              id="er-join-team-name"
-                              type="text"
-                              required
-                              maxLength={150}
-                              placeholder="Enter exact team name (e.g. Logic Warriors)"
-                              value={joinTeamName}
-                              onChange={(e) => {
-                                setJoinTeamName(e.target.value);
-                                setFormError("");
-                              }}
-                              className="er-input"
-                            />
-                          </div>
-
-                          {formError ? (
-                            <p role="alert" className="er-error">
-                              {formError}
-                            </p>
-                          ) : null}
-
-                          <div
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              alignItems: "center",
-                              gap: 12,
-                              paddingTop: 4,
-                            }}
-                          >
-                            <button
-                              type="submit"
-                              disabled={
-                                isSendingRequest ||
-                                sessionExpired ||
-                                registrationOpen === false
-                              }
-                              className="er-btn-primary"
-                            >
-                              <UserPlus className="h-4 w-4" />
-                              <span>
-                                {isSendingRequest
-                                  ? "Sending Request..."
-                                  : "Send Join Request"}
-                              </span>
-                            </button>
-                            <span className="er-mono-label">
-                              Pay {getPaymentAmountLabel("JOINER")} after friend accepts
-                            </span>
-                          </div>
-                        </form>
-                      </>
-                    )}
-                  </div>
-                ) : registrationMode === "create" && step === 1 && !acceptedTeamToPay ? (
+                {step === 1 && !acceptedTeamToPay ? (
                   <form onSubmit={handleStepOneSubmit} className="er-form">
                     <div className="er-field">
                       <span className="er-label">Team Format</span>
@@ -1475,9 +1189,7 @@ export default function EventRegisterPage() {
                 <dd>
                   {registeredTeam?.teamName ||
                     acceptedTeamToPay?.name ||
-                    (registrationMode === "join"
-                      ? myJoinRequest?.team_name || joinTeamName.trim()
-                      : teamName.trim()) ||
+                    teamName.trim() ||
                     "Untitled Squad"}
                 </dd>
               </div>
@@ -1488,7 +1200,7 @@ export default function EventRegisterPage() {
                     ? registeredTeam.teamSize === 2
                       ? "2 Members (Duo)"
                       : "1 Member (Solo)"
-                    : registrationMode === "join" || acceptedTeamToPay
+                    : acceptedTeamToPay
                       ? "2 Members (Join Team)"
                       : teamSize === 2
                         ? "2 Members (Duo)"
@@ -1500,13 +1212,10 @@ export default function EventRegisterPage() {
                 <dd>
                   {registeredTeam?.leaderName ??
                     acceptedTeamToPay?.leader?.full_name ??
-                    (registrationMode === "join"
-                      ? myJoinRequest?.leader_name || "Team Leader"
-                      : user.full_name)}
+                    user.full_name}
                 </dd>
               </div>
               {registeredTeam?.teamSize === 2 ||
-              registrationMode === "join" ||
               acceptedTeamToPay ||
               teamSize === 2 ? (
                 <div className="er-summary-row">
@@ -1514,7 +1223,7 @@ export default function EventRegisterPage() {
                   <dd>
                     {registeredTeam?.teammateUsn ||
                       registeredTeam?.teammateName ||
-                      (registrationMode === "join" || acceptedTeamToPay
+                      (acceptedTeamToPay
                         ? user.full_name
                         : teammateUsn.trim() ||
                           teammateEmail.trim() ||
