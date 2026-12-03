@@ -34,6 +34,7 @@ psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f database/migrations/006-canonical-p
 psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f database/schema/007-indexes.sql
 psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f database/migrations/008-medium-priority-fixes.sql
 psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f database/migrations/010-admin-role-restored.sql
+psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f database/migrations/011-fix-join-request-accept-trigger.sql
 ```
 
 Do not apply `database/seeds/001-canonical-demo.sql` to production. It contains

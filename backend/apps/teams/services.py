@@ -443,15 +443,21 @@ def review_join_request(request_obj, status_value, actor, rejection_reason=""):
         team = Team.objects.select_for_update().get(pk=request_obj.team_id)
         if team.team_size >= 2 or team.member_2_id is not None:
             raise Conflict("This team is already full.")
+        ensure_registration_open(team.event)
         if _user_is_in_another_team(request_obj.requester_id, team.event_id):
             raise Conflict("The requester already belongs to a team for this event.")
         request_obj.accepted_at = timezone.now()
 
-        # Reject competing pending requests before member_2 is populated so
-        # PostgreSQL's BEFORE UPDATE trigger on team_join_requests does not
-        # reject them with "Team already has 2 members".
+        # Reject competing pending requests (for this team or from the same
+        # requester in this event) before member_2 is populated so PostgreSQL's
+        # triggers never reject them on a full team / dual membership.
+        from django.db.models import Q
+
         TeamJoinRequest.objects.filter(
-            team=team, status=TeamJoinRequest.Status.PENDING
+            status=TeamJoinRequest.Status.PENDING
+        ).filter(
+            Q(team=team)
+            | Q(requester_id=request_obj.requester_id, event_id=team.event_id)
         ).exclude(pk=request_obj.pk).update(
             status=TeamJoinRequest.Status.REJECTED,
             reviewed_at=timezone.now(),

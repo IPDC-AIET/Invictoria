@@ -562,6 +562,7 @@ DECLARE
   v_member_2 uuid;
   v_team_event uuid;
   v_role varchar(20);
+  v_check_eligibility boolean;
 BEGIN
   IF invictoria_is_maintenance_write() THEN
     RETURN NEW;
@@ -579,22 +580,32 @@ BEGIN
   IF NEW.event_id IS DISTINCT FROM v_team_event THEN
     RAISE EXCEPTION 'Join request event does not match the team event';
   END IF;
-  IF v_member_2 IS NOT NULL THEN
-    RAISE EXCEPTION 'Team already has 2 members';
-  END IF;
 
-  -- Only participants may join; the role-conflict rule forbids volunteers.
-  SELECT role INTO v_role FROM users WHERE id = NEW.requester_id;
-  IF v_role IS DISTINCT FROM 'PARTICIPANT' AND v_role IS DISTINCT FROM 'USER' THEN
-    RAISE EXCEPTION 'Only participants may submit join requests';
-  END IF;
+  -- Enforce team capacity, requester role, and single-team membership only
+  -- when creating a request or accepting one. Rejecting pending requests (e.g.
+  -- competing requests after acceptance) and metadata updates on already-
+  -- reviewed rows must not fail because teams.member_2_id is now populated.
+  v_check_eligibility := (TG_OP = 'INSERT')
+    OR (NEW.status = 'ACCEPTED' AND OLD.status IS DISTINCT FROM NEW.status);
 
-  IF EXISTS (
-    SELECT 1 FROM teams t
-    WHERE t.event_id = v_team_event
-      AND (t.leader_id = NEW.requester_id OR t.member_2_id = NEW.requester_id)
-  ) THEN
-    RAISE EXCEPTION 'Requester is already a member of a team for this event';
+  IF v_check_eligibility THEN
+    IF v_member_2 IS NOT NULL THEN
+      RAISE EXCEPTION 'Team already has 2 members';
+    END IF;
+
+    -- Only participants may join; the role-conflict rule forbids volunteers.
+    SELECT role INTO v_role FROM users WHERE id = NEW.requester_id;
+    IF v_role IS DISTINCT FROM 'PARTICIPANT' AND v_role IS DISTINCT FROM 'USER' THEN
+      RAISE EXCEPTION 'Only participants may submit join requests';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1 FROM teams t
+      WHERE t.event_id = v_team_event
+        AND (t.leader_id = NEW.requester_id OR t.member_2_id = NEW.requester_id)
+    ) THEN
+      RAISE EXCEPTION 'Requester is already a member of a team for this event';
+    END IF;
   END IF;
 
   IF TG_OP = 'INSERT' THEN
@@ -694,18 +705,20 @@ BEGIN
       reviewed_by_user_id = coalesce(invictoria_actor_user_id(), reviewed_by_user_id),
       rejection_reason = 'Another request was accepted',
       updated_at = now()
-  WHERE requester_id = NEW.requester_id
-    AND event_id = v_event_id
+  WHERE event_id = v_event_id
     AND id <> NEW.id
-    AND status = 'PENDING';
+    AND status = 'PENDING'
+    AND (requester_id = NEW.requester_id OR team_id = NEW.team_id);
 
-  -- AFTER triggers cannot persist changes made to NEW, so write the timestamps
-  -- explicitly. Status is unchanged here, so this does not recurse.
-  UPDATE team_join_requests
-  SET reviewed_at = coalesce(reviewed_at, now()),
-      accepted_at = coalesce(accepted_at, now()),
-      updated_at = now()
-  WHERE id = NEW.id;
+  -- AFTER triggers cannot persist changes made to NEW; only patch timestamps
+  -- if the BEFORE UPDATE trigger left either null.
+  IF NEW.reviewed_at IS NULL OR NEW.accepted_at IS NULL THEN
+    UPDATE team_join_requests
+    SET reviewed_at = coalesce(reviewed_at, now()),
+        accepted_at = coalesce(accepted_at, now()),
+        updated_at = now()
+    WHERE id = NEW.id;
+  END IF;
 
   RETURN NEW;
 END;

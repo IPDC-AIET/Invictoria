@@ -555,3 +555,116 @@ def test_lock_for_update_restricts_postgres_lock_to_root_table(monkeypatch):
 
     assert "LEFT OUTER JOIN" in sql
     assert sql.endswith('FOR UPDATE OF "teams"')
+
+
+def test_accepting_join_request_rejects_competing_requests_for_team_and_requester():
+    event = make_event()
+    make_payment_configs(event)
+    leader_a = make_user()
+    leader_b = make_user()
+    requester = make_user()
+    other_requester = make_user()
+
+    team_a = data(
+        as_user(leader_a).post(
+            "/api/v1/teams", registration_payload(event, name="Team Alpha"), format="json"
+        )
+    )
+    team_b = data(
+        as_user(leader_b).post(
+            "/api/v1/teams", registration_payload(event, name="Team Beta"), format="json"
+        )
+    )
+
+    jr_a = data(
+        as_user(requester).post(
+            f"/api/v1/teams/{team_a['id']}/join-requests", {}, format="json"
+        )
+    )
+    jr_b = data(
+        as_user(requester).post(
+            f"/api/v1/teams/{team_b['id']}/join-requests", {}, format="json"
+        )
+    )
+    jr_other = data(
+        as_user(other_requester).post(
+            f"/api/v1/teams/{team_a['id']}/join-requests", {}, format="json"
+        )
+    )
+
+    accepted = as_user(leader_a).patch(
+        f"/api/v1/teams/join-requests/{jr_a['id']}/review",
+        {"status": "ACCEPTED"},
+        format="json",
+    )
+    assert accepted.status_code == 200
+    assert data(accepted)["status"] == "ACCEPTED"
+
+    assert (
+        TeamJoinRequest.objects.get(pk=jr_b["id"]).status
+        == TeamJoinRequest.Status.REJECTED
+    )
+    assert (
+        TeamJoinRequest.objects.get(pk=jr_other["id"]).status
+        == TeamJoinRequest.Status.REJECTED
+    )
+
+
+def test_accepting_join_request_returns_409_when_registration_closed():
+    from datetime import timedelta
+    from django.utils import timezone
+
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    requester = make_user()
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Late Squad"), format="json"
+    )
+    jr = as_user(requester).post(
+        f"/api/v1/teams/{data(created)['id']}/join-requests", {}, format="json"
+    )
+    assert jr.status_code == 201
+
+    event.registration_closes_at = timezone.now() - timedelta(minutes=1)
+    event.save(update_fields=["registration_closes_at"])
+
+    res = as_user(leader).patch(
+        f"/api/v1/teams/join-requests/{data(jr)['id']}/review",
+        {"status": "ACCEPTED"},
+        format="json",
+    )
+    assert res.status_code == 409
+    assert error(res)["code"] == "CONFLICT"
+
+
+def test_volunteer_join_request_review_returns_409_on_missing_payment_config():
+    event = make_event()
+    make_payment_configs(event)
+    leader = make_user()
+    requester = make_user()
+    volunteer = make_user(role=User.Role.VOLUNTEER)
+
+    created = as_user(leader).post(
+        "/api/v1/teams", registration_payload(event, name="Volunteer Pay"), format="json"
+    )
+    team = Team.objects.get(pk=data(created)["id"])
+    team.assigned_volunteer = volunteer
+    team.save(update_fields=["assigned_volunteer"])
+
+    jr = as_user(requester).post(
+        f"/api/v1/teams/{team.pk}/join-requests", {}, format="json"
+    )
+    assert jr.status_code == 201
+
+    PaymentConfig.objects.filter(
+        event=event, payment_type=PaymentConfig.PaymentType.JOINER
+    ).update(is_active=False)
+
+    res = as_user(volunteer).patch(
+        f"/api/v1/volunteer/team-join-requests/{data(jr)['id']}/review",
+        {"status": "ACCEPTED"},
+        format="json",
+    )
+    assert res.status_code == 409
+    assert error(res)["code"] == "CONFLICT"

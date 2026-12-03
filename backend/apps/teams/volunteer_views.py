@@ -7,7 +7,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.exceptions import Conflict
 from apps.common.permissions import IsVolunteer
+from apps.payments.services import PaymentStateError
 
 from .models import TeamJoinRequest
 from .serializers import (
@@ -172,10 +174,13 @@ class VolunteerJoinRequestReviewView(APIView):
         get_assigned_team_or_403(join_request.team_id, request.user)
         serializer = JoinRequestReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        join_request = review_join_request(
-            join_request,
-            serializer.validated_data["status"],
-            request.user,
-            serializer.validated_data.get("rejection_reason", ""),
-        )
+        try:
+            join_request = review_join_request(
+                join_request,
+                serializer.validated_data["status"],
+                request.user,
+                serializer.validated_data.get("rejection_reason", ""),
+            )
+        except PaymentStateError as exc:
+            raise Conflict(str(exc)) from exc
         return Response(JoinRequestSerializer(join_request).data)
